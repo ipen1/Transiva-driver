@@ -25,9 +25,32 @@ public class ComfortProbe{
   ck(DriverApiClient.payload.getDouble("driver_lat")==-.79&&DriverApiClient.payload.getInt("sequence")==2,"waypoint sends trusted raw GPS with captured stop sequence");
   ck(w.waypointArrivalBusy,"waypoint remains busy until UI response is delivered");JSONObject sent=DriverApiClient.payload;w.markCurrentWaypointArrived(2);ck(DriverApiClient.payload==sent,"repeated tap cannot submit a second waypoint transaction");
   w.id="replacement";w.tripRouteScope.drain();ck(w.renders==0&&!w.waypointArrivalBusy,"late waypoint response cannot repaint another order");
-  w.id="one";DriverApiClient.response=new JSONObject().put("ecosystem",new JSONObject().put("waypoints",new JSONArray())).put("smart_waiting",new JSONObject().put("active",true));w.markCurrentWaypointArrived(2);w.tripRouteScope.drain();
-  ck(w.renders==1&&w.saves==1&&w.requests==1&&w.order.has("ecosystem")&&w.order.has("smart_waiting"),"successful waypoint applies server state before refreshing route");
-  pendingStop(w);DriverApiClient.fail=true;w.markCurrentWaypointArrived(2);w.tripRouteScope.drain();ck(w.errors==2&&!w.waypointArrivalBusy&&w.renders==1,"server rejection releases busy guard without fabricating success");DriverApiClient.fail=false;
+  JSONObject arrived = new JSONObject().put("sequence", 2).put("status", "arrived");
+  JSONObject ecosystem = new JSONObject().put("waypoints", new JSONArray().put(arrived));
+  JSONObject waiting = new JSONObject().put("active", JSONObject.NULL)
+          .put("control", new JSONObject().put("point_key", "stop:2").put("ready", true));
+  JSONObject confirmed = new JSONObject().put("success", true)
+          .put("ecosystem", ecosystem).put("smart_waiting", waiting);
+  w.id = "one";
+  DriverApiClient.response = confirmed;
+  w.markCurrentWaypointArrived(2);
+  w.tripRouteScope.drain();
+  ck(w.renders==1 && w.saves==1 && w.requests==1 && w.order.optJSONObject("ecosystem")==ecosystem
+          && w.order.optJSONObject("smart_waiting")==waiting,
+          "successful waypoint applies server state before refreshing route");
+  pendingStop(w);
+  DriverApiClient.response = new JSONObject().put("success", false).put("message", "Waypoint rejected");
+  w.markCurrentWaypointArrived(2);
+  w.tripRouteScope.drain();
+  ck(w.errors==2 && !w.waypointArrivalBusy && w.renders==1 && w.saves==1 && w.requests==1
+          && DriverEcosystemFeatures.from(w.order).nextPendingWaypoint().optInt("sequence")==2,
+          "explicit waypoint rejection leaves route and waiting unchanged");
+  DriverApiClient.response = confirmed;
+  DriverApiClient.fail=true;
+  w.markCurrentWaypointArrived(2);
+  w.tripRouteScope.drain();
+  ck(w.errors==3&&!w.waypointArrivalBusy&&w.renders==1,"request failure releases busy guard without fabricating success");
+  DriverApiClient.fail=false;
   w.tripRouteScope.accept=false;w.markCurrentWaypointArrived(2);ck(!w.waypointArrivalBusy,"rejected task submission releases waypoint busy guard");
   w.tripRouteScope.accept=true;w.markCurrentWaypointArrived(2);w.state="finished";w.tripRouteScope.drain();ck(w.renders==1,"response after order completion cannot mutate its UI state");
   WaypointProbe guarded=new WaypointProbe();pendingStop(guarded);guarded.fix=fix(-.79);DriverApiClient.payload=null;
