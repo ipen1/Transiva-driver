@@ -4,11 +4,15 @@ import android.app.Activity;
 import android.location.Location;
 import android.view.View;
 import android.widget.Toast;
-import android.widget.Switch;
+import android.widget.Button;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import com.transiva.app.driver.data.DriverApiClient;
 import org.json.JSONObject;
 
-final class SmartWaitingSwitch extends Switch {
+final class SmartWaitingSwitch extends Button {
     interface Confirmed {
         void apply(String orderId, JSONObject waiting);
     }
@@ -23,6 +27,10 @@ final class SmartWaitingSwitch extends Switch {
         setMinHeight(Math.round(44 * host.getResources().getDisplayMetrics().density));
         setTextColor(DriverThemeTokens.textPrimary(host));
         setTextSize(13);
+        setAllCaps(false);
+        setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        setStateListAnimator(null);
+        setBackgroundTintList(null);
         setVisibility(View.GONE);
     }
 
@@ -45,11 +53,21 @@ final class SmartWaitingSwitch extends Switch {
             nearby=distance[0]<=200;
         }
         setVisibility(running || nearby ? View.VISIBLE : View.GONE);
-        setChecked(running);
+        boolean dark = DriverThemeTokens.isDark(getContext());
+        int fill = running ? (dark ? 0xff12563d : 0xffd7f5e5) : (dark ? 0xff6a2632 : 0xffffe1e5);
+        int ink = running ? (dark ? 0xffd4fae7 : 0xff12563d) : (dark ? 0xffffe4e7 : 0xff862437);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(fill);
+        background.setCornerRadius(Math.round(13 * getResources().getDisplayMetrics().density));
+        setBackground(new RippleDrawable(ColorStateList.valueOf(0x40000000), background, null));
+        setTextColor(ink);
         boolean ready=control.optBoolean("ready");
         setEnabled(!busy && ready);
-        setText(ready ? (running ? "Tunggu aktif · " : "Waktu tunggu · ") + control.optString("label")
-                : "Waktu tunggu · Menunggu konfirmasi Merchant");
+        String label = control.optString("label");
+        setText(busy ? "Menyinkronkan waktu tunggu…"
+                : !ready ? "Waktu tunggu · Menunggu konfirmasi merchant"
+                : running ? "Tunggu ON · Ketuk untuk jeda" : "Tunggu OFF · Ketuk untuk mulai");
+        setContentDescription(getText() + " · " + label);
     }
 
     void request(Activity host, SessionManager session, JSONObject order, Location fix, Confirmed confirmed) {
@@ -67,7 +85,7 @@ final class SmartWaitingSwitch extends Switch {
         long waitingId = control.optLong("id");
         DriverApiClient client = new DriverApiClient(session);
         busy = true;
-        setEnabled(false);
+        bind(state);
         if (!DriverNetworkExecutor.executeOrderAction(() -> {
             JSONObject result = null;
             String error = "";

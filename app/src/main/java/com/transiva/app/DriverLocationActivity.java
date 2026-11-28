@@ -126,6 +126,9 @@ public class DriverLocationActivity extends FragmentActivity implements OnMapRea
     @Override public void onMapReady(GoogleMap googleMap) {
             DriverGoogleMapStyle.apply(this, googleMap);
         map = googleMap;
+        FrameLayout mapHost = findViewById(mapHostId);
+        TransivaMapLayers.install(mapHost, googleMap);
+        TransivaMapLayers.moveBelowHeader(mapHost, dp(80));
         map.getUiSettings().setZoomControlsEnabled(false);
         map.getUiSettings().setMapToolbarEnabled(false);
         map.setOnMapClickListener(p -> hideDriverCard());

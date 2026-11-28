@@ -23,25 +23,11 @@ final class NavigationOptionsController {
         android.view.View more = root.findViewWithTag("navigation_options");
         more.setOnClickListener(v -> {
             PopupMenu menu = new PopupMenu(a, more);
-            menu.getMenu().add(0, 1, 0, profile.getText());
-            menu.getMenu().add(0, 2, 1, sound.getText());
-            menu.getMenu().add(0, 3, 2, choices.getText());
+            menu.getMenu().add(enabled ? "Matikan suara" : "Aktifkan suara");
             menu.setOnMenuItemClickListener(item -> {
-                switch (item.getItemId()) {
-                    case 1:
-                        PremiumDialogs.builder(a).setTitle("Profil rute kendaraan")
-                                .setPositiveButton("Motor",(d,w)->listener.profile("motor"))
-                                .setNeutralButton("Mobil",(d,w)->listener.profile("car"))
-                                .setNegativeButton("Batal",null).show();
-                        break;
-                    case 2:
-                        enabled = !enabled;
-                        updateVoice();
-                        listener.voice(enabled);
-                        break;
-                    case 3: listener.alternatives(); break;
-                    default: return false;
-                }
+                enabled = !enabled;
+                updateVoice();
+                listener.voice(enabled);
                 return true;
             });
             menu.show();

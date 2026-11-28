@@ -364,6 +364,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         int topInset = premiumHeaderPanel.getBottom() + dp(4);
         int bottomInset = premiumMap.getHeight() - premiumDockPanel.getTop() + dp(5);
         if (topInset + bottomInset + dp(46) >= premiumMap.getHeight()) return;
+        if (mapView != null) TransivaMapLayers.moveBelowHeader(mapView, topInset + dp(6));
         if (topInset == premiumTop && bottomInset == premiumBottom) return;
         premiumTop = topInset;
         premiumBottom = bottomInset;
@@ -415,8 +416,8 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
             bindWaiting(order.optJSONObject("smart_waiting"));
         }
         if(actionDock!=null)actionDock.removeAllViews();
-        addLocationCard("Titik jemput", pickupAddress(), true);
-        addLocationCard("Tujuan", deliveryAddress(), false);
+        addLocationCard("Jemput", pickupAddress(), true);
+        addLocationCard("Pengantaran", deliveryAddress(), false);
         if(!"arrived_delivery".equals(status()) || extensionNeedsArrival())addMapCard();
         if (tripDetailsScreen()) addFoodOrNoteCard();
         addActions();
@@ -450,6 +451,17 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         TextView online = text("• Online", 13, "#059669", true); online.setGravity(Gravity.CENTER); online.setPadding(dp(12), dp(8), dp(12), dp(8)); online.setBackground(round("#DCFCE7", dp(22))); row.addView(online);
         root.addView(row);
     }
+    void showCustomerNote() {
+        JSONObject shopping = DriverShoppingPlanView.plan(order);
+        if (shopping != null) {
+            ScrollView scroll = new ScrollView(this);
+            scroll.addView(DriverShoppingPlanView.view(this, shopping, false));
+            PremiumDialogs.builder(this).setTitle("Daftar belanja").setView(scroll)
+                    .setPositiveButton("Tutup", null).show();
+            return;
+        }
+        info("Catatan pelanggan", first(customerNote(), "Tidak ada catatan pelanggan."));
+    }
     protected void addHeaderCard(){
         LinearLayout h = card(); h.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL); h.addView(top);
@@ -464,7 +476,9 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         tripLiveSummary=text("Menyiapkan rute jalan…",13,"#0878F9",true);tripLiveSummary.setPadding(0,dp(6),0,dp(4));h.addView(tripLiveSummary);
         if (premiumRideTrip()) {
             h.removeView(tripLiveSummary);
-            if (itinerary.getChildCount() > 2) itinerary.removeViewAt(2);
+            View previousSummary = itinerary.findViewWithTag("trip_route_summary");
+            if (previousSummary != null) itinerary.removeView(previousSummary);
+            tripLiveSummary.setTag("trip_route_summary");
             tripLiveSummary.setMaxLines(2);
             tripLiveSummary.setEllipsize(android.text.TextUtils.TruncateAt.END);
             tripLiveSummary.setTextColor(DriverThemeTokens.textPrimary(this));
@@ -473,6 +487,23 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
             LinearLayout.LayoutParams summary = new LinearLayout.LayoutParams(-1, -2);
             summary.topMargin = dp(4);
             itinerary.addView(tripLiveSummary, summary);
+            View previousNote = itinerary.findViewWithTag("trip_shopping_note");
+            if (previousNote != null) itinerary.removeView(previousNote);
+            if (DeliveryTripPresentation.shop(order)) {
+                String instructions = customerNote();
+                if (!instructions.isEmpty()) {
+                    TextView shopping = new TextView(this);
+                    shopping.setTag("trip_shopping_note");
+                    DriverTripInstruction.style(shopping);
+                    shopping.setMaxLines(2);
+                    shopping.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    shopping.setText(DriverTripInstruction.text("Daftar belanja", instructions));
+                    shopping.setOnClickListener(v -> showCustomerNote());
+                    LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
+                    noteParams.topMargin = dp(4);
+                    itinerary.addView(shopping, noteParams);
+                }
+            }
         }
         h.addView(text("Garis berwarna: panduan aktif • abu-abu: rute pesanan",11,"#64748B",false));
         distanceHint = text("", 13, "#059669", true); distanceHint.setPadding(dp(12), dp(9), dp(12), dp(9)); distanceHint.setBackground(stroke("#ECFDF5", "#86EFAC", dp(14), 1)); LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1,-2); hp.setMargins(0, dp(8),0,0); h.addView(distanceHint, hp);
@@ -494,7 +525,9 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout info=new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
-        info.addView(text(title,12,"#64748B",true));
+        TextView heading = text(title + ":", 12, "#0B3A78", true);
+        heading.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD_ITALIC);
+        info.addView(heading);
         TextView address=text(first(body,"-"),14,"#111827",false);
         address.setMaxLines(2);
         address.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -512,15 +545,15 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         });
         addTripPointButton(row, R.drawable.ic_trip_correct_location,
                 pickup ? "Perbaiki titik jemput" : "Perbaiki titik antar",
-                () -> DriverLocationProposal.show(this, session, order, trustedArrivalFix(), false))
+                () -> DriverLocationProposal.show(this, session, order, trustedArrivalFix(), pickup ? "pickup" : "delivery"))
                 .setTag("tripPointCorrection");
         updateTripPointCorrection(row,pickup);
     }
 
     private void updateTripPointCorrection(LinearLayout row, boolean pickup) {
         View correction=row.findViewWithTag("tripPointCorrection");
-        if (correction!=null) correction.setVisibility(order!=null && DriverLocationProposal.available(order)
-                && (pickup?"pickup":"delivery").equals(DriverLocationProposal.pointFor(order))?View.VISIBLE:View.GONE);
+        if (correction != null) correction.setVisibility(DriverLocationProposal.canCorrect(order, pickup ? "pickup" : "delivery")
+                ? View.VISIBLE : View.GONE);
     }
 
     private View addTripPointButton(LinearLayout row, int icon, String description, Runnable action) {
@@ -571,6 +604,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
             DriverGoogleMapStyle.apply(this, map);
             if(isFinishing()||isDestroyed()||mapView!=createdMapView)return;
             googleMap = map; mapReady = true;
+            TransivaMapLayers.install(createdMapView, map);
             try {
                 googleMap.getUiSettings().setCompassEnabled(true);
                 googleMap.getUiSettings().setZoomControlsEnabled(false);

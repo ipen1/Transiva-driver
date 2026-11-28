@@ -243,6 +243,8 @@ final class DashboardMapPanel {
             DriverGoogleMapStyle.apply(host, value);
         if (destroyed || host.isFinishing()) return;
         map = value;
+        TransivaMapLayers.install(controls, value);
+        TransivaMapLayers.moveBelowHeader(controls, dp(68));
         map.getUiSettings().setMapToolbarEnabled(false);
         map.getUiSettings().setMyLocationButtonEnabled(false);
         map.setOnMarkerClickListener(marker -> {

@@ -162,8 +162,7 @@ final class TransSimpelRoutePanel {
         summary.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         summary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         purchaseHint=new TextView(activity);
-        purchaseHint.setTextColor(DriverThemeTokens.textSecondary(activity));
-        purchaseHint.setTextSize(12);
+        DriverTripInstruction.style(purchaseHint);
         purchaseHint.setText("Harga makanan atau belanja dibahas di chat.");
         purchaseHint.setVisibility(View.GONE);
         view.addView(purchaseHint);
@@ -173,11 +172,11 @@ final class TransSimpelRoutePanel {
             calculateIfReady();
         });
         view.addView(quoteRetry,new LinearLayout.LayoutParams(-1,dp(44)));
+        waitingText=new SmartWaitingTextView(activity);
+        view.addView(waitingText.compactDetailRow(),new LinearLayout.LayoutParams(-1,-2));
         waitingSwitch=new SmartWaitingSwitch(activity,()->TripArrivalLocation.verified(lastFix));
         waitingSwitch.setOnClickListener(v->requestWaiting());
         view.addView(waitingSwitch,new LinearLayout.LayoutParams(-1,-2));
-        waitingText=new SmartWaitingTextView(activity);
-        view.addView(waitingText.compactDetailRow(),new LinearLayout.LayoutParams(-1,-2));
     }
 
     static String contactId(String orderId,String roomId) {
@@ -236,6 +235,7 @@ final class TransSimpelRoutePanel {
             DriverGoogleMapStyle.apply(activity, google);
             if(mapView!=map || activity.isFinishing() || activity.isDestroyed())return;
             googleMap=google;
+            TransivaMapLayers.install(map, google);
             google.getUiSettings().setAllGesturesEnabled(false);
             google.getUiSettings().setMapToolbarEnabled(false);
             paintMap();
@@ -511,7 +511,7 @@ final class TransSimpelRoutePanel {
         if (assistedPurchase) {
             purchaseHint.setMaxLines(4);
             purchaseHint.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            purchaseHint.setText("Daftar belanja\n"+tivaBrief.optString("detail"));
+            purchaseHint.setText(DriverTripInstruction.text("Daftar belanja", tivaBrief.optString("detail")));
             purchaseHint.setOnClickListener(v->TivaSimpelBrief.show(activity,tivaBrief,route));
         }
         if (amount>0 && assistedPurchase) {

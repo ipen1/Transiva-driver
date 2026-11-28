@@ -207,6 +207,11 @@ final class NavigationLiveRouteController implements AutoCloseable {
         else if(pageId.equals(NavigationSessionStore.foregroundOwner))NavigationSessionStore.foreground=false;
         if(value){NavigationSessionStore.stopped=false;everResumed=true;adoptCheckpointOrder();if(host.isFinishing()||NavigationSessionStore.stopped)return;restore();checkpoint();beginGuidance(true);watchNetwork();}
         else {checkpoint();unwatchNetwork();}
+        if (value) {
+            boolean enabled = host.getSharedPreferences("navigation_guidance", 0).getBoolean("voice", true);
+            voice.enabled(enabled);
+            options.voice(enabled);
+        }
         running=value;orderSync.active(value);voice.resumed(value);retryMain.removeCallbacks(retry);
         if(value){retryMain.post(retry);}else{coordinator.invalidate();if(evaluation)recovery.reset();evaluation=false;host.routeInFlight=false;if(host.routeScheduler!=null)host.routeScheduler.endLoading();}
     }

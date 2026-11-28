@@ -76,6 +76,7 @@ final class TripDestinationExtensionController {
         map.getMapAsync(g->{
             DriverGoogleMapStyle.apply(host, g);
             if(!alive()||picker==null||generation!=pickerVersion)return;
+            TransivaMapLayers.install(map, g);
             g.getUiSettings().setMapToolbarEnabled(false);
             g.setOnCameraMoveStartedListener(reason->{selectionVersion++;host.mainHandler.removeCallbacks(lookup);chosen[0]=null;address.setText("");location.setText("Geser peta untuk menentukan tujuan…");});
             g.setOnCameraIdleListener(()->{

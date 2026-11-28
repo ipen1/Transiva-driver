@@ -92,6 +92,7 @@ public final class DriverSimpelPointActivity extends android.app.Activity {
             DriverGoogleMapStyle.apply(this, map);
             if (isFinishing() || isDestroyed()) return;
             googleMap=map;
+            TransivaMapLayers.install(mapView, map);
             map.getUiSettings().setMapToolbarEnabled(false);
             map.getUiSettings().setMyLocationButtonEnabled(false);
             map.getUiSettings().setRotateGesturesEnabled(false);

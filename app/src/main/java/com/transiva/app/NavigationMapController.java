@@ -102,6 +102,10 @@ public final class NavigationMapController {
         try {
             map.setStyle(new Style.Builder().fromUri(uri), style -> {
                 if (destroyed || activity.isFinishing()) return;
+                if (DriverThemeTokens.isDark(activity)) {
+                    try { NavigationNightStyle.apply(style); }
+                    catch (RuntimeException failure) { NavigationDiagnostics.error(activity, "NAV_NIGHT_STYLE_FAILED", failure); }
+                }
                 try { listener.onStyleReady(map, style, secondary); }
                 catch (Throwable t) { safeFailure("NAV_STYLE_READY_CALLBACK_FAILED", t); }
             });

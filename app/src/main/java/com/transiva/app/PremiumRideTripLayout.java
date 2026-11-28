@@ -41,8 +41,22 @@ final class PremiumRideTripLayout {
         toolbar.addView(online);
         TextView more = text("⋮", 24, "#0B3A78", true);
         more.setGravity(Gravity.CENTER);
-        more.setContentDescription("Detail dan opsi perjalanan");
-        more.setOnClickListener(v -> host.showPremiumDetails());
+        more.setContentDescription("Opsi perjalanan");
+        more.setOnClickListener(v -> {
+            android.widget.PopupMenu menu = new android.widget.PopupMenu(host, more);
+            menu.getMenu().add("Catatan pelanggan").setOnMenuItemClickListener(item -> {
+                host.showCustomerNote();
+                return true;
+            });
+            android.content.SharedPreferences guidance = host.getSharedPreferences("navigation_guidance", 0);
+            boolean voiceOn = guidance.getBoolean("voice", true);
+            menu.getMenu().add(voiceOn ? "Matikan suara navigasi" : "Aktifkan suara navigasi")
+                    .setOnMenuItemClickListener(item -> {
+                        guidance.edit().putBoolean("voice", !voiceOn).apply();
+                        return true;
+                    });
+            menu.show();
+        });
         toolbar.addView(more, new LinearLayout.LayoutParams(dp(48), dp(48)));
         overlay.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
 
@@ -89,7 +103,9 @@ final class PremiumRideTripLayout {
         LinearLayout copy = new LinearLayout(host);
         copy.setOrientation(LinearLayout.VERTICAL);
         copy.setPadding(0, dp(2), 0, dp(2));
-        copy.addView(text(label, 11, "#64748B", false));
+        TextView title = text(label + ":", 12, "#0B3A78", true);
+        title.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD_ITALIC);
+        copy.addView(title);
         TextView place = text("", 14, "#0B3A78", true);
         place.setMaxLines(host.isFoodOrder() || DeliveryTripPresentation.special(host.order) ? 1 : 2);
         place.setEllipsize(android.text.TextUtils.TruncateAt.END);

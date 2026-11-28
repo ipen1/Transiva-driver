@@ -55,21 +55,31 @@ final class DriverLocationProposal {
     }
 
     static boolean available(JSONObject order) {
-        if (order==null || order.optString("order_id").trim().isEmpty() || pointFor(order).isEmpty()) return false;
-        if ("pickup_orders".equals(NavigationTargetPolicy.source(order))) return true;
-        switch (order.optString("order_type").trim().toLowerCase(Locale.ROOT)) {
-            case "transbike": case "transride": case "transcar": case "ride": case "bike": case "car":
-            case "trans simpel": case "transsimpel": return true;
-            default: return false;
-        }
+        return order != null && !pointFor(order).isEmpty() && canCorrect(order, pointFor(order));
+    }
+
+    static boolean canCorrect(JSONObject order, String point) {
+        if (order == null || order.optString("order_id").trim().isEmpty() || order.optString("status").trim().isEmpty()) return false;
+        String status = DriverOrderStateMachine.normalize(order.optString("status"));
+        if ("pickup".equals(point)) return "taken".equals(status) && !FoodTripPresentation.isFood(order);
+        return "delivery".equals(point) && canEditRoute(order);
+    }
+
+    static boolean canEditRoute(JSONObject order) {
+        if (order == null || order.optString("order_id").trim().isEmpty() || order.optString("status").trim().isEmpty()) return false;
+        String status = DriverOrderStateMachine.normalize(order.optString("status"));
+        return "taken".equals(status) || "arrived_pickup".equals(status) || "on_delivery".equals(status);
     }
 
     static boolean canAddStop(JSONObject order) {
-        if (!available(order) || !"delivery".equals(pointFor(order))) return false;
-        if ("pending".equals(order.optString("price_change_status"))
+        if (!canEditRoute(order) || "pending".equals(order.optString("price_change_status"))
                 || "qris".equalsIgnoreCase(order.optString("payment_method"))) return false;
-        JSONObject policy=order.optJSONObject("stop_pricing");
-        return policy==null || DriverEcosystemFeatures.from(order).waypoints.length()<policy.optInt("max_stops");
+        JSONObject policy = order.optJSONObject("stop_pricing");
+        if (policy == null) {
+            try { policy = new JSONObject(order.optString("note", "{}")).optJSONObject("stop_pricing"); }
+            catch (org.json.JSONException ignored) { }
+        }
+        return policy == null || DriverEcosystemFeatures.from(order).waypoints.length() < policy.optInt("max_stops");
     }
 
     static Button actionButton(Activity activity) {
@@ -92,10 +102,17 @@ final class DriverLocationProposal {
     }
 
     static void show(Activity activity, SessionManager session, JSONObject order, Location latest, boolean stop) {
-        if(session==null || order==null || activity.isFinishing() || activity.isDestroyed()) return;
-        String phase=pointFor(order);
-        if(!available(order) || (stop && !"delivery".equals(phase))) {
-            message(activity,"Perbaiki lokasi saat menuju titik jemput atau tujuan. Singgah dapat diajukan saat mengantar.");
+        if (order == null) return;
+        show(activity, session, order, latest, stop ? "stop" : pointFor(order));
+    }
+
+    static void show(Activity activity, SessionManager session, JSONObject order, Location latest, String kind) {
+        if (session == null || order == null || activity.isFinishing() || activity.isDestroyed()) return;
+        boolean stop = "stop".equals(kind);
+        String phase = stop ? "delivery" : kind;
+        if (stop ? !canAddStop(order) : !canCorrect(order, kind)) {
+            message(activity, stop ? "Singgah belum bisa ditambahkan. Periksa batas singgah, pembayaran, atau pengajuan yang masih menunggu."
+                    : "Titik ini sudah dilewati atau mengikuti lokasi restoran.");
             return;
         }
         String reason=order.optString("price_change_reason");
@@ -106,7 +123,6 @@ final class DriverLocationProposal {
             return;
         }
 
-        String kind=stop?"stop":phase;
         double lat=order.optDouble(phase+"_lat",order.optDouble("pickup".equals(phase)?"user_lat":"destination_lat"));
         double lng=order.optDouble(phase+"_lng",order.optDouble("pickup".equals(phase)?"user_lng":"destination_lng"));
         if(!NavigationTargetPolicy.valid(lat,lng)){
@@ -242,6 +258,7 @@ final class DriverLocationProposal {
             DriverGoogleMapStyle.apply(host, google);
             if(!alive())return;
             map=google;
+            TransivaMapLayers.install(mapView, google);
             map.getUiSettings().setMapToolbarEnabled(false);
             map.getUiSettings().setRotateGesturesEnabled(false);
             map.getUiSettings().setTiltGesturesEnabled(false);
@@ -418,6 +435,9 @@ final class DriverLocationProposal {
                     JSONObject response;
                     try{response=client.post("driver_propose_location.php",request).body;}
                     finally{client.shutdown();}
+                    if (!response.optBoolean("success")) {
+                        throw new IllegalStateException(response.optString("message", "Lokasi belum tersimpan."));
+                    }
                     host.runOnUiThread(()->{
                         if(!alive())return;
                         dialog.dismiss();

@@ -177,9 +177,12 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
         else if (!premiumRideTrip()) actionDock.addView(correctLocation,new LinearLayout.LayoutParams(-1,-2));
         Button addStop=outline("Tambah persinggahan");
         addStop.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_trip_add_stop,0,0,0);
-        addStop.setVisibility(DriverLocationProposal.canAddStop(order) ? View.VISIBLE : View.GONE);
+        addStop.setVisibility(DriverLocationProposal.canEditRoute(order) ? View.VISIBLE : View.GONE);
+        styleDockAction(addStop, R.drawable.ic_trip_add_stop, false);
+        addStop.setMinHeight(dp(48));
         addStop.setOnClickListener(v->DriverLocationProposal.show(this,session,order,trustedArrivalFix(),true));
-        options.addView(addStop,btnLp(6));
+        if (tripDetailsScreen()) options.addView(addStop, btnLp(6));
+        else if (!premiumRideTrip()) actionDock.addView(addStop, new LinearLayout.LayoutParams(-1, -2));
         updatePriceBtn = outline("💰 Update Total"); updatePriceBtn.setOnClickListener(v -> showUpdatePriceDialog()); options.addView(updatePriceBtn, btnLp(6));
         if(isDeliveryPhase(status())){ Button extraFare=outline("Ajukan ongkir tambahan"); extraFare.setOnClickListener(v->requestExtraFareForMissedDistance()); options.addView(extraFare,btnLp(6)); }
         if(canExtendDestination()){
@@ -280,7 +283,18 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
             dockHint.setTextSize(11);
             dockHint.setPadding(0, dp(2), 0, 0);
             header.removeView(more);
-            options.setVisibility(View.VISIBLE);
+            LinearLayout shortcuts = new LinearLayout(this);
+            shortcuts.setGravity(Gravity.CENTER_VERTICAL);
+            Button details = outline("Detail pesanan");
+            styleDockAction(details, android.R.drawable.ic_menu_agenda, false);
+            details.setOnClickListener(v -> ((DriverTripActivity)this).showPremiumDetails());
+            shortcuts.addView(addStop, new LinearLayout.LayoutParams(0, -2, 1f));
+            LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(0, -2, 1f);
+            detailParams.setMarginStart(addStop.getVisibility() == View.VISIBLE ? dp(5) : 0);
+            shortcuts.addView(details, detailParams);
+            LinearLayout.LayoutParams shortcutParams = new LinearLayout.LayoutParams(-1, -2);
+            shortcutParams.topMargin = dp(4);
+            actionDock.addView(shortcuts, shortcutParams);
         }
         c.addView(options);
         add(c,0,0,0,dp(10));
@@ -625,7 +639,20 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
                 tripRouteScope.post(()->{
                     waypointArrivalBusy=false;if(progressBar!=null)progressBar.setVisibility(View.GONE);
                     if(order==null||!capturedOrder.equals(orderId())||!capturedStatus.equals(status()))return;
-                    try{if(response.optJSONObject("ecosystem")!=null)order.put("ecosystem",response.optJSONObject("ecosystem"));if(response.optJSONObject("smart_waiting")!=null)order.put("smart_waiting",response.optJSONObject("smart_waiting"));}catch(org.json.JSONException e){NavigationDiagnostics.error(this,"TRIP_WAYPOINT_RESPONSE",e);}
+                    if (!response.optBoolean("success")) {
+                        if (actionSession != null) actionSession.failed();
+                        refreshButtons();
+                        tripInfo("Persinggahan", response.optString("message", "Tiba di persinggahan belum tercatat."));
+                        return;
+                    }
+                    try {
+                        JSONObject ecosystem = response.optJSONObject("ecosystem");
+                        JSONObject waiting = response.optJSONObject("smart_waiting");
+                        if (ecosystem != null) order.put("ecosystem", ecosystem);
+                        if (waiting != null) order.put("smart_waiting", waiting);
+                    } catch (org.json.JSONException e) {
+                        NavigationDiagnostics.error(this, "TRIP_WAYPOINT_RESPONSE", e);
+                    }
                     if (actionSession != null) actionSession.completed(order);
                     saveActiveOrder();tripNeedsSync();renderOrder();refreshButtons();requestStableRoute(true);
                 });
