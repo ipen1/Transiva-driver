@@ -182,15 +182,12 @@ abstract class DriverTripActivityLayer1 extends Activity {
             if (premiumRideTrip()) {
                 labelView = null;
                 slider = null;
-                int separator = label.indexOf(" • ");
-                String verb = separator >= 0 ? label.substring(separator + 3) : label;
-                premium = new TripSwipeControl(getContext(),
-                        "Geser untuk " + verb.toLowerCase(new Locale("id", "ID")), action);
+                premium = new TripSwipeControl(getContext(), TripDockSizing.swipeInstruction(label), action);
                 premium.interaction(active -> {
                     tripInteraction(false, active);
                     if (active && googleMap != null) googleMap.stopAnimation();
                 });
-                addView(premium, new LinearLayout.LayoutParams(-1, -1));
+                addView(premium, new LinearLayout.LayoutParams(-1, -2));
                 setEnabled(false);
                 return;
             }

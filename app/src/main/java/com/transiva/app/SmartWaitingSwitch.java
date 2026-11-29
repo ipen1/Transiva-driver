@@ -54,6 +54,13 @@ final class SmartWaitingSwitch extends LinearLayout {
         setVisibility(View.GONE);
     }
 
+    void useTripDockStyle() {
+        title.setVisibility(View.GONE);
+        setMinimumHeight(dp(48));
+        setPaddingRelative(dp(3), 0, dp(3), 0);
+        setBackground(null);
+    }
+
     void bind(JSONObject waiting) {
         state = waiting;
         JSONObject control = waiting == null ? null : waiting.optJSONObject("control");
@@ -77,10 +84,18 @@ final class SmartWaitingSwitch extends LinearLayout {
         setEnabled(!busy && ready);
         title.setText(busy ? "Menyinkronkan waktu tunggu…" : ready
                 ? "Waktu tunggu" : "Tunggu konfirmasi merchant");
-        badge.setText(running ? "●  ON" : "●  OFF");
+        badge.setText(busy && title.getVisibility() == View.GONE ? "…" : running ? "●  ON" : "●  OFF");
+        badge.setAlpha(ready ? 1f : .7f);
         badge.setBackground(DriverNavigationUi.roundRect(running ? 0xff126944 : 0xffa72b3a, dp(15)));
         setContentDescription(title.getText() + ", " + control.optString("label")
                 + (ready && !busy ? (running ? ". Aktif. Ketuk untuk jeda." : ". Nonaktif. Ketuk untuk mulai.") : ""));
+    }
+
+    String tripStatus() {
+        JSONObject control = state == null ? null : state.optJSONObject("control");
+        if (getVisibility() != View.VISIBLE || control == null) return "";
+        if (busy) return "Menyinkronkan…";
+        return control.optBoolean("ready") ? "" : "Tunggu konfirmasi merchant";
     }
 
     @Override public CharSequence getAccessibilityClassName() {

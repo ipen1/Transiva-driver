@@ -89,7 +89,7 @@ final class TripLiveRouteController implements AutoCloseable {
         }
         drawReference();if(route==null){summary("Menyiapkan rute jalan…");return;}
         if(last==null||SystemClock.elapsedRealtime()-fixAt>12000){summary("Menunggu GPS • estimasi tersimpan");return;}
-        if(suspect){summary("Memeriksa jalur • memperbarui rute");return;}
+        if(suspect){summary("Memperbarui rute…");return;}
         NavigationProgress p=NavigationProgress.remaining(route,prior,total);double seconds=eta.seconds(SystemClock.elapsedRealtime(),p.meters,p.seconds,route.distanceMeters,route.durationSeconds);
         double gap=NavigationGeometry.meters(host.lastDriverLat,host.lastDriverLng,target.lat,target.lng);
         String label="pickup".equals(target.mode)?"penjemputan":target.mode.startsWith("waypoint_")?"stop berikutnya":"pengantaran";

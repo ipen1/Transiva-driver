@@ -7,9 +7,12 @@ final class WaitingClock {
     private WaitingClock() {}
 
     static String text(long elapsed, long free) {
+        return (elapsed < free ? "Gratis  " : "Berbayar  ") + digits(elapsed, free);
+    }
+
+    static String digits(long elapsed, long free) {
         long seconds = Math.abs(free - elapsed);
-        return String.format(Locale.US, "%s  %02d:%02d",
-                elapsed < free ? "Gratis" : "Berbayar", seconds / 60, seconds % 60);
+        return String.format(Locale.US, "%02d:%02d", seconds / 60, seconds % 60);
     }
 
     static int color(long elapsed, long free, boolean dark) {

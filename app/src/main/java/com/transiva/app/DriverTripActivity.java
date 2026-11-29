@@ -68,7 +68,9 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
     private PremiumFoodTripPanel foodPanel;
     @Override protected boolean premiumRideTrip() { return mapFirstRide; }
     private View retainedMapSlot;
-    private ScrollView premiumHeaderPanel, premiumDockPanel;
+    private ScrollView premiumHeaderPanel;
+    private View premiumDockPanel;
+    private LinearLayout premiumSwipeDock;
     private NavigationFrameTelemetry frameTelemetry;
     private boolean realtimeTripRunning=false,realtimeBusy;
     private long realtimeGeneration;
@@ -140,8 +142,8 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
     private SmartWaitingSwitch waitingSwitch;
 
     private void bindWaiting(JSONObject state) {
-        if (waitingView!=null) waitingView.bind(state);
         if (waitingSwitch!=null) waitingSwitch.bind(state);
+        if (waitingView!=null) waitingView.bind(state);
     }
 
     private void setTripWaiting() {
@@ -336,6 +338,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         actionDock = layout.actionDock;
         premiumHeaderPanel = layout.headerPanel;
         premiumDockPanel = layout.dockPanel;
+        premiumSwipeDock = layout.swipeDock;
         pickupLine = layout.pickupLine;
         deliveryLine = layout.deliveryLine;
         root = new LinearLayout(this);
@@ -439,8 +442,13 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         if(foodPanel!=null)foodPanel.bind();
         if(premiumRideTrip() && DeliveryTripPresentation.special(order) && !tripDetailsScreen())PremiumParcelTripPanel.bind(this,actionDock);
         if (premiumRideTrip() && !tripDetailsScreen() && actionDock!=null) {
-            actionDock.addView(waitingView.compactDetailRow(),0,new LinearLayout.LayoutParams(-1,-2));
-            actionDock.addView(waitingSwitch,1,new LinearLayout.LayoutParams(-1,-2));
+            premiumSwipeDock.removeAllViews();
+            for (View view : new View[]{dockHint, arrivedPickupBtn, startDeliveryBtn, waypointBtn,
+                    arrivedDeliveryBtn, finishBtn}) {
+                actionDock.removeView(view);
+                premiumSwipeDock.addView(view);
+            }
+            actionDock.addView(waitingView.tripDetailRow(waitingSwitch), 0, new LinearLayout.LayoutParams(-1, -2));
             bindWaiting(order.optJSONObject("smart_waiting"));
         }
         if(mapReady){initNativeTripMarkers();applyPendingRoute();updateMap();}
@@ -574,7 +582,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
                 android.content.res.ColorStateList.valueOf(0x33086bff),
                 DriverNavigationUi.roundRect(DriverThemeTokens.surfaceAlt(this),dp(12)),null));
         button.setOnClickListener(view -> action.run());
-        LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(dp(44),dp(44));
+        LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(dp(48),dp(48));
         cell.setMarginStart(dp(3));
         row.addView(button,cell);
         return button;

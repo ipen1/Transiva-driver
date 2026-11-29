@@ -10,6 +10,7 @@ public final class SmartWaitingTextView extends android.widget.TextView {
     private JSONObject state;
     private long sampledAt;
     private android.widget.LinearLayout compactDetail;
+    private TripWaitingPanel tripDetail;
     private String detailedMessage="";
     private final Runnable tick=new Runnable(){ public void run(){ render(); if(isAttachedToWindow())postDelayed(this,1000); } };
     public SmartWaitingTextView(Context context){ super(context);setTextSize(13);setTextColor(DriverThemeTokens.textPrimary(context));float d=getResources().getDisplayMetrics().density;int p=Math.round(10*d);setPadding(p,p,p,p);setVisibility(GONE); }
@@ -37,6 +38,12 @@ public final class SmartWaitingTextView extends android.widget.TextView {
                 .setMessage(detailedMessage).setPositiveButton("Tutup",null).show());
         return compactDetail;
     }
+    View tripDetailRow(SmartWaitingSwitch control) {
+        tripDetail = new TripWaitingPanel(this, control, () -> PremiumDialogs.builder(getContext())
+                .setTitle("Rincian waktu tunggu").setMessage(detailedMessage).setPositiveButton("Tutup",null).show());
+        return tripDetail;
+    }
+
     public void bind(JSONObject value){ state=value;sampledAt=SystemClock.elapsedRealtime();render(); }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();removeCallbacks(tick);post(tick);}
     @Override protected void onDetachedFromWindow(){removeCallbacks(tick);super.onDetachedFromWindow();}
@@ -44,21 +51,29 @@ public final class SmartWaitingTextView extends android.widget.TextView {
     private void render(){
         JSONArray sessions=state==null?null:state.optJSONArray("sessions");
         if(sessions==null||sessions.length()==0){
+            if(tripDetail!=null)tripDetail.render(false, false, "", "", "");
             if(compactDetail!=null)compactDetail.setVisibility(GONE);
             setVisibility(GONE);
             return;
         }
         if(compactDetail!=null)compactDetail.setVisibility(VISIBLE);
-        setVisibility(VISIBLE);JSONObject active=state.optJSONObject("active");long fee=state.optLong("total_fee");
+        if (tripDetail == null) setVisibility(VISIBLE);
+        JSONObject active=state.optJSONObject("active");long fee=state.optLong("total_fee");
         String message="⏱ Smart Waiting";
         String compactStatus="Berhenti";
+        String digits = "";
+        String caption = "Berhenti";
         if(active!=null){
             long elapsed=active.optLong("elapsed_seconds")+Math.min(30,Math.max(0,(SystemClock.elapsedRealtime()-sampledAt)/1000));
             long free=active.optLong("free_seconds"), rate=active.optLong("rate_per_minute");
             long activeFee=((Math.max(0,elapsed-free)+59)/60)*rate;
             fee=fee-active.optLong("fee")+activeFee;
             compactStatus=WaitingClock.text(elapsed,free);
-            setTextColor(WaitingClock.color(elapsed,free,DriverThemeTokens.isDark(getContext())));
+            digits = WaitingClock.digits(elapsed, free);
+            caption = elapsed < free ? "Sisa gratis" : "Berbayar";
+            boolean dark = DriverThemeTokens.isDark(getContext());
+            setTextColor(tripDetail != null && elapsed < free ? (dark ? 0xff88edb0 : 0xff10733e)
+                    : WaitingClock.color(elapsed,free,dark));
             message=compactStatus+" · "+active.optString("label")+"\n"+money(rate)+"/menit";
         }else {
             message+=" · berhenti";
@@ -70,6 +85,10 @@ public final class SmartWaitingTextView extends android.widget.TextView {
         }
         message+="\n100% biaya tunggu untuk driver.";
         detailedMessage=message;
+        if (tripDetail != null) {
+            tripDetail.render(true, active != null, digits, caption, "Biaya " + money(fee));
+            return;
+        }
         String label=compactDetail!=null?"⏱  Smart Waiting · "+compactStatus+"\nBiaya tunggu "+money(fee):message;
         if (!label.contentEquals(getText())) setText(label);
     }

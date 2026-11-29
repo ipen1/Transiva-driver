@@ -25,24 +25,25 @@ final class TripSwipeControl extends FrameLayout {
         this.instruction = instruction;
         this.submit = submit;
         touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
-        setMinimumHeight(dp(48));
+        setMinimumHeight(dp(52));
         label = new TextView(context);
         label.setGravity(Gravity.CENTER);
-        label.setTextSize(13);
+        label.setTextSize(14);
         label.setMaxLines(2);
         label.setTypeface(null, Typeface.BOLD);
         label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LayoutParams text = new LayoutParams(-1, -1);
+        label.setPadding(0, dp(8), 0, dp(8));
+        LayoutParams text = new LayoutParams(-1, -2, Gravity.CENTER_VERTICAL);
         text.leftMargin = dp(49);
         text.rightMargin = dp(8);
         addView(label, text);
         thumb = new TextView(context);
         thumb.setGravity(Gravity.CENTER);
-        thumb.setTextSize(20);
+        thumb.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 23);
         thumb.setTextColor(Color.WHITE);
         thumb.setElevation(dp(2));
         thumb.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LayoutParams thumbParams = new LayoutParams(dp(40), dp(40), Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        LayoutParams thumbParams = new LayoutParams(dp(44), dp(44), Gravity.LEFT | Gravity.CENTER_VERTICAL);
         thumbParams.leftMargin = dp(4);
         addView(thumb, thumbParams);
         setContentDescription(instruction);
@@ -122,6 +123,6 @@ final class TripSwipeControl extends FrameLayout {
         interaction.accept(false);
     }
 
-    private float travel() { return Math.max(0, getWidth() - dp(48)); }
+    private float travel() { return Math.max(0, getWidth() - dp(52)); }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 }

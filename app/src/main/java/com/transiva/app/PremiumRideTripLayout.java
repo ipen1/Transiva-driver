@@ -11,8 +11,9 @@ import android.widget.TextView;
 final class PremiumRideTripLayout {
     private final DriverTripActivity host;
     final FrameLayout premiumMap;
-    final LinearLayout itinerary, actionDock;
-    final ScrollView headerPanel, dockPanel;
+    final LinearLayout itinerary, actionDock, swipeDock;
+    final ScrollView headerPanel;
+    final View dockPanel;
     final TextView pickupLine, deliveryLine;
 
     PremiumRideTripLayout(DriverTripActivity host) {
@@ -31,7 +32,9 @@ final class PremiumRideTripLayout {
         back.setContentDescription("Kembali");
         back.setOnClickListener(v -> host.finish());
         toolbar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        TextView heading = text(DeliveryTripPresentation.service(host.order).isEmpty() ? "Driver Trip" : "Driver Trip · "+DeliveryTripPresentation.service(host.order), DeliveryTripPresentation.service(host.order).isEmpty() ? 20 : 17, "#0B3A78", true);
+        String service = host.isFoodOrder() ? "TransFood" : DeliveryTripPresentation.service(host.order);
+        TextView heading = text(service.isEmpty() ? "Driver Trip" : "Driver Trip · " + service,
+                service.isEmpty() ? 20 : 17, "#0B3A78", true);
         heading.setMaxLines(2);
         toolbar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
         TextView online = text("• Online", 12, "#059669", true);
@@ -61,8 +64,14 @@ final class PremiumRideTripLayout {
         toolbar.addView(more, new LinearLayout.LayoutParams(dp(48), dp(48)));
         overlay.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
 
-        itinerary = host.card();
-        itinerary.setPadding(dp(10), dp(3), dp(10), dp(3));
+        itinerary = new LinearLayout(host) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                super.onMeasure(View.MeasureSpec.makeMeasureSpec(
+                        Math.min(View.MeasureSpec.getSize(widthSpec), dp(560)), View.MeasureSpec.EXACTLY), heightSpec);
+            }
+        };
+        itinerary.setOrientation(LinearLayout.VERTICAL);
+        itinerary.setPadding(dp(8), dp(2), dp(8), dp(2));
         itinerary.setBackground(host.stroke("#FFFFFF", "#D9E2EE", dp(16), 1));
         itinerary.setElevation(0);
         pickupLine = itineraryLine(host.isFoodOrder() ? "Jemput • Resto" : DeliveryTripPresentation.shop(host.order)?"Jemput • Toko":"Jemput", "#C66200", host::pickupAddress,true);
@@ -70,23 +79,45 @@ final class PremiumRideTripLayout {
         deliveryLine = itineraryLine(host.isFoodOrder() ? "Antar • Pelanggan" : "Pengantaran", "#059669", host::deliveryAddress,false);
         addDivider();
         LinearLayout.LayoutParams itineraryParams = new LinearLayout.LayoutParams(-1, -2);
+        itineraryParams.gravity = Gravity.CENTER_HORIZONTAL;
         itineraryParams.setMargins(dp(10), dp(7), dp(10), 0);
         overlay.addView(itinerary, itineraryParams);
-        headerPanel = DriverResponsiveUi.mapPanelScroll(host, .42f);
+        headerPanel = DriverResponsiveUi.mapPanelScroll(host, .35f);
         headerPanel.setElevation(dp(7));
         headerPanel.addView(overlay, new ScrollView.LayoutParams(-1, -2));
         premiumMap.addView(headerPanel, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
-        actionDock = host.card();
-        actionDock.setElevation(dp(7));
-        actionDock.setClickable(true);
-        actionDock.setBackground(host.stroke("#FFFFFF", "#D9E2EE", dp(18), 1));
-        actionDock.setPadding(dp(9), dp(7), dp(9), dp(8));
-        FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        bottom.setMargins(dp(10), 0, dp(10), dp(8));
-        dockPanel = DriverResponsiveUi.mapPanelScroll(host, .45f);
-        dockPanel.setElevation(dp(7));
-        dockPanel.addView(actionDock, new ScrollView.LayoutParams(-1, -2));
+        actionDock = new LinearLayout(host);
+        actionDock.setOrientation(LinearLayout.VERTICAL);
+        swipeDock = new LinearLayout(host);
+        swipeDock.setOrientation(LinearLayout.VERTICAL);
+        ScrollView scroll = new ScrollView(host);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.addView(actionDock, new ScrollView.LayoutParams(-1, -2));
+        FrameLayout dock = new FrameLayout(host) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int width = Math.min(View.MeasureSpec.getSize(widthSpec), dp(560));
+                int maxHeight = View.MeasureSpec.getSize(heightSpec);
+                int panelLimit = Math.round(maxHeight * .44f);
+                int verticalPadding = getPaddingTop() + getPaddingBottom();
+                int contentWidth = View.MeasureSpec.makeMeasureSpec(
+                        Math.max(0, width - getPaddingLeft() - getPaddingRight()), View.MeasureSpec.EXACTLY);
+                swipeDock.measure(contentWidth, View.MeasureSpec.makeMeasureSpec(panelLimit, View.MeasureSpec.AT_MOST));
+                int footerHeight = swipeDock.getMeasuredHeight();
+                int remaining = Math.max(0, panelLimit - footerHeight - verticalPadding);
+                scroll.measure(contentWidth, View.MeasureSpec.makeMeasureSpec(remaining, View.MeasureSpec.AT_MOST));
+                setMeasuredDimension(width, verticalPadding + footerHeight + scroll.getMeasuredHeight());
+            }
+        };
+        dock.setPadding(dp(8), dp(7), dp(8), dp(8));
+        dock.setBackground(host.stroke("#FFFFFF", "#D9E2EE", dp(18), 1));
+        dock.setElevation(dp(7));
+        dock.setClickable(true);
+        dock.addView(scroll, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        dock.addView(swipeDock, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        bottom.setMargins(dp(8), 0, dp(8), dp(8));
+        dockPanel = dock;
         premiumMap.addView(dockPanel, bottom);
 
         headerPanel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> host.updatePremiumMapInsets());
@@ -135,7 +166,11 @@ final class PremiumRideTripLayout {
         int comma = cleaned.indexOf(',');
         if (comma > 0) {
             String first = cleaned.substring(0, comma).trim();
-            if (first.length() >= 5 && !first.contains("+") && !first.matches("[0-9. -]+")) return first;
+            if (first.length() >= 5 && !first.matches("[0-9. -]+")) {
+                if (!first.contains("+")) return first;
+                int nextComma = cleaned.indexOf(',', comma + 1);
+                if (nextComma >= 0) return cleaned.substring(0, nextComma).trim();
+            }
         }
         return cleaned;
     }

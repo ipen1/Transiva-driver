@@ -245,8 +245,9 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
         FoodTripButtons.decorate(this,nav,"navigation");
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1); np.setMarginStart(dp(6)); quick.addView(nav, np);
         LinearLayout.LayoutParams qp = new LinearLayout.LayoutParams(-1,-2); qp.setMargins(0,dp(1),0,0); c.addView(quick, qp);
+        Button merchantChat = null;
         if (isFoodOrder()) {
-            Button merchantChat = outline("Merchant");
+            merchantChat = outline("Merchant");
             compactTripAction(merchantChat);
             merchantChat.setContentDescription("Chat Merchant");
             FoodTripButtons.decorate(this,merchantChat,"merchant");
@@ -266,22 +267,18 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
             details.setOnClickListener(v -> ((DriverTripActivity)this).showPremiumDetails());
             addStop.setText("+ Singgah");
             addStop.setContentDescription("Tambah persinggahan");
-            customerChatBtn.setText("Hubungi");
-
-            LinearLayout primaryRow = new LinearLayout(this);
-            addDockButton(primaryRow, nav, R.drawable.ic_food_navigation, true);
-            addDockButton(primaryRow, customerChatBtn, R.drawable.ic_food_chat, false);
-            addDockButton(primaryRow, addStop, R.drawable.ic_trip_add_stop, false);
-            addDockButton(primaryRow, details, android.R.drawable.ic_menu_agenda, false);
-            actionDock.addView(primaryRow, 0, new LinearLayout.LayoutParams(-1, -2));
-
-            if (quick.getChildCount() > 0) {
-                LinearLayout.LayoutParams extraRow = new LinearLayout.LayoutParams(-1, -2);
-                extraRow.topMargin = dp(4);
-                actionDock.addView(quick, 1, extraRow);
+            TripDockActions actions = new TripDockActions(this);
+            addDockButton(actions, nav, R.drawable.ic_food_navigation, true);
+            String customerLabel = isFoodOrder() || DeliveryTripPresentation.shop(order) ? "Pelanggan" : "Hubungi";
+            addDockButton(actions, customerChatBtn, R.drawable.ic_food_chat, false, customerLabel);
+            if (merchantChat != null) {
+                quick.removeView(merchantChat);
+                addDockButton(actions, merchantChat, R.drawable.ic_food_merchant, false);
             }
-            actionDock.removeView(dockHint);
-            actionDock.addView(dockHint, quick.getChildCount() > 0 ? 2 : 1);
+            addDockButton(actions, addStop, R.drawable.ic_trip_add_stop, false);
+            addDockButton(actions, details, R.drawable.ic_trip_details, false);
+            actionDock.addView(actions, 0, new LinearLayout.LayoutParams(-1, -2));
+
             dockHint.setGravity(Gravity.CENTER);
             dockHint.setTextSize(11);
             dockHint.setPadding(0, dp(4), 0, 0);
@@ -306,17 +303,23 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
         c.addView(options);
         add(c,0,0,0,dp(10));
     }
-    private void addDockButton(LinearLayout row, Button button, int icon, boolean primaryAction) {
+    private void addDockButton(TripDockActions row, Button button, int icon, boolean primaryAction) {
+        addDockButton(row, button, icon, primaryAction, button.getText().toString());
+    }
+
+    private void addDockButton(TripDockActions row, Button button, int icon, boolean primaryAction, String label) {
         styleDockAction(button, icon, primaryAction);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
-        if (row.getChildCount() > 0) params.setMarginStart(dp(4));
-        row.addView(button, params);
+        row.addAction(button, label);
     }
 
     private void styleDockAction(Button button, int icon, boolean primaryAction) {
         int accent = primaryAction ? android.graphics.Color.WHITE
                 : DriverThemeTokens.isDark(this) ? 0xffc4dfff : 0xff0b4d96;
         int surface = primaryAction ? 0xff005dde : DriverThemeTokens.surfaceAlt(this);
+        if (icon == R.drawable.ic_food_merchant) {
+            accent = DriverThemeTokens.isDark(this) ? 0xff92edb4 : 0xff16653c;
+            surface = DriverThemeTokens.isDark(this) ? 0xff15372e : 0xffe3f6eb;
+        }
         GradientDrawable fill = DriverNavigationUi.roundRect(surface, dp(12));
         if (!primaryAction) fill.setStroke(dp(1), DriverThemeTokens.border(this));
         button.setBackground(new android.graphics.drawable.RippleDrawable(
@@ -324,8 +327,11 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
                 fill, null));
         button.setTextColor(accent);
         button.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(accent));
-        button.setCompoundDrawablesRelativeWithIntrinsicBounds(0, icon, 0, 0);
-        button.setCompoundDrawablePadding(dp(1));
+        android.graphics.drawable.Drawable symbol = getDrawable(icon).mutate();
+        symbol.setBounds(0, 0, dp(20), dp(20));
+        button.setCompoundDrawablesRelative(null, symbol, null, null);
+        button.setBackgroundTintList(null);
+        button.setCompoundDrawablePadding(dp(3));
         button.setGravity(Gravity.CENTER);
         button.setIncludeFontPadding(false);
         button.setTextSize(11);
@@ -349,7 +355,7 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
         button.setElevation(0);
     }
     protected LinearLayout.LayoutParams slideLp(int top) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(premiumRideTrip() ? 48 : 72));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, premiumRideTrip() ? -2 : dp(72));
         p.setMargins(0, dp(premiumRideTrip() ? Math.max(4, top) : top), 0, 0);
         return p;
     }

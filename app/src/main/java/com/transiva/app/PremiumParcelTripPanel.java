@@ -7,9 +7,9 @@ final class PremiumParcelTripPanel {
         LinearLayout box=new LinearLayout(host);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(host.dp(5),0,host.dp(5),host.dp(6));
         LinearLayout row=new LinearLayout(host);row.setGravity(Gravity.CENTER_VERTICAL);
         TextView title=host.text(DeliveryTripPresentation.summary(host.order),15,"#0B3A78",true);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        row.addView(title,new LinearLayout.LayoutParams(0,host.dp(42),1));title.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(title,new LinearLayout.LayoutParams(0,-2,1));title.setGravity(Gravity.CENTER_VERTICAL);
         TextView details=host.text(DeliveryTripPresentation.shop(host.order)?"Daftar belanja ›":"Detail ›",12,"#1677FF",true);details.setGravity(Gravity.CENTER);
-        row.addView(details,new LinearLayout.LayoutParams(-2,host.dp(44)));row.setOnClickListener(v->host.showPremiumDetails());box.addView(row);
+        row.addView(details,new LinearLayout.LayoutParams(-2,-2));row.setMinimumHeight(host.dp(48));row.setOnClickListener(v->host.showPremiumDetails());box.addView(row);
         String payment=FoodTripPresentation.payment(host.order);
         LinearLayout metrics=new LinearLayout(host);metrics.setGravity(Gravity.CENTER_VERTICAL);
         if(DeliveryTripPresentation.shop(host.order)){
@@ -30,8 +30,9 @@ final class PremiumParcelTripPanel {
         badge.setBackground(host.round("Tunai".equals(payment)?"#FEF3C7":DriverThemeTokens.isDark(host)?"#17263A":"#DBEAFE",host.dp(14)));metrics.addView(badge);
         box.addView(metrics);
         TextView hint=host.text(DeliveryTripPresentation.shop(host.order)?"Harga barang mengikuti struk toko":"Tunai".equals(payment)?"Tagih pelanggan":"Rp0 ditagih pelanggan",11,"#64748B",false);hint.setPadding(0,host.dp(4),0,host.dp(3));box.addView(hint);
-        ScrollView scroll=new ScrollView(host);scroll.addView(box,new ScrollView.LayoutParams(-1,-2));
-        int width=Math.max(host.dp(220),host.getResources().getDisplayMetrics().widthPixels-host.dp(40));box.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
-        dock.addView(scroll,0,new LinearLayout.LayoutParams(-1,Math.min(box.getMeasuredHeight(),Math.max(host.dp(70),(int)(host.getResources().getDisplayMetrics().heightPixels*.17f)))));
+        View divider = new View(host);
+        divider.setBackgroundColor(DriverThemeTokens.border(host));
+        box.addView(divider, new LinearLayout.LayoutParams(-1, host.dp(1)));
+        dock.addView(box, 0, new LinearLayout.LayoutParams(-1, -2));
     }
 }
