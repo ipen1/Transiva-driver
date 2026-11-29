@@ -15,5 +15,7 @@
   {"featureType":"landscape.natural.landcover","elementType":"geometry","stylers":[{"color":"#1C464D"}]},
   {"featureType":"administrative.country","elementType":"labels.text.fill","stylers":[{"color":"#DAEAF1"}]},
   {"featureType":"water","elementType":"labels.text.fill","stylers":[{"color":"#839EBD"}]},
-  {"featureType":"poi.business","elementType":"labels.icon","stylers":[{"visibility":"off"}]}
+  {"featureType":"poi.business","elementType":"labels","stylers":[{"visibility":"on"}]},
+  {"featureType":"poi","elementType":"labels.text.fill","stylers":[{"color":"#D3E5E8"}]},
+  {"featureType":"poi","elementType":"labels.text.stroke","stylers":[{"color":"#122233"}]}
 ]
