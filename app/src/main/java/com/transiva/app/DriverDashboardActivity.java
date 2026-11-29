@@ -58,6 +58,9 @@ import java.util.Set;
 public class DriverDashboardActivity extends DriverDashboardActivityLayer2 {
     private DashboardOfferMonitor offerMonitor;
     private DashboardMapPanel mapPanel;
+    void previewDashboardOrder(DriverOrder order) {
+        if (mapPanel != null) mapPanel.previewActiveOrder(order, true);
+    }
     private Bundle mapSavedState;
 
     @Override protected void onCreate(Bundle savedInstanceState) {

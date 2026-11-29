@@ -40,7 +40,7 @@ final class DashboardMapPanel {
     private final TextView status;
     private final DriverUiScope queueScope;
     private final DashboardSimpelRequests simpelRequests;
-    private android.app.AlertDialog queueDialog;
+    private final TextView queueBadge;
     private final ScrollView offers;
     private final LinearLayout popup;
     private static final String ACTIVE = "dashboard:active";
@@ -54,6 +54,9 @@ final class DashboardMapPanel {
     private final Map<String, Pin> pins = new LinkedHashMap<>();
     private final Map<String, DriverOrder> assignedPickups = new LinkedHashMap<>();
     private String assignedFocus = "";
+    private String activePreviewKey = "";
+    private Marker activeTarget;
+    private com.google.android.gms.maps.model.Polyline activeRoute;
     private String requestedAssignment = "";
     private GoogleMap map;
     private ValueAnimator pulse;
@@ -103,12 +106,23 @@ final class DashboardMapPanel {
         queue.setGravity(Gravity.CENTER);
         queue.setBackground(host.round("#FFFFFF",dp(25)));
         queue.setElevation(dp(5));
-        queue.setOnClickListener(v->openOrderQueue());
+        queue.setOnClickListener(v->host.startActivity(new Intent(host, DriverFloatingOrdersActivity.class)));
         FrameLayout.LayoutParams queueParams=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.START);
         queueParams.setMarginStart(dp(12));
         queueParams.topMargin=dp(65);
         controls.addView(queue,queueParams);
 
+        queueBadge=host.text("",11,"#FFFFFF",true);
+        queueBadge.setTextColor(0xffffffff);
+        queueBadge.setGravity(Gravity.CENTER);
+        queueBadge.setElevation(dp(7));
+        queueBadge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        queueBadge.setBackground(DriverNavigationUi.roundRect(0xff176cdb,dp(10)));
+        queueBadge.setVisibility(View.GONE);
+        FrameLayout.LayoutParams badgeParams=new FrameLayout.LayoutParams(dp(23),dp(20),Gravity.TOP|Gravity.START);
+        badgeParams.setMarginStart(dp(45));
+        badgeParams.topMargin=dp(62);
+        controls.addView(queueBadge,badgeParams);
         popup = new LinearLayout(host);
         popup.setOrientation(LinearLayout.VERTICAL);
         popup.setVisibility(View.GONE);
@@ -134,7 +148,15 @@ final class DashboardMapPanel {
         popup.addView(acceptDock, new LinearLayout.LayoutParams(-1, -2));
         FrameLayout.LayoutParams offerParams = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         offerParams.setMargins(dp(10), 0, dp(10), dp(10));
+        offerParams.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
         controls.addView(popup, offerParams);
+        page.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            int width = Math.min(dp(560), Math.max(0,r-l-dp(20)));
+            if (width > 0 && offerParams.width != width) {
+                offerParams.width = width;
+                popup.setLayoutParams(offerParams);
+            }
+        });
 
         TextView locate = host.text("◎", 23, "#0B3A78", true);
         locate.setContentDescription("Pusatkan ke lokasi saya");
@@ -156,87 +178,6 @@ final class DashboardMapPanel {
         });
         page.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> limitPopup());
         mapView.getMapAsync(this::ready);
-    }
-
-    private void openOrderQueue() {
-        if (queueDialog!=null && queueDialog.isShowing()) return;
-        ScrollView scroll=new ScrollView(host);
-        LinearLayout rows=new LinearLayout(host);
-        rows.setOrientation(LinearLayout.VERTICAL);
-        rows.setPadding(dp(14),dp(6),dp(14),dp(10));
-        scroll.addView(rows);
-        android.app.AlertDialog dialog=PremiumDialogs.builder(host)
-                .setTitle("Antrean order").setView(scroll).setNegativeButton("Tutup",null).create();
-        queueDialog=dialog;
-        renderOrderQueue(dialog,rows,null,false);
-        dialog.show();
-        if (!queueScope.execute(()->{
-            try {
-                org.json.JSONObject response=DriverMessageApi.post(new SessionManager(host),
-                        DriverApiConfig.BASE_URL+"transsend_contact.php",new org.json.JSONObject().put("action","list"),queueScope.owner);
-                queueScope.post(()->renderOrderQueue(dialog,rows,response.optJSONArray("contacts"),!response.optBoolean("success")));
-            } catch (Exception error) {
-                queueScope.post(()->renderOrderQueue(dialog,rows,null,true));
-            }
-        })) renderOrderQueue(dialog,rows,null,true);
-    }
-
-    private void renderOrderQueue(android.app.AlertDialog dialog,LinearLayout rows,org.json.JSONArray contacts,boolean failed) {
-        if (queueDialog!=dialog || destroyed) return;
-        rows.removeAllViews();
-        boolean waiting=contacts==null && !failed;
-        rows.addView(host.text("Tawaran order",15,"#0B3A78",true));
-        int count=0;
-        if (state!=null && state.online && state.offers!=null) for (DriverOrder order:state.offers) {
-            if (order.raw==null) continue;
-            String key=host.offerCountdownController.key(order);
-            if (host.offerCountdownController.remainingMillis(key)<=0) continue;
-            String type=CallPeerIdentity.first(order.raw.optString("service_name"),order.raw.optString("order_type"),"Order");
-            String address=CallPeerIdentity.first(order.raw.optString("pickup_address"),order.raw.optString("address"));
-            queueRow(rows,type+(address.isEmpty()?"":" · "+address),()->{
-                dialog.dismiss();
-                if (liveKeys.contains(key) && host.offerCountdownController.remainingMillis(key)>0) selectOffer(key,true);
-                else android.widget.Toast.makeText(host,"Tawaran sudah berakhir.",android.widget.Toast.LENGTH_SHORT).show();
-            });
-            count++;
-        }
-        if (count==0) rows.addView(host.text("Belum ada tawaran aktif.",13,"#64748B",false));
-
-        TextView title=host.text("Permintaan Trans Simpel & TransSend",15,"#0B3A78",true);
-        title.setPadding(0,dp(12),0,0);
-        rows.addView(title);
-        int pending=0;
-        if (contacts!=null) for (int i=0;i<contacts.length();i++) {
-            org.json.JSONObject item=contacts.optJSONObject(i);
-            if (item==null || !"pending".equals(item.optString("state"))) continue;
-            String label="trans_simpel".equals(item.optString("service"))?"Trans Simpel":"TransSend";
-            String peer=CallPeerIdentity.first(item.optString("peer_name"),"Customer");
-            queueRow(rows,label+" · "+peer,()->{
-                dialog.dismiss();
-                host.startActivity(new Intent(host,DriverTransSendContactsActivity.class)
-                        .putExtra("focus_contact",item.optString("id")));
-            });
-            pending++;
-        }
-        if (pending==0) rows.addView(host.text(waiting?"Memuat permintaan…":failed?
-                "Permintaan belum bisa dimuat. Buka daftar untuk mencoba lagi.":"Belum ada permintaan aktif.",
-                13,"#64748B",false));
-        queueRow(rows,"Buka daftar permintaan",()->{
-            dialog.dismiss();
-            host.startActivity(new Intent(host,DriverTransSendContactsActivity.class));
-        });
-    }
-
-    private void queueRow(LinearLayout rows,String label,Runnable open) {
-        TextView row=host.text(label+"  ›",15,"#0B3A78",true);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinHeight(dp(48));
-        row.setPadding(dp(10),dp(6),dp(10),dp(6));
-        row.setBackground(host.roundStroke("#EAF3FF","#D9E2EE",dp(14),1));
-        row.setOnClickListener(v->open.run());
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
-        lp.topMargin=dp(5);
-        rows.addView(row,lp);
     }
 
     private void ready(GoogleMap value) {
@@ -263,6 +204,7 @@ final class DashboardMapPanel {
 
     void present(DriverDashboardState snapshot) {
         state = snapshot;
+        updateQueueBadge();
         simpelRequests.setOnline(snapshot.online);
         status.setText(snapshot.online ? "● Online" : "● Offline");
         status.setTextColor(snapshot.online
@@ -304,10 +246,12 @@ final class DashboardMapPanel {
 
     private void syncPins(boolean mapJustReady) {
         if (state == null) return;
+        updateQueueBadge();
         Map<String, DriverOrder> live = new LinkedHashMap<>();
         String preferred = "";
         if (state.online && state.offers != null) for (DriverOrder order : state.offers) {
-            if (order.raw == null) continue;
+            if (order.raw == null || order.raw.optBoolean("queued")
+                    || (state.activeOrders != null && state.activeOrders.size() >= ("pickup_orders".equals(order.source) ? 1 : 2))) continue;
             String key = host.offerCountdownController.key(order);
             if (host.offerCountdownController.remainingMillis(key) <= 0) continue;
             live.put(key, order);
@@ -319,7 +263,7 @@ final class DashboardMapPanel {
         }
         if (!preferred.isEmpty()) { requestedId = ""; requestedToken = ""; }
         java.util.List<String> nextKeys = new java.util.ArrayList<>(live.keySet());
-        if (state.online) {
+        if (state.online && (state.activeOrders == null || state.activeOrders.size() < 2)) {
             String contactFocus = simpelRequests.preferredKey();
             if (preferred.isEmpty()) preferred = contactFocus;
             nextKeys.addAll(simpelRequests.keys());
@@ -388,6 +332,83 @@ final class DashboardMapPanel {
         updatePulse();
     }
 
+    private void updateQueueBadge() {
+        int active = state.activeOrders == null ? 0 : state.activeOrders.size();
+        int count = 0;
+        if (state.online && state.offers != null) for (DriverOrder order : state.offers) {
+            if (order.raw != null && (order.raw.optBoolean("queued") ||
+                    (active >= ("pickup_orders".equals(order.source) ? 1 : 2)
+                     && host.offerCountdownController.remainingMillis(host.offerCountdownController.key(order)) > 0))) count++;
+        }
+        if (active >= 2) count += simpelRequests.keys().size();
+        queueBadge.setText(count > 99 ? "99+" : String.valueOf(count));
+        queueBadge.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
+    }
+
+    private void syncActivePreview(boolean show) {
+        if (!show || state.activeOrders == null || state.activeOrders.isEmpty()) {
+            clearActivePreview();
+            return;
+        }
+        DriverOrder selection=state.activeOrders.get(0);
+        for (DriverOrder order : state.activeOrders) {
+            if (order.id.equals(host.session.get("current_order_id"))
+                    && order.source.equals(host.session.get("current_order_source"))) selection=order;
+        }
+        previewActiveOrder(selection,false);
+    }
+
+    void previewActiveOrder(DriverOrder order, boolean focus) {
+        if (map==null || order.raw==null) return;
+        NavigationTargetPolicy.Target target = "arrived_pickup".equals(DriverOrderStateMachine.normalize(order.status))
+                ? NavigationTargetPolicy.resolveTripPoint(order.raw,"pickup")
+                : NavigationTargetPolicy.resolve(order.raw,"auto",Double.NaN,Double.NaN);
+        if (!target.valid()) { clearActivePreview(); return; }
+        LatLng endpoint=new LatLng(target.lat,target.lng);
+        org.json.JSONObject location=host.session.getLastLocationJson();
+        double lat=location.optDouble("latitude",Double.NaN),lng=location.optDouble("longitude",Double.NaN);
+        boolean gps=NavigationTargetPolicy.valid(lat,lng);
+        String key=target.key(order.raw)+(gps?"|gps":"");
+        if (focus) {
+            if (gps && NavigationGeometry.meters(lat,lng,target.lat,target.lng)>120
+                    && NavigationGeometry.meters(lat,lng,target.lat,target.lng)<25000) {
+                com.google.android.gms.maps.model.LatLngBounds bounds=new com.google.android.gms.maps.model.LatLngBounds.Builder()
+                        .include(new LatLng(lat,lng)).include(endpoint).build();
+                try { map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds,dp(32))); }
+                catch (IllegalStateException smallMap) { map.animateCamera(CameraUpdateFactory.newLatLngZoom(endpoint,15.5f)); }
+            } else map.animateCamera(CameraUpdateFactory.newLatLngZoom(endpoint,15.5f));
+        }
+        if (key.equals(activePreviewKey)) return;
+        clearActivePreview();
+        activePreviewKey=key;
+        activeTarget=map.addMarker(new MarkerOptions().position(endpoint).icon(BitmapDescriptorFactory.defaultMarker(
+                "pickup".equals(target.mode)?BitmapDescriptorFactory.HUE_GREEN:BitmapDescriptorFactory.HUE_ORANGE)));
+        if (!gps || NavigationGeometry.meters(lat,lng,target.lat,target.lng)<15) return;
+        queueScope.execute(()->{
+            try {
+                StableRouteEngine.Result route=StableRouteEngine.fetchOverview(queueScope.owner,lat,lng,target.lat,target.lng);
+                java.util.List<LatLng> points=new java.util.ArrayList<>();
+                for (int i=0;i<route.latLngPoints.length();i++) {
+                    org.json.JSONArray point=route.latLngPoints.optJSONArray(i);
+                    if (point!=null) points.add(new LatLng(point.optDouble(0),point.optDouble(1)));
+                }
+                queueScope.post(()->{
+                    if (map!=null && key.equals(activePreviewKey) && points.size()>1) {
+                        if(activeRoute!=null) activeRoute.remove();
+                        activeRoute=map.addPolyline(new com.google.android.gms.maps.model.PolylineOptions()
+                                .addAll(points).color(0xff1689ff).width(dp(5)));
+                    }
+                });
+            } catch (Exception ignored) { }
+        });
+    }
+
+    private void clearActivePreview() {
+        activePreviewKey="";
+        if(activeTarget!=null) { activeTarget.remove(); activeTarget=null; }
+        if(activeRoute!=null) { activeRoute.remove(); activeRoute=null; }
+    }
+
     private LatLng pickup(org.json.JSONObject raw) {
         double lat = NavigationTargetPolicy.coord(raw, "pickup_lat", "user_lat");
         double lng = NavigationTargetPolicy.coord(raw, "pickup_lng", "user_lng");
@@ -432,6 +453,7 @@ final class DashboardMapPanel {
         boolean hasActive = host.activeBox.getChildCount() > 0;
         if (requestVisible) acceptDock.removeAllViews();
         host.activeBox.setVisibility(activeShown ? View.VISIBLE : View.GONE);
+        syncActivePreview(activeShown);
         tabs.setVisibility(!liveKeys.isEmpty() && (hasActive || liveKeys.size() > 1) ? View.VISIBLE : View.GONE);
         activeTab.setVisibility(hasActive ? View.VISIBLE : View.GONE);
         int offerIndex = liveKeys.indexOf(key);
@@ -491,9 +513,9 @@ final class DashboardMapPanel {
             updateMapPadding();
             return;
         }
-        int cap = Math.max(dp(85), Math.round(available * .54f) - (acceptDock.getVisibility() == View.VISIBLE ? dp(51) : 0)
+        int cap = Math.max(dp(72), Math.round(available * (ACTIVE.equals(focusedOffer) ? .43f : .54f)) - (acceptDock.getVisibility() == View.VISIBLE ? dp(51) : 0)
                 - (tabs.getVisibility() == View.VISIBLE ? dp(44) : 0));
-        offers.measure(View.MeasureSpec.makeMeasureSpec(Math.max(0, page.getWidth() - dp(20)), View.MeasureSpec.EXACTLY),
+        offers.measure(View.MeasureSpec.makeMeasureSpec(Math.min(dp(560), Math.max(0, page.getWidth() - dp(20))), View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.AT_MOST));
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) offers.getLayoutParams();
         int height = popup.getVisibility() == View.VISIBLE ? Math.min(cap, offers.getMeasuredHeight()) : 0;
@@ -578,9 +600,9 @@ final class DashboardMapPanel {
     void lowMemory() { mapView.onLowMemory(); }
     void save(Bundle out) { Bundle mapState = new Bundle(); mapView.onSaveInstanceState(mapState); out.putBundle("dashboard_map", mapState); }
     void destroy() {
-        if (queueDialog!=null) queueDialog.dismiss();
         simpelRequests.pause();
         queueScope.close();
+        clearActivePreview();
         destroyed = true;
         if (pulse != null) pulse.cancel();
         pins.clear();

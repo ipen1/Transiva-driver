@@ -88,11 +88,7 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
         header.setGravity(Gravity.CENTER_VERTICAL);
         priorityOrderTitle = text("⚡ Order Prioritas", 16, "#0B3A78", true);
         header.addView(priorityOrderTitle, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView live = text("LANGSUNG", 9, "#FFFFFF", true);
-        live.setGravity(Gravity.CENTER);
-        live.setPadding(dp(9), dp(4), dp(9), dp(4));
-        live.setBackground(round("#EF4444", dp(999)));
-        header.addView(live);
+
         add(orderSections, header, 0, dp(11), 0, dp(3));
 
         activeBox = new LinearLayout(this);
@@ -207,24 +203,14 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
             session.remove("current_order_source");
         } else {
             java.util.List<DriverOrder> activeOrders = new java.util.ArrayList<>(state.activeOrders);
-            DriverOrder guided = DriverActiveOrderSummary.guided(this, activeOrders);
-            if (guided != null) {
-                activeOrders.remove(guided);
-                activeOrders.add(0, guided);
+            DriverOrder selected = DriverActiveOrderSummary.guided(this, activeOrders);
+            if (selected == null) selected = activeOrders.get(0);
+            for (DriverOrder order : activeOrders) {
+                if (order.id.equals(session.get("current_order_id"))
+                        && order.source.equals(session.get("current_order_source"))) selected = order;
             }
-            DriverOrder selected = activeOrders.get(0);
-            if (guided == null) {
-                for (DriverOrder order : activeOrders) {
-                    if (order.id.equals(session.get("current_order_id"))
-                            && order.source.equals(session.get("current_order_source"))) selected = order;
-                }
-            }
-            session.put("current_order_source", selected.source);
-            session.put("current_order_id", selected.id);
-            for (int i = 0; i < activeOrders.size(); i++) {
-                DriverOrder order = activeOrders.get(i);
-                activeBox.addView(activeOrderCard(order, order == guided, i + 1, activeOrders.size()));
-            }
+            renderActiveSelection(activeOrders, selected);
+
         }
 
         offerBox.removeAllViews();
@@ -241,6 +227,8 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
                 String key = offerCountdownController.key(offer);
                 activeOfferKeys.add(key);
                 offerCountdownController.syncDeadline(offer);
+                if (offer.raw.optBoolean("queued") || (state.activeOrders != null
+                        && state.activeOrders.size() >= ("pickup_orders".equals(offer.source) ? 1 : 2))) continue;
                 View card = orderCard(offer);
                 card.setTag(key);
                 offerBox.addView(card);
@@ -261,7 +249,7 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
             int activeCount = state.activeOrders == null ? 0 : state.activeOrders.size();
             int offerCount = state.offers == null ? 0 : state.offers.size();
             if (activeCount > 0) {
-                priorityOrderTitle.setText("🚗 Order Aktif" + (activeCount > 1 ? " • " + activeCount + " perjalanan" : ""));
+                priorityOrderTitle.setText(activeCount + " order aktif");
             } else if (offerCount > 0) {
                 priorityOrderTitle.setText("⚡ Tawaran Masuk" + (offerCount > 1 ? " • " + offerCount + " order" : ""));
             } else {
@@ -591,6 +579,7 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
         add(card,DriverKdiUi.distances(this,pickupDistance,DriverDistanceText.kilometers(tripKm)),0,dp(4),0,0);
         String payment = "qris".equalsIgnoreCase(order.paymentMethod) ? "QRIS" : order.paymentLabel;
         ui.fare(card, order.driverEarning, payment, feePreview);
+        addBoostPreview(card, order.raw);
 
         JSONObject shoppingPlan=DriverShoppingPlanView.plan(order.raw);
         if(shoppingPlan!=null)add(card,DriverShoppingPlanView.view(this,shoppingPlan,true),0,dp(8),0,0);
@@ -653,14 +642,54 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
         return orderCardLayout(card);
     }
 
-    private View activeOrderCard(DriverOrder order, boolean guided, int position, int total) {
-        LinearLayout card = card();
-        String label = guided ? "Panduan aktif" : total > 1 ? "Order aktif " + position + "/" + total : "Order aktif";
-        String service = aiServiceLabel(order);
-        card.addView(DriverKdiUi.header(this, serviceIcon(service) + "  " + service, label + " #" + order.id));
+    private void renderActiveSelection(java.util.List<DriverOrder> orders, DriverOrder selected) {
+        session.put("current_order_source", selected.source);
+        session.put("current_order_id", selected.id);
+        activeBox.removeAllViews();
+        if (orders.size() > 1) {
+            LinearLayout tabs = new LinearLayout(this);
+            tabs.setBackground(roundStroke("#EAF3FF", "#D9E2EE", dp(13), 1));
+            for (DriverOrder order : orders) {
+                boolean current = order == selected;
+                TextView tab = text("#" + order.id, 14, "#0B3A78", true);
+                tab.setMinHeight(dp(44));
+                tab.setGravity(android.view.Gravity.CENTER);
+                tab.setPadding(dp(4), dp(4), dp(4), dp(4));
+                tab.setSelected(current);
+                if (current) {
+                    tab.setBackground(DriverNavigationUi.roundRect(0xff116ddd, dp(13)));
+                    tab.setTextColor(0xffffffff);
+                }
+                tab.setOnClickListener(v -> {
+                    renderActiveSelection(orders, order);
+                    ((DriverDashboardActivity)this).previewDashboardOrder(order);
+                    activeBox.requestLayout();
+                });
+                tabs.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
+            }
+            activeBox.addView(tabs, new LinearLayout.LayoutParams(-1, -2));
+        }
+        activeBox.addView(activeOrderCard(selected));
+    }
+
+    private View activeOrderCard(DriverOrder order) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(2), dp(8), dp(2), dp(3));
         DriverActiveOrderSummary summary = DriverActiveOrderSummary.from(order);
-        add(card, text(summary.action, 18, "#0B3A78", true), 0, dp(12), 0, dp(5));
+        String service = aiServiceLabel(order);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        header.addView(text(serviceIcon(service) + "  " + service, 16, "#0B3A78", true),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        TextView status = text(summary.action, 12, "#0B3A78", true);
+        status.setGravity(android.view.Gravity.END);
+        status.setPadding(dp(8), dp(4), dp(6), dp(4));
+        status.setBackground(roundStroke("#EAF3FF", "#D9E2EE", dp(14), 1));
+        header.addView(status, new LinearLayout.LayoutParams(0, -2, 0.85f));
+        card.addView(header);
         addOrderPoint(card, summary.target, summary.address, "#128568");
+        addBoostPreview(card, order.raw);
         if (isFoodOrder(order)) {
             String note = customerNote(order.raw);
             if (!note.isEmpty()) {
@@ -676,9 +705,20 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
             Button cancel = dangerOutlineButton("Batalkan Order");
             cancel.setTag("cancel:" + clean(order.source) + ":" + order.id);
             cancel.setOnClickListener(v -> { if (cancellationController != null) cancellationController.show(order); });
-            add(card, cancel, 0, dp(7), 0, 0);
+            cancel.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            cancel.setTextSize(12);
+            add(card, cancel, 0, dp(2), 0, 0);
         }
         return orderCardLayout(card);
+    }
+
+    private void addBoostPreview(LinearLayout card, JSONObject raw) {
+        if (raw == null || raw.optLong("boost_amount") <= 0) return;
+        long base = raw.optLong("boost_base");
+        java.text.NumberFormat rupiah = java.text.NumberFormat.getIntegerInstance(new java.util.Locale("id", "ID"));
+        TextView amount = text("Ongkir  Rp" + rupiah.format(base) + " → Rp"
+                + rupiah.format(base + raw.optLong("boost_amount")), 13, "#0B3A78", true);
+        add(card, amount, 0, dp(5), 0, 0);
     }
 
     private View orderCardLayout(LinearLayout card) {

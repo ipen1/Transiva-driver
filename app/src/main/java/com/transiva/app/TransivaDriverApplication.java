@@ -87,6 +87,7 @@ public class TransivaDriverApplication extends Application implements Applicatio
     }
 
     public void onActivityCreated(Activity a, Bundle b) {
+        RupiahGoldText.install(a);
         // Android 15/16 can enforce edge-to-edge for targetSdk 35+.
         // Apply the same safe-inset strategy used by the customer app so
         // bottom navigation/action controls never sit behind 3-button or gesture navigation.
