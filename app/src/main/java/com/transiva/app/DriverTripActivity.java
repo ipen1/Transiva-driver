@@ -364,7 +364,9 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         int topInset = premiumHeaderPanel.getBottom() + dp(4);
         int bottomInset = premiumMap.getHeight() - premiumDockPanel.getTop() + dp(5);
         if (topInset + bottomInset + dp(46) >= premiumMap.getHeight()) return;
-        if (mapView != null) TransivaMapLayers.moveBelowHeader(mapView, topInset + dp(6));
+        if (mapView != null) {
+            TransivaMapLayers.moveAboveDock(mapView, topInset + dp(4), bottomInset + dp(55));
+        }
         if (topInset == premiumTop && bottomInset == premiumBottom) return;
         premiumTop = topInset;
         premiumBottom = bottomInset;
@@ -428,8 +430,9 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
             TripMapContent.apply(displayRoot,fresh,retainedMapCard,retainedMapSlot);
         }
         if (premiumRideTrip() && !tripDetailsScreen()) {
-            pickupLine.setText(isFoodOrder() ? FoodTripPresentation.restaurant(order) : pickupAddress());
-            deliveryLine.setText(deliveryAddress());
+            pickupLine.setText(PremiumRideTripLayout.shortPlace(
+                    isFoodOrder() ? FoodTripPresentation.restaurant(order) : pickupAddress()));
+            deliveryLine.setText(PremiumRideTripLayout.shortPlace(deliveryAddress()));
             updateTripPointCorrection((LinearLayout)((View)pickupLine.getParent()).getParent(),true);
             updateTripPointCorrection((LinearLayout)((View)deliveryLine.getParent()).getParent(),false);
         }
@@ -482,8 +485,12 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
             tripLiveSummary.setMaxLines(2);
             tripLiveSummary.setEllipsize(android.text.TextUtils.TruncateAt.END);
             tripLiveSummary.setTextColor(DriverThemeTokens.textPrimary(this));
-            tripLiveSummary.setPadding(dp(8), dp(5), dp(8), dp(5));
-            tripLiveSummary.setBackground(DriverNavigationUi.roundRect(DriverThemeTokens.surfaceAlt(this), dp(12)));
+            tripLiveSummary.setPadding(dp(5), dp(5), dp(5), dp(5));
+            android.graphics.drawable.GradientDrawable statusDot = DriverNavigationUi.roundRect(
+                    DriverThemeTokens.accent(this), dp(8));
+            statusDot.setBounds(0, 0, dp(7), dp(7));
+            tripLiveSummary.setCompoundDrawablesRelative(statusDot, null, null, null);
+            tripLiveSummary.setCompoundDrawablePadding(dp(8));
             LinearLayout.LayoutParams summary = new LinearLayout.LayoutParams(-1, -2);
             summary.topMargin = dp(4);
             itinerary.addView(tripLiveSummary, summary);
@@ -559,7 +566,8 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
     private View addTripPointButton(LinearLayout row, int icon, String description, Runnable action) {
         android.widget.ImageButton button = new android.widget.ImageButton(this);
         button.setImageResource(icon);
-        button.setImageTintList(android.content.res.ColorStateList.valueOf(DriverThemeTokens.accent(this)));
+        button.setImageTintList(android.content.res.ColorStateList.valueOf(DriverThemeTokens.isDark(this)
+                ? DriverThemeTokens.textPrimary(this) : DriverThemeTokens.accent(this)));
         button.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
         button.setContentDescription(description);
         button.setBackground(new android.graphics.drawable.RippleDrawable(
@@ -626,13 +634,15 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, dp(214)); mp.setMargins(0,dp(6),0,0);
         NavigationGestureContainer mapFrame=new NavigationGestureContainer(this);mapFrame.interaction(value->tripInteraction(true,value));mapFrame.addView(mapView,new FrameLayout.LayoutParams(-1,-1));
         tripFollowButton=text("◎  Ikuti",14,"#FFFFFF",true);tripFollowButton.setGravity(Gravity.CENTER);tripFollowButton.setBackground(round("#146DE8",dp(24)));tripFollowButton.setElevation(dp(4));tripFollowButton.setContentDescription("Ikuti posisi kendaraan pada peta perjalanan");
-        FrameLayout.LayoutParams flp=new FrameLayout.LayoutParams(dp(86),dp(48),Gravity.BOTTOM|Gravity.RIGHT);flp.setMargins(dp(10),dp(10),dp(10),dp(10));mapFrame.addView(tripFollowButton,flp);tripFollowButton.setVisibility(tripCameraFollowing?View.GONE:View.VISIBLE);
-        tripFollowButton.setOnClickListener(v->{tripCameraFollowing=true;tripCameraBrowsing=false;tripFollowButton.setVisibility(View.GONE);if(googleMap!=null)googleMap.stopAnimation();if(tripVehicleMotion!=null)tripVehicleMotion.recenter();});
+        FrameLayout.LayoutParams flp=new FrameLayout.LayoutParams(dp(86),dp(48),Gravity.BOTTOM|Gravity.RIGHT);flp.setMargins(dp(10),dp(10),dp(10),dp(10));mapFrame.addView(tripFollowButton,flp);tripFollowButton.setVisibility(premiumRideTrip() || !tripCameraFollowing ? View.VISIBLE : View.GONE);
+        tripFollowButton.setOnClickListener(v->{tripCameraFollowing=true;tripCameraBrowsing=false;if (!premiumRideTrip()) tripFollowButton.setVisibility(View.GONE);if(googleMap!=null)googleMap.stopAnimation();if(tripVehicleMotion!=null)tripVehicleMotion.recenter();});
         if (premiumRideTrip()) {
             mp = new LinearLayout.LayoutParams(-1, -1);
-            tripFollowButton.setText("◎");
-            tripFollowButton.setTextColor(DriverThemeTokens.textPrimary(this));
-            tripFollowButton.setBackground(round("#FFFFFF", dp(24)));
+            tripFollowButton.setText("");
+            tripFollowButton.setCompoundDrawablesRelativeWithIntrinsicBounds(0, R.drawable.ic_trip_correct_location, 0, 0);
+            tripFollowButton.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(DriverThemeTokens.textPrimary(this)));
+            tripFollowButton.setBackground(stroke("#FFFFFF", "#D9E2EE", dp(14), 1));
+            tripFollowButton.setPadding(0, dp(13), 0, 0);
             flp.width = dp(48);
             premiumDockPanel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
                 int margin = premiumMap.getHeight() - t + dp(8);

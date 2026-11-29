@@ -44,6 +44,11 @@ final class TransivaMapLayers {
         params.topMargin = dp(context, 10);
         params.setMarginEnd(dp(context, 10));
         host.addView(button, params);
+        map.setOnPoiClickListener(place -> {
+            if (place.name != null && !place.name.trim().isEmpty()) {
+                android.widget.Toast.makeText(context, place.name, android.widget.Toast.LENGTH_SHORT).show();
+            }
+        });
         button.setOnClickListener(v -> {
             boolean next = map.getMapType() != GoogleMap.MAP_TYPE_HYBRID;
             apply(context, map, DriverThemeTokens.isDark(context), next);
@@ -66,6 +71,11 @@ final class TransivaMapLayers {
         if (params.topMargin == top) return;
         params.topMargin = top;
         button.setLayoutParams(params);
+    }
+
+    static void moveAboveDock(FrameLayout host, int minTop, int bottom) {
+        int top = host.getHeight() - bottom - dp(host.getContext(), 48);
+        moveBelowHeader(host, Math.max(minTop, top));
     }
 
     private static void describe(ImageButton button, boolean satellite) {

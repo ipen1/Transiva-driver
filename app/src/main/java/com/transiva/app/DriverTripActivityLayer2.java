@@ -150,8 +150,8 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
         header.addView(text("Perjalanan",16,"#0F172A",true),new LinearLayout.LayoutParams(0,-2,1));
         c.addView(header);
 
-        arrivedPickupBtn = slideAction(isFoodOrder() ? "📍 Geser • Tiba di resto" : DeliveryTripPresentation.shop(order) ? "📍 Geser • Tiba di toko" : "📍 Geser • Tiba di Penjemputan", () -> updateStatus("arrived_pickup")); actionDock.addView(arrivedPickupBtn, slideLp(0));
-        startDeliveryBtn = slideAction(orderKind.equals("pickup") ? "📦 Geser • Paket Diambil, Mulai Antar" : vehicleEmoji() + " Geser • Mulai Perjalanan", () -> updateStatus("on_delivery")); actionDock.addView(startDeliveryBtn, slideLp(0));
+        arrivedPickupBtn = slideAction(isFoodOrder() ? "📍 Geser • Tiba di resto" : DeliveryTripPresentation.shop(order) ? "📍 Geser • Tiba di toko" : premiumRideTrip() ? "Geser untuk tiba di penjemputan" : "📍 Geser • Tiba di Penjemputan", () -> updateStatus("arrived_pickup")); actionDock.addView(arrivedPickupBtn, slideLp(0));
+        startDeliveryBtn = slideAction(orderKind.equals("pickup") ? "📦 Geser • Paket Diambil, Mulai Antar" : premiumRideTrip() ? "Geser untuk mulai perjalanan" : vehicleEmoji() + " Geser • Mulai Perjalanan", () -> updateStatus("on_delivery")); actionDock.addView(startDeliveryBtn, slideLp(0));
         JSONObject pendingStop=DriverEcosystemFeatures.from(order).nextPendingWaypoint();
         final int stopSequence=pendingStop==null?0:pendingStop.optInt("sequence",1);
         waypointBtn=slideAction("📍 Geser • Tiba di Persinggahan "+stopSequence,()->{ JSONObject next=DriverEcosystemFeatures.from(order).nextPendingWaypoint(); if(next!=null)markCurrentWaypointArrived(next.optInt("sequence")); });
@@ -257,48 +257,62 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
             quick.addView(merchantChat,merchantParams);
         }
         if (premiumRideTrip()) {
-            if(DeliveryTripPresentation.shop(order)){
-                Button list=outline("Daftar");compactTripAction(list);FoodTripButtons.decorate(this,list,"list");list.setOnClickListener(v->((DriverTripActivity)this).showPremiumDetails());
-                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMarginStart(dp(6));quick.addView(list,lp);
-            }
             c.removeView(quick);
             quick.removeView(nav);
-            quick.addView(nav, 0, new LinearLayout.LayoutParams(0, -2, 1));
-            if (correctLocation.getVisibility() == View.VISIBLE) {
-                quick.addView(correctLocation, new LinearLayout.LayoutParams(0, -2, 1));
+            quick.removeView(customerChatBtn);
+
+            Button details = outline("Detail");
+            details.setContentDescription("Detail pesanan");
+            details.setOnClickListener(v -> ((DriverTripActivity)this).showPremiumDetails());
+            addStop.setText("+ Singgah");
+            addStop.setContentDescription("Tambah persinggahan");
+            customerChatBtn.setText("Hubungi");
+
+            LinearLayout primaryRow = new LinearLayout(this);
+            addDockButton(primaryRow, nav, R.drawable.ic_food_navigation, true);
+            addDockButton(primaryRow, customerChatBtn, R.drawable.ic_food_chat, false);
+            addDockButton(primaryRow, addStop, R.drawable.ic_trip_add_stop, false);
+            addDockButton(primaryRow, details, android.R.drawable.ic_menu_agenda, false);
+            actionDock.addView(primaryRow, 0, new LinearLayout.LayoutParams(-1, -2));
+
+            if (quick.getChildCount() > 0) {
+                LinearLayout.LayoutParams extraRow = new LinearLayout.LayoutParams(-1, -2);
+                extraRow.topMargin = dp(4);
+                actionDock.addView(quick, 1, extraRow);
             }
-            for (int index = 0; index < quick.getChildCount(); index++) {
-                Button button = (Button) quick.getChildAt(index);
-                int icon = button == nav ? R.drawable.ic_food_navigation
-                        : button == customerChatBtn ? R.drawable.ic_food_chat
-                        : button == correctLocation ? R.drawable.ic_trip_correct_location
-                        : isFoodOrder() ? R.drawable.ic_food_merchant : android.R.drawable.ic_menu_agenda;
-                styleDockAction(button, icon, button == nav);
-                LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) button.getLayoutParams();
-                params.height = LinearLayout.LayoutParams.MATCH_PARENT;
-                params.setMarginStart(index == 0 ? 0 : dp(5));
-            }
-            actionDock.addView(quick, 0, new LinearLayout.LayoutParams(-1, -2));
+            actionDock.removeView(dockHint);
+            actionDock.addView(dockHint, quick.getChildCount() > 0 ? 2 : 1);
             dockHint.setGravity(Gravity.CENTER);
             dockHint.setTextSize(11);
-            dockHint.setPadding(0, dp(2), 0, 0);
+            dockHint.setPadding(0, dp(4), 0, 0);
+            dockHint.setTextColor(DriverThemeTokens.textSecondary(this));
+            dockHint.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence value, int from, int count, int after) {}
+                @Override public void onTextChanged(CharSequence value, int from, int before, int count) {
+                    String hint = value.toString();
+                    boolean verified = "Lokasi terverifikasi".equals(hint);
+                    int color = verified
+                            ? (DriverThemeTokens.isDark(DriverTripActivityLayer2.this) ? 0xff91e8b4 : 0xff18734c)
+                            : DriverThemeTokens.textSecondary(DriverTripActivityLayer2.this);
+                    dockHint.setTextColor(color);
+                    dockHint.setVisibility(hint.isEmpty() || "Geser untuk melanjutkan perjalanan".equals(hint)
+                            ? View.GONE : View.VISIBLE);
+                }
+                @Override public void afterTextChanged(android.text.Editable value) {}
+            });
+            dockHint.setVisibility(View.GONE);
             header.removeView(more);
-            LinearLayout shortcuts = new LinearLayout(this);
-            shortcuts.setGravity(Gravity.CENTER_VERTICAL);
-            Button details = outline("Detail pesanan");
-            styleDockAction(details, android.R.drawable.ic_menu_agenda, false);
-            details.setOnClickListener(v -> ((DriverTripActivity)this).showPremiumDetails());
-            shortcuts.addView(addStop, new LinearLayout.LayoutParams(0, -2, 1f));
-            LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(0, -2, 1f);
-            detailParams.setMarginStart(addStop.getVisibility() == View.VISIBLE ? dp(5) : 0);
-            shortcuts.addView(details, detailParams);
-            LinearLayout.LayoutParams shortcutParams = new LinearLayout.LayoutParams(-1, -2);
-            shortcutParams.topMargin = dp(4);
-            actionDock.addView(shortcuts, shortcutParams);
         }
         c.addView(options);
         add(c,0,0,0,dp(10));
     }
+    private void addDockButton(LinearLayout row, Button button, int icon, boolean primaryAction) {
+        styleDockAction(button, icon, primaryAction);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+        if (row.getChildCount() > 0) params.setMarginStart(dp(4));
+        row.addView(button, params);
+    }
+
     private void styleDockAction(Button button, int icon, boolean primaryAction) {
         int accent = primaryAction ? android.graphics.Color.WHITE
                 : DriverThemeTokens.isDark(this) ? 0xffc4dfff : 0xff0b4d96;
