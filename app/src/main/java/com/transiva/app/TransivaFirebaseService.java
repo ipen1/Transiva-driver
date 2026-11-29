@@ -336,7 +336,7 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
         } catch (Throwable ignored) { TransivaDiagnostics.error(this,"fcm","NON_FATAL_EXCEPTION",ignored); }
     }
 
-    protected void showNotification(
+    protected synchronized void showNotification(
             String type,
             String title,
             String body,
@@ -363,6 +363,9 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
         boolean newIncomingOrder = isNewIncomingOrder(type, data);
         boolean simpelRequest = !DashboardOfferForeground.simpelContactId(data).isEmpty();
         String channelId = newIncomingOrder || simpelRequest ? CH_NEW_ORDER : channelForType(type);
+        DriverOrderSoundReceipt receipt = newIncomingOrder
+                ? DriverOrderSoundReceipt.load(this, orderId, data) : null;
+        boolean oneSound = receipt != null && receipt.oneSound;
 
         Intent intent = buildOpenIntent(
                 type,
@@ -387,6 +390,8 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
         int requestCode;
         if ("webrtc_call".equals(type) && !callNotificationId.isEmpty()) {
             requestCode = Math.abs(("webrtc_call|" + callNotificationId).hashCode());
+        } else if (oneSound) {
+            requestCode = receipt.notificationId();
         } else {
             requestCode = Math.abs(
                     (
@@ -494,12 +499,20 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
             }
         }
         if(newIncomingOrder&&PushExpiryPolicy.remainingMillis(data,System.currentTimeMillis(),false)<=0)return;
+        if (oneSound) {
+            builder.setOnlyAlertOnce(true);
+            if (receipt.alreadyAlerted) builder.setSilent(true);
+        }
+        boolean posted = false;
         try {
             NotificationManagerCompat.from(this).notify(requestCode,builder.build());
+            posted = true;
+            if (receipt != null) receipt.posted();
             ChatNotificationAck.posted(this,data,channelId);
             if(newIncomingOrder)DriverOrderTelemetry.push(this,data,"notification_posted");
         } catch (RuntimeException notificationError) {
             TransivaDiagnostics.error(this,"notification","NOTIFICATION_FAILED",notificationError);
+            if (posted) return;
             try {
                 NotificationCompat.Builder fallback=new NotificationCompat.Builder(this,channelId)
                     .setSmallIcon(getSmallIcon()).setContentTitle(first(title,"Transiva"))
@@ -509,7 +522,13 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
                     .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true);
                 if (merchantDriverChatNotification) fallback.setStyle(new NotificationCompat.BigTextStyle().bigText(body));
                 if(newIncomingOrder)fallback.setTimeoutAfter(Math.max(1,PushExpiryPolicy.remainingMillis(data,System.currentTimeMillis(),false)));
+                if (oneSound) {
+                    fallback.setOnlyAlertOnce(true);
+                    if (receipt.alreadyAlerted) fallback.setSilent(true);
+                    else if (Build.VERSION.SDK_INT < 26) fallback.setSound(orderSoundUri());
+                }
                 NotificationManagerCompat.from(this).notify(requestCode,fallback.build());
+                if (receipt != null) receipt.posted();
                 ChatNotificationAck.posted(this,data,channelId);
                 if(newIncomingOrder)DriverOrderTelemetry.push(this,data,"notification_posted");
             }catch(RuntimeException failed){TransivaDiagnostics.error(this,"notification","NOTIFICATION_FALLBACK_FAILED",failed);}

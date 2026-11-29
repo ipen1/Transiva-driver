@@ -51,6 +51,7 @@ public final class PremiumDialogs {
         try {
             Window window = dialog.getWindow();
             if (window != null) {
+                RupiahGoldText.install(window.getDecorView());
                 WindowManager.LayoutParams lp = window.getAttributes();
                 lp.dimAmount = 0.64f;
                 DisplayMetrics dm = context.getResources().getDisplayMetrics();
