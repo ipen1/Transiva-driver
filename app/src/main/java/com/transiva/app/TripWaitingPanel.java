@@ -22,7 +22,7 @@ final class TripWaitingPanel extends LinearLayout {
         this.clock = clock;
         this.control = control;
         setGravity(Gravity.CENTER_VERTICAL);
-        setPadding(dp(6), dp(1), dp(1), dp(5));
+        setPadding(dp(4), dp(1), dp(1), dp(3));
 
         info = new LinearLayout(getContext());
         info.setOrientation(VERTICAL);
@@ -49,7 +49,7 @@ final class TripWaitingPanel extends LinearLayout {
         numbers.setOrientation(VERTICAL);
         numbers.setGravity(Gravity.CENTER);
         numbers.setPadding(dp(5), 0, dp(5), 0);
-        clock.setTextSize(22);
+        clock.setTextSize(20);
         clock.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         clock.setGravity(Gravity.CENTER);
         clock.setPadding(0, 0, 0, 0);

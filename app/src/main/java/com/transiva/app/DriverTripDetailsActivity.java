@@ -40,12 +40,14 @@ public final class DriverTripDetailsActivity extends DriverTripActivity {
         toolbar.setBackgroundColor(DriverThemeTokens.surface(this));
         toolbar.setElevation(dp(1));
         TextView back = text("‹", 30, "#0B3A78", true);
+        back.setTextColor(TripChrome.ink(this));
         back.setGravity(Gravity.CENTER);
         back.setContentDescription("Kembali ke peta");
         back.setOnClickListener(v -> finish());
         toolbar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        toolbar.addView(text("Detail perjalanan", 19, "#0B3A78", true),
-                new LinearLayout.LayoutParams(0,-2,1));
+        TextView title = text("Detail perjalanan", 19, "#0B3A78", true);
+        title.setTextColor(TripChrome.ink(this));
+        toolbar.addView(title, new LinearLayout.LayoutParams(0,-2,1));
         screen.addView(toolbar);
 
         ScrollView scroll = new ScrollView(this);
@@ -62,8 +64,8 @@ public final class DriverTripDetailsActivity extends DriverTripActivity {
         footer.setPadding(dp(12), dp(6), dp(12), dp(7));
         footer.setElevation(dp(3));
         Button showMap = primary("Kembali ke peta");
-        showMap.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44ffffff),
-                gradient("#074BB5", "#086BFF", dp(12)), null));
+        showMap.setTextColor(TripChrome.PEARL);
+        showMap.setBackground(TripChrome.control(this, TripChrome.BLUE, 0, 12, 0));
         showMap.setMinHeight(dp(48));
         showMap.setPadding(dp(12),dp(6),dp(12),dp(6));
         showMap.setOnClickListener(v -> finish());

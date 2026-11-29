@@ -57,6 +57,20 @@ final class TransivaMapLayers {
         });
     }
 
+    static void useTripStyle(FrameLayout host) {
+        View layer = host.findViewWithTag(BUTTON);
+        if (!(layer instanceof ImageButton)) return;
+        ImageButton button = (ImageButton) layer;
+        Context context = host.getContext();
+        button.setImageTintList(null);
+        button.setImageDrawable(TripChrome.icon(context, R.drawable.ic_map_layers, 20, TripChrome.ink(context)));
+        button.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int padding = dp(context, 14);
+        button.setBackground(TripChrome.control(context, DriverThemeTokens.surface(context),
+                DriverThemeTokens.border(context), 11, 4));
+        button.setPadding(padding, padding, padding, padding);
+    }
+
     static void apply(Context context, GoogleMap map, boolean dark, boolean satellite) {
         map.setMapType(satellite ? GoogleMap.MAP_TYPE_HYBRID : GoogleMap.MAP_TYPE_NORMAL);
         if (!satellite) {
@@ -74,8 +88,19 @@ final class TransivaMapLayers {
     }
 
     static void moveAboveDock(FrameLayout host, int minTop, int bottom) {
-        int top = host.getHeight() - bottom - dp(host.getContext(), 48);
-        moveBelowHeader(host, Math.max(minTop, top));
+        View button = host.findViewWithTag(BUTTON);
+        if (button == null) return;
+        Context context = host.getContext();
+        int size = dp(context, 48);
+        int desiredTop = host.getHeight() - bottom - size;
+        boolean sideBySide = desiredTop < minTop;
+        int top = sideBySide ? Math.max(0, desiredTop + size) : desiredTop;
+        int end = dp(context, 10) + (sideBySide ? size : 0);
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) button.getLayoutParams();
+        if (params.topMargin == top && params.getMarginEnd() == end) return;
+        params.topMargin = top;
+        params.setMarginEnd(end);
+        button.setLayoutParams(params);
     }
 
     private static void describe(ImageButton button, boolean satellite) {

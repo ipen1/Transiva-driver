@@ -1,6 +1,5 @@
 package com.transiva.app;
 
-import android.graphics.Color;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -26,28 +25,35 @@ final class PremiumRideTripLayout {
         overlay.setElevation(dp(7));
         LinearLayout toolbar = new LinearLayout(host);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        toolbar.setPadding(0, 0, dp(2), 0);
         toolbar.setBackgroundColor(DriverThemeTokens.surface(host));
-        TextView back = text("‹", 31, "#0B3A78", true);
+        TextView back = text("‹", 27, "#0B3A78", true);
+        back.setTextColor(TripChrome.ink(host));
         back.setGravity(Gravity.CENTER);
         back.setContentDescription("Kembali");
         back.setOnClickListener(v -> host.finish());
         toolbar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
         String service = host.isFoodOrder() ? "TransFood" : DeliveryTripPresentation.service(host.order);
         TextView heading = text(service.isEmpty() ? "Driver Trip" : "Driver Trip · " + service,
-                service.isEmpty() ? 20 : 17, "#0B3A78", true);
+                service.isEmpty() ? 18 : 16, "#0B3A78", true);
+        heading.setTextColor(TripChrome.ink(host));
         heading.setMaxLines(2);
         toolbar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
         TextView online = text("• Online", 12, "#059669", true);
         online.setGravity(Gravity.CENTER);
-        online.setPadding(dp(9), dp(5), dp(9), dp(5));
+        online.setPadding(dp(7), dp(3), dp(7), dp(3));
         online.setBackground(round(DriverThemeTokens.isDark(host) ? "#173C35" : "#DCFCE7", dp(18)));
-        if (DriverThemeTokens.isDark(host)) online.setTextColor(Color.parseColor("#86EFAC"));
+        online.setTextColor(DriverThemeTokens.isDark(host) ? 0xffa7e7bd : 0xff185842);
         toolbar.addView(online);
-        TextView more = text("⋮", 24, "#0B3A78", true);
+        TextView more = text("⋮", 21, "#0B3A78", true);
+        more.setTextColor(TripChrome.ink(host));
         more.setGravity(Gravity.CENTER);
         more.setContentDescription("Opsi perjalanan");
         more.setOnClickListener(v -> {
-            android.widget.PopupMenu menu = new android.widget.PopupMenu(host, more);
+            int style = DriverThemeTokens.isDark(host) ? android.R.style.Theme_Material_NoActionBar
+                    : android.R.style.Theme_Material_Light_NoActionBar;
+            android.widget.PopupMenu menu = new android.widget.PopupMenu(
+                    new android.view.ContextThemeWrapper(host, style), more);
             menu.getMenu().add("Catatan pelanggan").setOnMenuItemClickListener(item -> {
                 host.showCustomerNote();
                 return true;
@@ -71,7 +77,7 @@ final class PremiumRideTripLayout {
             }
         };
         itinerary.setOrientation(LinearLayout.VERTICAL);
-        itinerary.setPadding(dp(8), dp(2), dp(8), dp(2));
+        itinerary.setPadding(dp(7), 0, dp(4), dp(2));
         itinerary.setBackground(host.stroke("#FFFFFF", "#D9E2EE", dp(16), 1));
         itinerary.setElevation(0);
         pickupLine = itineraryLine(host.isFoodOrder() ? "Jemput • Resto" : DeliveryTripPresentation.shop(host.order)?"Jemput • Toko":"Jemput", "#C66200", host::pickupAddress,true);
@@ -80,7 +86,7 @@ final class PremiumRideTripLayout {
         addDivider();
         LinearLayout.LayoutParams itineraryParams = new LinearLayout.LayoutParams(-1, -2);
         itineraryParams.gravity = Gravity.CENTER_HORIZONTAL;
-        itineraryParams.setMargins(dp(10), dp(7), dp(10), 0);
+        itineraryParams.setMargins(dp(8), dp(4), dp(8), 0);
         overlay.addView(itinerary, itineraryParams);
         headerPanel = DriverResponsiveUi.mapPanelScroll(host, .35f);
         headerPanel.setElevation(dp(7));
@@ -109,14 +115,14 @@ final class PremiumRideTripLayout {
                 setMeasuredDimension(width, verticalPadding + footerHeight + scroll.getMeasuredHeight());
             }
         };
-        dock.setPadding(dp(8), dp(7), dp(8), dp(8));
-        dock.setBackground(host.stroke("#FFFFFF", "#D9E2EE", dp(18), 1));
+        dock.setPadding(dp(6), dp(5), dp(6), dp(5));
+        dock.setBackground(host.stroke("#FFFFFF", "#D9E2EE", dp(15), 1));
         dock.setElevation(dp(7));
         dock.setClickable(true);
         dock.addView(scroll, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         dock.addView(swipeDock, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        bottom.setMargins(dp(8), 0, dp(8), dp(8));
+        bottom.setMargins(dp(7), 0, dp(7), dp(6));
         dockPanel = dock;
         premiumMap.addView(dockPanel, bottom);
 
@@ -127,27 +133,30 @@ final class PremiumRideTripLayout {
     private TextView itineraryLine(String label, String color, java.util.function.Supplier<String> address, boolean pickup) {
         LinearLayout row = new LinearLayout(host);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView pin = text("●", 18, color, true);
+        TextView pin = text("●", 12, color, true);
         pin.setGravity(Gravity.CENTER);
         if (host.isFoodOrder() || DeliveryTripPresentation.special(host.order)) {
             android.widget.ImageView icon = new android.widget.ImageView(host);
             icon.setImageBitmap(FoodTripMarker.bitmap(host, color.equals("#C66200"),DeliveryTripPresentation.kind(host.order)));
             icon.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-            row.addView(icon, new LinearLayout.LayoutParams(dp(30),dp(34)));
-        } else row.addView(pin, new LinearLayout.LayoutParams(dp(34), dp(36)));
+            row.addView(icon, new LinearLayout.LayoutParams(dp(25),dp(28)));
+        } else row.addView(pin, new LinearLayout.LayoutParams(dp(24), dp(28)));
         LinearLayout copy = new LinearLayout(host);
         copy.setOrientation(LinearLayout.VERTICAL);
         copy.setPadding(0, dp(2), 0, dp(2));
-        TextView title = text(label + ":", 11, "#64748B", true);
+        TextView title = text(label + ":", 10, "#64748B", true);
+        title.setIncludeFontPadding(false);
         copy.addView(title);
-        TextView place = text("", 14, "#0B3A78", true);
+        TextView place = text("", 13, "#0B3A78", true);
+        place.setTextColor(TripChrome.ink(host));
+        place.setIncludeFontPadding(false);
         place.setMaxLines(host.getResources().getConfiguration().fontScale > 1.2f ? 2 : 1);
         place.setEllipsize(android.text.TextUtils.TruncateAt.END);
         copy.addView(place);
         row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         row.setOnClickListener(v -> host.openTripLocation(label, address.get(),pickup));
         host.addTripPointActions(row,pickup);
-        row.setMinimumHeight(dp(49));
+        row.setMinimumHeight(dp(48));
         itinerary.addView(row, new LinearLayout.LayoutParams(-1, -2));
         return place;
     }

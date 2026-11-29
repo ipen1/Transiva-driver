@@ -26,14 +26,12 @@ final class TripDockActions extends ViewGroup {
         int width = MeasureSpec.getSize(widthSpec);
         int count = 0;
         int minWidth = dp(48);
-        int lineHeight = 0;
         for (int i = 0; i < getChildCount(); i++) {
             Button button = (Button) getChildAt(i);
             if (button.getVisibility() == GONE) continue;
             count++;
             String label = (String) button.getTag();
             minWidth = Math.max(minWidth, (int) Math.ceil(button.getPaint().measureText(label)) + dp(8));
-            lineHeight = Math.max(lineHeight, button.getLineHeight());
         }
         columns = TripDockSizing.columns(width, count, minWidth, gap);
         if (count == 0) {
@@ -42,16 +40,21 @@ final class TripDockActions extends ViewGroup {
         }
 
         int rows = (count + columns - 1) / columns;
-        cellHeight = Math.max(dp(54), lineHeight * 2 + dp(30));
+        cellHeight = dp(48);
+        int visible = 0;
+        for (int i = 0; i < getChildCount(); i++) {
+            View button = getChildAt(i);
+            if (button.getVisibility() == GONE) continue;
+            button.measure(cellWidthSpec(width, visible++ % columns),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            cellHeight = Math.max(cellHeight, button.getMeasuredHeight());
+        }
 
         int index = 0;
         for (int i = 0; i < getChildCount(); i++) {
             View button = getChildAt(i);
             if (button.getVisibility() == GONE) continue;
-            int column = index++ % columns;
-            int cellWidth = TripDockSizing.cellStart(width, columns, gap, column + 1)
-                    - TripDockSizing.cellStart(width, columns, gap, column) - gap;
-            button.measure(MeasureSpec.makeMeasureSpec(cellWidth, MeasureSpec.EXACTLY),
+            button.measure(cellWidthSpec(width, index++ % columns),
                     MeasureSpec.makeMeasureSpec(cellHeight, MeasureSpec.EXACTLY));
         }
         setMeasuredDimension(width, rows * cellHeight + (rows - 1) * gap);
@@ -67,6 +70,12 @@ final class TripDockActions extends ViewGroup {
             int y = (index++ / columns) * (cellHeight + gap);
             button.layout(x, y, x + button.getMeasuredWidth(), y + cellHeight);
         }
+    }
+
+    private int cellWidthSpec(int width, int column) {
+        int cellWidth = TripDockSizing.cellStart(width, columns, gap, column + 1)
+                - TripDockSizing.cellStart(width, columns, gap, column) - gap;
+        return MeasureSpec.makeMeasureSpec(Math.max(0, cellWidth), MeasureSpec.EXACTLY);
     }
 
     private int dp(int size) {

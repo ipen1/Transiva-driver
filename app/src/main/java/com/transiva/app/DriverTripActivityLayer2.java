@@ -123,7 +123,7 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
         button.setStateListAnimator(null);
         button.setElevation(0);
         boolean dark=DriverThemeTokens.isDark(this);
-        button.setTextColor(destructive?(dark?0xffffa3a8:0xffb4232c):(dark?0xffb8d9ff:0xff075ac8));
+        button.setTextColor(destructive?(dark?0xffffa3a8:0xffb4232c):TripChrome.ink(this));
         button.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(dark?0x4496c6ff:0x22086bff),
                 null,round("#FFFFFF",dp(8))));
@@ -281,7 +281,8 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
 
             dockHint.setGravity(Gravity.CENTER);
             dockHint.setTextSize(11);
-            dockHint.setPadding(0, dp(4), 0, 0);
+            dockHint.setIncludeFontPadding(false);
+            dockHint.setPadding(0, dp(3), 0, 0);
             dockHint.setTextColor(DriverThemeTokens.textSecondary(this));
             dockHint.addTextChangedListener(new android.text.TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence value, int from, int count, int after) {}
@@ -313,25 +314,18 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
     }
 
     private void styleDockAction(Button button, int icon, boolean primaryAction) {
-        int accent = primaryAction ? android.graphics.Color.WHITE
-                : DriverThemeTokens.isDark(this) ? 0xffc4dfff : 0xff0b4d96;
-        int surface = primaryAction ? 0xff005dde : DriverThemeTokens.surfaceAlt(this);
+        int ink = primaryAction ? TripChrome.PEARL : TripChrome.ink(this);
+        int fill = primaryAction ? TripChrome.BLUE : DriverThemeTokens.surfaceAlt(this);
         if (icon == R.drawable.ic_food_merchant) {
-            accent = DriverThemeTokens.isDark(this) ? 0xff92edb4 : 0xff16653c;
-            surface = DriverThemeTokens.isDark(this) ? 0xff15372e : 0xffe3f6eb;
+            fill = DriverThemeTokens.isDark(this) ? 0xff15372e : 0xffe7f4ee;
         }
-        GradientDrawable fill = DriverNavigationUi.roundRect(surface, dp(12));
-        if (!primaryAction) fill.setStroke(dp(1), DriverThemeTokens.border(this));
-        button.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(primaryAction ? 0x55ffffff : 0x30086bff),
-                fill, null));
-        button.setTextColor(accent);
-        button.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(accent));
-        android.graphics.drawable.Drawable symbol = getDrawable(icon).mutate();
-        symbol.setBounds(0, 0, dp(20), dp(20));
-        button.setCompoundDrawablesRelative(null, symbol, null, null);
         button.setBackgroundTintList(null);
-        button.setCompoundDrawablePadding(dp(3));
+        button.setBackground(TripChrome.control(this, fill,
+                primaryAction ? 0 : DriverThemeTokens.border(this), 10, 0));
+        button.setTextColor(ink);
+        button.setCompoundDrawableTintList(null);
+        button.setCompoundDrawablesRelative(null, TripChrome.icon(this, icon, 17, ink), null, null);
+        button.setCompoundDrawablePadding(dp(2));
         button.setGravity(Gravity.CENTER);
         button.setIncludeFontPadding(false);
         button.setTextSize(11);
@@ -340,7 +334,7 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
         button.setMinimumWidth(0);
         button.setMinHeight(dp(48));
         button.setMinimumHeight(dp(48));
-        button.setPadding(dp(3), dp(5), dp(3), dp(5));
+        button.setPadding(dp(3), dp(3), dp(3), dp(3));
         button.setElevation(0);
         button.setStateListAnimator(null);
     }
@@ -356,7 +350,7 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
     }
     protected LinearLayout.LayoutParams slideLp(int top) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, premiumRideTrip() ? -2 : dp(72));
-        p.setMargins(0, dp(premiumRideTrip() ? Math.max(4, top) : top), 0, 0);
+        p.setMargins(0, dp(premiumRideTrip() ? Math.max(3, top) : top), 0, 0);
         return p;
     }
 

@@ -649,17 +649,25 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
         if (orders.size() > 1) {
             LinearLayout tabs = new LinearLayout(this);
             tabs.setBackground(roundStroke("#EAF3FF", "#D9E2EE", dp(13), 1));
-            for (DriverOrder order : orders) {
+            for (int index = 0; index < orders.size(); index++) {
+                DriverOrder order = orders.get(index);
                 boolean current = order == selected;
-                TextView tab = text("#" + order.id, 14, "#0B3A78", true);
-                tab.setMinHeight(dp(44));
+                String title = "Orderan " + (index + 1);
+                String id = order.id.startsWith("#") ? order.id : "#" + order.id;
+                android.text.SpannableString label = new android.text.SpannableString(title + "\n" + id);
+                label.setSpan(new android.text.style.RelativeSizeSpan(.76f), title.length() + 1, label.length(),
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                TextView tab = text("", 14, "#0B3A78", true);
+                tab.setText(label);
+                tab.setMinHeight(dp(48));
                 tab.setGravity(android.view.Gravity.CENTER);
-                tab.setPadding(dp(4), dp(4), dp(4), dp(4));
+                tab.setIncludeFontPadding(false);
+                tab.setPadding(dp(4), dp(5), dp(4), dp(5));
                 tab.setSelected(current);
-                if (current) {
-                    tab.setBackground(DriverNavigationUi.roundRect(0xff116ddd, dp(13)));
-                    tab.setTextColor(0xffffffff);
-                }
+                tab.setFocusable(true);
+                tab.setContentDescription(title + ", ID " + order.id);
+                tab.setTextColor(current ? TripChrome.PEARL : TripChrome.ink(this));
+                if (current) tab.setBackground(TripChrome.control(this, TripChrome.BLUE, 0, 12, 0));
                 tab.setOnClickListener(v -> {
                     renderActiveSelection(orders, order);
                     ((DriverDashboardActivity)this).previewDashboardOrder(order);
@@ -699,6 +707,10 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
 
         Button resume = primaryButton(order.raw.optString("simpel_room_id").isEmpty()
                 ? "Lanjutkan Perjalanan" : "Lanjutkan di chat");
+        resume.setBackgroundTintList(null);
+        resume.setBackground(TripChrome.control(this, TripChrome.BLUE, 0, 12, 0));
+        resume.setTextColor(TripChrome.PEARL);
+        resume.setMinHeight(dp(48));
         resume.setOnClickListener(v -> openTrip(order));
         add(card, resume, 0, dp(10), 0, 0);
         if (canDriverCancel(order.status)) {

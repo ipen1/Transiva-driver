@@ -350,7 +350,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         premiumMap.addView(progressBar, new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER));
         chatPreview = FoodTripChatFactory.trip(this, premiumMap, () -> order,
                 () -> premiumHeaderPanel.getBottom(), () -> premiumDockPanel.getTop() - dp(46));
-        if (isFoodOrder()) foodPanel = new PremiumFoodTripPanel(this, premiumMap, premiumDockPanel);
+        if (isFoodOrder()) foodPanel = new PremiumFoodTripPanel(this);
         setContentView(premiumMap);
         DriverAppSettings.apply(this);
     }
@@ -368,7 +368,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         int bottomInset = premiumMap.getHeight() - premiumDockPanel.getTop() + dp(5);
         if (topInset + bottomInset + dp(46) >= premiumMap.getHeight()) return;
         if (mapView != null) {
-            TransivaMapLayers.moveAboveDock(mapView, topInset + dp(4), bottomInset + dp(55));
+            TransivaMapLayers.moveAboveDock(mapView, topInset + dp(4), bottomInset + dp(51));
         }
         if (topInset == premiumTop && bottomInset == premiumBottom) return;
         premiumTop = topInset;
@@ -492,15 +492,17 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
             tripLiveSummary.setTag("trip_route_summary");
             tripLiveSummary.setMaxLines(2);
             tripLiveSummary.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            tripLiveSummary.setTextColor(DriverThemeTokens.textPrimary(this));
-            tripLiveSummary.setPadding(dp(5), dp(5), dp(5), dp(5));
+            tripLiveSummary.setTextColor(TripChrome.ink(this));
+            tripLiveSummary.setTextSize(11);
+            tripLiveSummary.setIncludeFontPadding(false);
+            tripLiveSummary.setPadding(dp(5), dp(4), dp(5), dp(4));
             android.graphics.drawable.GradientDrawable statusDot = DriverNavigationUi.roundRect(
                     DriverThemeTokens.accent(this), dp(8));
-            statusDot.setBounds(0, 0, dp(7), dp(7));
+            statusDot.setBounds(0, 0, dp(5), dp(5));
             tripLiveSummary.setCompoundDrawablesRelative(statusDot, null, null, null);
             tripLiveSummary.setCompoundDrawablePadding(dp(8));
             LinearLayout.LayoutParams summary = new LinearLayout.LayoutParams(-1, -2);
-            summary.topMargin = dp(4);
+            summary.topMargin = dp(1);
             itinerary.addView(tripLiveSummary, summary);
             View previousNote = itinerary.findViewWithTag("trip_shopping_note");
             if (previousNote != null) itinerary.removeView(previousNote);
@@ -573,17 +575,16 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
 
     private View addTripPointButton(LinearLayout row, int icon, String description, Runnable action) {
         android.widget.ImageButton button = new android.widget.ImageButton(this);
-        button.setImageResource(icon);
-        button.setImageTintList(android.content.res.ColorStateList.valueOf(DriverThemeTokens.isDark(this)
-                ? DriverThemeTokens.textPrimary(this) : DriverThemeTokens.accent(this)));
-        button.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+        button.setImageDrawable(TripChrome.icon(this, icon, 18, TripChrome.ink(this)));
+        button.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        int imagePadding = dp(14);
         button.setContentDescription(description);
-        button.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x33086bff),
-                DriverNavigationUi.roundRect(DriverThemeTokens.surfaceAlt(this),dp(12)),null));
+        button.setBackgroundTintList(null);
+        button.setBackground(TripChrome.control(this, DriverThemeTokens.surfaceAlt(this), 0, 10, 6));
+        button.setPadding(imagePadding, imagePadding, imagePadding, imagePadding);
         button.setOnClickListener(view -> action.run());
         LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(dp(48),dp(48));
-        cell.setMarginStart(dp(3));
+        cell.setMarginStart(0);
         row.addView(button,cell);
         return button;
     }
@@ -621,6 +622,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
             if(isFinishing()||isDestroyed()||mapView!=createdMapView)return;
             googleMap = map; mapReady = true;
             TransivaMapLayers.install(createdMapView, map);
+            if (premiumRideTrip()) TransivaMapLayers.useTripStyle(createdMapView);
             try {
                 googleMap.getUiSettings().setCompassEnabled(true);
                 googleMap.getUiSettings().setZoomControlsEnabled(false);
@@ -647,10 +649,11 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         if (premiumRideTrip()) {
             mp = new LinearLayout.LayoutParams(-1, -1);
             tripFollowButton.setText("");
-            tripFollowButton.setCompoundDrawablesRelativeWithIntrinsicBounds(0, R.drawable.ic_trip_correct_location, 0, 0);
-            tripFollowButton.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(DriverThemeTokens.textPrimary(this)));
-            tripFollowButton.setBackground(stroke("#FFFFFF", "#D9E2EE", dp(14), 1));
-            tripFollowButton.setPadding(0, dp(13), 0, 0);
+            tripFollowButton.setCompoundDrawablesRelative(null,
+                    TripChrome.icon(this, R.drawable.ic_trip_correct_location, 18, TripChrome.ink(this)), null, null);
+            tripFollowButton.setBackground(TripChrome.control(this, DriverThemeTokens.surface(this),
+                    DriverThemeTokens.border(this), 11, 4));
+            tripFollowButton.setPadding(0, dp(15), 0, 0);
             flp.width = dp(48);
             premiumDockPanel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
                 int margin = premiumMap.getHeight() - t + dp(8);

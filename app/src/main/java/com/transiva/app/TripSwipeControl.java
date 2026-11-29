@@ -1,7 +1,6 @@
 package com.transiva.app;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -25,26 +24,27 @@ final class TripSwipeControl extends FrameLayout {
         this.instruction = instruction;
         this.submit = submit;
         touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
-        setMinimumHeight(dp(52));
+        setMinimumHeight(dp(48));
         label = new TextView(context);
         label.setGravity(Gravity.CENTER);
-        label.setTextSize(14);
+        label.setTextSize(13);
+        label.setIncludeFontPadding(false);
         label.setMaxLines(2);
         label.setTypeface(null, Typeface.BOLD);
         label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        label.setPadding(0, dp(8), 0, dp(8));
+        label.setPadding(0, dp(6), 0, dp(6));
         LayoutParams text = new LayoutParams(-1, -2, Gravity.CENTER_VERTICAL);
-        text.leftMargin = dp(49);
+        text.leftMargin = dp(44);
         text.rightMargin = dp(8);
         addView(label, text);
         thumb = new TextView(context);
         thumb.setGravity(Gravity.CENTER);
         thumb.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 23);
-        thumb.setTextColor(Color.WHITE);
+        thumb.setTextColor(TripChrome.PEARL);
         thumb.setElevation(dp(2));
         thumb.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LayoutParams thumbParams = new LayoutParams(dp(44), dp(44), Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        thumbParams.leftMargin = dp(4);
+        LayoutParams thumbParams = new LayoutParams(dp(36), dp(36), Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        thumbParams.leftMargin = dp(5);
         addView(thumb, thumbParams);
         setContentDescription(instruction);
         setFocusable(true);
@@ -64,12 +64,12 @@ final class TripSwipeControl extends FrameLayout {
         if (label == null) return;
         if (!enabled && dragging) resetDrag();
         label.setText(instruction);
-        label.setTextColor(enabled ? DriverThemeTokens.textPrimary(getContext()) : DriverThemeTokens.textSecondary(getContext()));
+        label.setTextColor(enabled ? TripChrome.ink(getContext()) : DriverThemeTokens.textSecondary(getContext()));
         setBackground(DriverNavigationUi.roundRect(DriverThemeTokens.color(getContext(),
                 enabled ? "#DCEBFF" : "#F2F7FF"), dp(28)));
         thumb.setText(enabled ? "›" : "🔒");
         thumb.setBackground(DriverNavigationUi.roundRect(
-                enabled ? Color.rgb(0, 93, 222) : DriverThemeTokens.border(getContext()), dp(24)));
+                enabled ? TripChrome.BLUE : DriverThemeTokens.border(getContext()), dp(24)));
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
@@ -123,6 +123,6 @@ final class TripSwipeControl extends FrameLayout {
         interaction.accept(false);
     }
 
-    private float travel() { return Math.max(0, getWidth() - dp(52)); }
+    private float travel() { return Math.max(0, getWidth() - dp(46)); }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 }
