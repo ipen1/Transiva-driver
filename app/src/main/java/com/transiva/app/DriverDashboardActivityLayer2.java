@@ -106,6 +106,7 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
 
     @Override public void showDashboard(DriverDashboardState state) {
         currentState = state;
+        DriverBubbleOrders.sync(this, state);
 
         nameText.setText(first(state.displayName, state.username, "Driver"));
         verificationText.setText(
@@ -191,7 +192,11 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
         java.util.Set<String> activeMessageOrders = new java.util.HashSet<>();
         if (state.activeOrders != null) {
             for (DriverOrder active : state.activeOrders) {
-                if (active != null && clean(active.id).length() > 0) activeMessageOrders.add(clean(active.id));
+                if (active == null) continue;
+                for (String unreadId : new String[]{active.id, active.raw.optString("order_id"),
+                        active.raw.optString("simpel_order_id")}) {
+                    if (!clean(unreadId).isEmpty()) activeMessageOrders.add(clean(unreadId));
+                }
             }
         }
         DriverMessageUnreadRepository.retainOnlyActiveOrders(this, activeMessageOrders);

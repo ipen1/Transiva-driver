@@ -46,10 +46,49 @@ public final class DriverBubbleOverlayService extends Service {
     private String lastOrderId = "";
     private String lastRoomId = "";
     private long lastMentionId = 0L;
+    private boolean lastWasOffer;
+    private String lastOfferSource = "";
+    private final Runnable badgeTick = this::renderBadge;
+    private SharedPreferences unreadPreferences;
+    private final SharedPreferences.OnSharedPreferenceChangeListener unreadListener =
+            (preferences, key) -> refreshBadge();
+
+    static void refreshBadge() {
+        DriverBubbleOverlayService service = instance;
+        if (service != null) service.main.post(service::renderBadge);
+    }
+
+    private void renderBadge() {
+        main.removeCallbacks(badgeTick);
+        if (bubbleRoot == null) return;
+        int orders = DriverBubbleOrders.count(this);
+        int messages = DriverMessageUnreadRepository.totalUnread(this);
+        int mentions = DriverGlobalChatStore.getUnreadMentions(this);
+        int merchant = DriverMessageUnreadRepository.merchantUnreadCount(this, "");
+        int total = orders + messages + mentions + merchant;
+        badge.setText(total > 99 ? "99+" : String.valueOf(total));
+        badge.setVisibility(total > 0 ? View.VISIBLE : View.GONE);
+        bubbleRoot.setContentDescription(total > 0 ? "Transiva Driver, " + total + " notifikasi baru" : "Transiva Driver");
+
+        boolean stillUnread = true;
+        if (lastWasOffer) stillUnread = DriverBubbleOrders.contains(this, lastOrderId, lastOfferSource);
+        else if (lastType.contains("mention")) stillUnread = mentions > 0;
+        else if ("merchant_driver_chat".equals(lastType)) {
+            stillUnread = DriverMessageUnreadRepository.merchantUnreadCount(this, lastRoomId) > 0;
+        } else if (lastType.contains("chat") || lastType.contains("message")) {
+            stillUnread = DriverMessageUnreadRepository.isUnread(this, lastOrderId, lastRoomId);
+        }
+        if (!stillUnread) {
+            hidePreviewNow();
+            lastWasOffer = false;
+            lastType = "";
+        }
+        if (orders > 0 || merchant > 0) main.postDelayed(badgeTick, orders > 0 ? 1000L : 30_000L);
+    }
 
     public static void publish(Context context, String type, String text,
                                String orderId, String roomId, long mentionId,
-                               boolean newOrder) {
+                               boolean newOrder, String source) {
         if (context == null) return;
         Context app = context.getApplicationContext();
         if (!DriverBubbleController.enabled(app) || !DriverBubbleController.canOverlay(app)
@@ -58,12 +97,14 @@ public final class DriverBubbleOverlayService extends Service {
         // oleh FCM, event tetap dapat ditampilkan setelah service overlay hidup.
         try {
             app.getSharedPreferences(PENDING_PREF, MODE_PRIVATE).edit()
+                    .putString("owner", DriverBubbleOrders.account(app))
                     .putString("type", safeStatic(type))
                     .putString("text", safeStatic(text))
                     .putString("order_id", safeStatic(orderId))
                     .putString("room_id", safeStatic(roomId))
                     .putLong("mention_id", mentionId)
                     .putBoolean("new_order", newOrder)
+                    .putString("source", safeStatic(source))
                     .putBoolean("has_event", true)
                     .apply();
         } catch (Throwable ignored) {}
@@ -98,7 +139,14 @@ public final class DriverBubbleOverlayService extends Service {
         }
         try {
             if (bubbleRoot == null) createViews();
+            SharedPreferences currentUnread = DriverMessageUnreadRepository.prefs(this);
+            if (unreadPreferences != currentUnread) {
+                if (unreadPreferences != null) unreadPreferences.unregisterOnSharedPreferenceChangeListener(unreadListener);
+                unreadPreferences = currentUnread;
+                unreadPreferences.registerOnSharedPreferenceChangeListener(unreadListener);
+            }
             consumePendingEvent();
+            renderBadge();
             return START_STICKY;
         } catch (WindowManager.BadTokenException | SecurityException error) {
             NavigationDiagnostics.error(this, "BUBBLE_WINDOW_FAILED", error);
@@ -112,6 +160,10 @@ public final class DriverBubbleOverlayService extends Service {
             if (bubbleRoot == null || !DriverBubbleController.eligible(this)) return;
             SharedPreferences p = getSharedPreferences(PENDING_PREF, MODE_PRIVATE);
             if (!p.getBoolean("has_event", false)) return;
+            if (!DriverBubbleOrders.account(this).equals(p.getString("owner", ""))) {
+                p.edit().clear().apply();
+                return;
+            }
             String type = p.getString("type", "");
             String text = p.getString("text", "");
             String orderId = p.getString("order_id", "");
@@ -119,7 +171,7 @@ public final class DriverBubbleOverlayService extends Service {
             long mentionId = p.getLong("mention_id", 0L);
             boolean newOrder = p.getBoolean("new_order", false);
             p.edit().putBoolean("has_event", false).apply();
-            main.post(() -> showEvent(type, text, orderId, roomId, mentionId, newOrder));
+            showEvent(type, text, orderId, roomId, mentionId, newOrder, p.getString("source", ""));
         } catch (Throwable ignored) {}
     }
 
@@ -150,7 +202,7 @@ public final class DriverBubbleOverlayService extends Service {
         badge.setGravity(Gravity.CENTER);
         badge.setBackground(circle("#E53935", "#FFFFFF", 2));
         badge.setVisibility(View.GONE);
-        FrameLayout.LayoutParams badgeLp = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END);
+        FrameLayout.LayoutParams badgeLp = new FrameLayout.LayoutParams(dp(27), dp(23), Gravity.TOP | Gravity.END);
         badgeLp.topMargin = dp(1);
         bubbleRoot.addView(badge, badgeLp);
 
@@ -312,16 +364,16 @@ public final class DriverBubbleOverlayService extends Service {
     }
 
     private void showEvent(String type, String text, String orderId, String roomId,
-                           long mentionId, boolean newOrder) {
+                           long mentionId, boolean newOrder, String source) {
         if (bubbleRoot == null || !DriverBubbleController.eligible(this)) return;
+        lastWasOffer = newOrder;
+        lastOfferSource = source;
         lastType = safe(type);
         lastOrderId = safe(orderId);
         lastRoomId = safe(roomId);
         lastMentionId = mentionId;
-        if (newOrder) {
-            badge.setText("1");
-            badge.setVisibility(View.VISIBLE);
-        }
+        renderBadge();
+        if (lastType.isEmpty()) return;
         String message = safe(text);
         if (message.isEmpty()) return;
         preview.setText(message);
@@ -349,14 +401,18 @@ public final class DriverBubbleOverlayService extends Service {
         if (lastType.contains("mention") || "driver_global_mention".equals(lastType)) {
             i = new Intent(this, DriverGlobalChatActivity.class);
             if (lastMentionId > 0) i.putExtra("jump_message_id", lastMentionId);
+        } else if ("merchant_driver_chat".equals(lastType)) {
+            i = new Intent(this, DriverMerchantChatActivity.class).putExtra("order_db_id", lastOrderId);
         } else if (lastType.contains("chat") || lastType.contains("message")) {
             i = new Intent(this, DriverChatRoomActivity.class);
             if (!lastOrderId.isEmpty()) i.putExtra("order_id", lastOrderId);
             if (!lastRoomId.isEmpty()) i.putExtra("room_id", lastRoomId);
+            if ("pickup_orders".equals(lastOfferSource) || "pickup".equals(lastOfferSource)) {
+                i.putExtra("order_source", "pickup_orders");
+            }
         } else {
             i = new Intent(this, DriverDashboardActivity.class);
         }
-        badge.setVisibility(View.GONE);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         try { startActivity(i); } catch (Throwable ignored) {}
     }
@@ -368,6 +424,8 @@ public final class DriverBubbleOverlayService extends Service {
 
     @Override public void onDestroy() {
         instance = null;
+        main.removeCallbacksAndMessages(null);
+        if (unreadPreferences != null) unreadPreferences.unregisterOnSharedPreferenceChangeListener(unreadListener);
         hidePreviewNow();
         remove(bubbleRoot); remove(preview); remove(closeTarget);
         bubbleRoot = null; preview = null; closeTarget = null;

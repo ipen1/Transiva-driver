@@ -38,6 +38,8 @@ public class DriverGlobalChatActivity extends Activity {
     private LinearLayout messages,suggestions; private ScrollView scroll; private EditText input; private TextView mentionPill,status;
     private ProgressBar loading; private boolean busy=false; private long jumpId=0; private String myUsername="";
     private int suggestSeq=0;
+    private boolean resumed;
+    private boolean markingMentions;
     private final Runnable refresh=new Runnable(){public void run(){if(!isFinishing()){load(false);main.postDelayed(this,DriverPollingCoordinator.interval(DriverGlobalChatActivity.this,12000L));}}};
 
     @Override protected void onCreate(Bundle b){
@@ -46,7 +48,16 @@ public class DriverGlobalChatActivity extends Activity {
         myUsername=new SessionManager(this).getUsername(); jumpId=getIntent().getLongExtra("jump_message_id",0L);
         setContentView(build()); DriverGlobalChatBubble.detach(this); DriverAppSettings.apply(this); load(true); main.postDelayed(refresh,DriverPollingCoordinator.interval(this,12000L));
     }
-    @Override protected void onResume(){super.onResume();DriverGlobalChatBubble.detach(this);}
+    @Override protected void onResume(){
+        super.onResume();
+        resumed = true;
+        DriverGlobalChatBubble.detach(this);
+        load(false);
+    }
+    @Override protected void onPause(){
+        resumed = false;
+        super.onPause();
+    }
     @Override protected void onNewIntent(android.content.Intent intent){super.onNewIntent(intent);setIntent(intent);jumpId=intent.getLongExtra("jump_message_id",0L);load(false);}
     @Override protected void onDestroy(){main.removeCallbacks(refresh);super.onDestroy();}
     @Override public void finish(){super.finish();overridePendingTransition(R.anim.global_chat_hold,R.anim.global_chat_exit_to_left);}
@@ -94,7 +105,22 @@ public class DriverGlobalChatActivity extends Activity {
         int cursor=input.getSelectionStart();String s=input.getText().toString();int at=s.lastIndexOf('@',Math.max(0,cursor-1));if(at<0){input.getText().insert(Math.max(0,cursor),"@"+username+" ");}else{input.getText().replace(at,Math.max(at,cursor),"@"+username+" ");}suggestions.setVisibility(View.GONE);input.requestFocus();input.setSelection(input.length());
     }
 
-    private void load(boolean initial){if(busy)return;busy=true;if(initial)loading.setVisibility(View.VISIBLE);DriverGlobalChatApi.get(this,0,new DriverGlobalChatApi.Callback(){public void onResult(JSONObject json){busy=false;loading.setVisibility(View.GONE);JSONObject data=json.optJSONObject("data");if(data==null)data=json;render(data.optJSONArray("messages"));int unread=data.optInt("unread_mentions",0);DriverGlobalChatStore.setUnreadMentions(DriverGlobalChatActivity.this,unread);mentionPill.setText(unread>0?"@ Saya  "+unread:"@ Saya");if(jumpId>0){jumpTo(jumpId,true);jumpId=0;}}public void onError(String m){busy=false;loading.setVisibility(View.GONE);status.setText(m);}});}
+    private void load(boolean initial){if(busy)return;busy=true;if(initial)loading.setVisibility(View.VISIBLE);DriverGlobalChatApi.get(this,0,new DriverGlobalChatApi.Callback(){public void onResult(JSONObject json){busy=false;loading.setVisibility(View.GONE);JSONObject data=json.optJSONObject("data");if(data==null)data=json;render(data.optJSONArray("messages"));int unread=data.optInt("unread_mentions",0);DriverGlobalChatStore.setUnreadMentions(DriverGlobalChatActivity.this,unread);mentionPill.setText(unread>0?"@ Saya  "+unread:"@ Saya");if(jumpId>0){jumpTo(jumpId,false);jumpId=0;}
+                if (resumed && unread > 0 && data.optJSONArray("messages") != null) acknowledgeMentions();}public void onError(String m){busy=false;loading.setVisibility(View.GONE);status.setText(m);}});}
+
+    private void acknowledgeMentions() {
+        if (markingMentions) return;
+        markingMentions = true;
+        DriverGlobalChatApi.readMention(this, 0L, new DriverGlobalChatApi.Callback() {
+            @Override public void onResult(JSONObject result) {
+                markingMentions = false;
+                if (resumed) load(false);
+            }
+            @Override public void onError(String message) {
+                markingMentions = false;
+            }
+        });
+    }
 
     private void render(JSONArray arr){if(arr==null)return;messages.removeAllViews();refs.clear();for(int i=0;i<arr.length();i++){JSONObject m=arr.optJSONObject(i);if(m==null)continue;int id=m.optInt("id");boolean mine=m.optBoolean("mine");boolean mention=m.optBoolean("mentions_me");String user=m.optString("display_name",m.optString("username","Driver"));String username=m.optString("username","");String text=m.optString("message","");String time=m.optString("created_at","");
             LinearLayout row=new LinearLayout(this);row.setGravity(mine?Gravity.END:Gravity.START);row.setPadding(0,dp(4),0,dp(4));

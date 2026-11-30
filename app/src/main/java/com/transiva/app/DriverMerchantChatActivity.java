@@ -225,7 +225,14 @@ public class DriverMerchantChatActivity extends Activity {
         int mark=canRead()&&visible>=1200&&cursor>readThrough?cursor:0;
         boolean queued=DriverNetworkExecutor.execute(()->{try{
             String url=chatEndpoint()+"&last_id="+cursor+"&receipt_ids="+receiptIds+readParams(mark,visible);
-            JSONObject r=DriverMessageApi.get(session,url);runOnUiThread(()->{if(r.optBoolean("success"))readThrough=Math.max(readThrough,mark);apply(r,initial);});
+            JSONObject r = DriverMessageApi.get(session, url);
+            runOnUiThread(() -> {
+                if (r.optBoolean("success")) {
+                    readThrough = Math.max(readThrough, mark);
+                    DriverMessageUnreadRepository.merchantReadThrough(this, r.optString("room_id"), mark);
+                }
+                apply(r, initial);
+            });
         }catch(Exception e){if(initial)runOnUiThread(()->status.setText("Menghubungkan ulang…"));}
         finally{main.post(()->loading=false);}});
         if(!queued)loading=false;

@@ -64,7 +64,7 @@ public final class DriverGlobalChatBubble {
         refreshCurrent();
     }
 
-    private static void openChat(Activity activity){
+    static void openChat(Activity activity){
         Intent i=new Intent(activity,DriverGlobalChatActivity.class);
         long mention=DriverGlobalChatStore.getLastMentionId(activity);
         if(DriverGlobalChatStore.getUnreadMentions(activity)>0 && mention>0)

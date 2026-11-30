@@ -44,19 +44,17 @@ public final class DriverGlobalChatApi {
 
     private static void request(Context c,String method,String url,JSONObject body,Callback cb){
         Context app=c.getApplicationContext();
-        DriverNetworkExecutor.execute(() -> {
+        DriverSessionOwner owner = DriverSessionOwner.capture(app);
+        boolean submitted = DriverNetworkExecutor.execute(() -> {
             HttpURLConnection conn=null;
             try{
+                owner.check();
                 conn=com.transiva.app.driver.data.DriverConnectionRepository.open(url);
                 conn.setConnectTimeout(15000); conn.setReadTimeout(25000); conn.setUseCaches(false);
                 conn.setRequestProperty("Accept","application/json"); conn.setRequestProperty("Content-Type","application/json; charset=UTF-8");
                 conn.setRequestProperty("X-Transiva-App","Android-Driver"); conn.setRequestProperty("X-App-Scope","driver");
                 conn.setRequestProperty("X-Android-SDK",String.valueOf(Build.VERSION.SDK_INT));
-                String token=new SessionManager(app).getToken();
-                if(token!=null && !token.trim().isEmpty()){
-                    conn.setRequestProperty("Authorization","Bearer "+token.trim());
-                    conn.setRequestProperty("X-Device-UUID",DeviceIdentityManager.getInstallationUuid(app));
-                }
+                owner.pin(conn);
                 conn.setRequestMethod(method);
                 if("POST".equals(method)){
                     conn.setDoOutput(true); OutputStreamWriter w=new OutputStreamWriter(conn.getOutputStream(),"UTF-8");
@@ -68,10 +66,11 @@ public final class DriverGlobalChatApi {
                 BufferedReader r=new BufferedReader(new InputStreamReader(is,"UTF-8")); StringBuilder s=new StringBuilder(); String line;
                 while((line=r.readLine())!=null)s.append(line); r.close();
                 JSONObject json=new JSONObject(s.toString());
-                if(status>=200&&status<300 && json.optBoolean("success",false)) MAIN.post(() -> cb.onResult(json));
+                if(status>=200&&status<300 && json.optBoolean("success",false)) MAIN.post(() -> owner.runIfCurrent(() -> cb.onResult(json)));
                 else { String m=json.optString("message","Gagal terhubung ke chat global."); MAIN.post(() -> cb.onError(m)); }
             }catch(Exception e){ MAIN.post(() -> cb.onError("Koneksi chat global bermasalah.")); }
-            finally{ if(conn!=null)try{conn.disconnect();}catch(Exception ignored){} }
+            finally{ owner.release(conn);if(conn!=null)try{conn.disconnect();}catch(Exception ignored){} }
         });
+        if (!submitted) MAIN.post(() -> cb.onError("Antrean chat penuh. Coba lagi."));
     }
 }

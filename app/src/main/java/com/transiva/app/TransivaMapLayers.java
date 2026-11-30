@@ -15,6 +15,7 @@ import com.google.android.gms.maps.GoogleMap;
 import com.google.android.gms.maps.model.MapStyleOptions;
 
 final class TransivaMapLayers {
+    private static final String GLOBAL_CHAT = "transiva_map_global_chat";
     private static final String BUTTON = "transiva_map_layers";
     private TransivaMapLayers() {}
 
@@ -32,17 +33,10 @@ final class TransivaMapLayers {
         button.setImageResource(R.drawable.ic_map_layers);
         button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         button.setImageTintList(ColorStateList.valueOf(dark ? 0xffe8f2ff : 0xff164676));
-        GradientDrawable surface = new GradientDrawable();
-        surface.setColor(dark ? 0xff142337 : 0xfff5faff);
-        surface.setCornerRadius(dp(context, 14));
-        surface.setStroke(dp(context, 1), dark ? 0xff46627c : 0xffcedeed);
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x406799ea), surface, null));
-        button.setElevation(dp(context, 5));
+        styleMapButton(context, button, dark);
         describe(button, satellite);
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(context, 48), dp(context, 48),
-                Gravity.TOP | Gravity.END);
+        FrameLayout.LayoutParams params = controlsLayout(context);
         params.topMargin = dp(context, 10);
-        params.setMarginEnd(dp(context, 10));
         host.addView(button, params);
         map.setOnPoiClickListener(place -> {
             if (place.name != null && !place.name.trim().isEmpty()) {
@@ -57,13 +51,54 @@ final class TransivaMapLayers {
         });
     }
 
+    static void installGlobalChat(FrameLayout host, android.app.Activity activity, boolean compact) {
+        View existing = host.findViewWithTag(GLOBAL_CHAT);
+        if (existing != null) host.removeView(existing);
+        ImageButton button = new ImageButton(activity);
+        button.setTag(GLOBAL_CHAT);
+        button.setContentDescription("Buka Chat Global");
+        if (android.os.Build.VERSION.SDK_INT >= 26) button.setTooltipText("Chat Global");
+        if (compact) styleTripButton(activity, button, R.drawable.ic_food_chat);
+        else {
+            boolean dark = DriverThemeTokens.isDark(activity);
+            button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            button.setImageResource(R.drawable.ic_food_chat);
+            button.setImageTintList(ColorStateList.valueOf(dark ? 0xffe8f2ff : 0xff164676));
+            styleMapButton(activity, button, dark);
+        }
+        button.setOnClickListener(v -> DriverGlobalChatBubble.openChat(activity));
+        View layer = host.findViewWithTag(BUTTON);
+        FrameLayout.LayoutParams params = controlsLayout(activity);
+        int layerTop = layer == null ? dp(activity, 10) : ((FrameLayout.LayoutParams) layer.getLayoutParams()).topMargin;
+        params.topMargin = layerTop + dp(activity, 52);
+        host.addView(button, params);
+    }
+
+    private static void styleMapButton(Context context, ImageButton button, boolean dark) {
+        GradientDrawable surface = new GradientDrawable();
+        surface.setColor(dark ? 0xff142337 : 0xfff5faff);
+        surface.setCornerRadius(dp(context, 14));
+        surface.setStroke(dp(context, 1), dark ? 0xff46627c : 0xffcedeed);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x406799ea), surface, null));
+        button.setElevation(dp(context, 5));
+    }
+
+    private static FrameLayout.LayoutParams controlsLayout(Context context) {
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(context, 48), dp(context, 48),
+                Gravity.TOP | Gravity.END);
+        params.setMarginEnd(dp(context, 10));
+        return params;
+    }
+
     static void useTripStyle(FrameLayout host) {
         View layer = host.findViewWithTag(BUTTON);
         if (!(layer instanceof ImageButton)) return;
-        ImageButton button = (ImageButton) layer;
-        Context context = host.getContext();
+        styleTripButton(host.getContext(), (ImageButton) layer, R.drawable.ic_map_layers);
+    }
+
+    private static void styleTripButton(Context context, ImageButton button, int icon) {
         button.setImageTintList(null);
-        button.setImageDrawable(TripChrome.icon(context, R.drawable.ic_map_layers, 20, TripChrome.ink(context)));
+        button.setImageDrawable(TripChrome.icon(context, icon, 20, TripChrome.ink(context)));
         button.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int padding = dp(context, 14);
         button.setBackground(TripChrome.control(context, DriverThemeTokens.surface(context),
@@ -80,22 +115,31 @@ final class TransivaMapLayers {
 
     static void moveBelowHeader(FrameLayout host, int top) {
         View button = host.findViewWithTag(BUTTON);
-        if (button == null) return;
-        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) button.getLayoutParams();
-        if (params.topMargin == top) return;
-        params.topMargin = top;
-        button.setLayoutParams(params);
+        int end = dp(host.getContext(), 10);
+        place(button, top, end);
+        place(host.findViewWithTag(GLOBAL_CHAT), top + dp(host.getContext(), 52), end);
     }
 
     static void moveAboveDock(FrameLayout host, int minTop, int bottom) {
-        View button = host.findViewWithTag(BUTTON);
-        if (button == null) return;
         Context context = host.getContext();
         int size = dp(context, 48);
-        int desiredTop = host.getHeight() - bottom - size;
-        boolean sideBySide = desiredTop < minTop;
-        int top = sideBySide ? Math.max(0, desiredTop + size) : desiredTop;
-        int end = dp(context, 10) + (sideBySide ? size : 0);
+        int gap = dp(context, 3);
+        int end = dp(context, 10);
+        int followTop = host.getHeight() - bottom;
+        int chatTop = followTop - size - gap;
+        int layerTop = chatTop - size - gap;
+        if (layerTop >= minTop) {
+            place(host.findViewWithTag(BUTTON), layerTop, end);
+            place(host.findViewWithTag(GLOBAL_CHAT), chatTop, end);
+        } else {
+            // In a short viewport keep each 48 dp control on the same row as recenter.
+            place(host.findViewWithTag(BUTTON), Math.max(0, followTop), end + size * 2);
+            place(host.findViewWithTag(GLOBAL_CHAT), Math.max(0, followTop), end + size);
+        }
+    }
+
+    private static void place(View button, int top, int end) {
+        if (button == null) return;
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) button.getLayoutParams();
         if (params.topMargin == top && params.getMarginEnd() == end) return;
         params.topMargin = top;

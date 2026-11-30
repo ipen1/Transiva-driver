@@ -185,6 +185,7 @@ final class DashboardMapPanel {
         if (destroyed || host.isFinishing()) return;
         map = value;
         TransivaMapLayers.install(controls, value);
+        TransivaMapLayers.installGlobalChat(controls, host, false);
         TransivaMapLayers.moveBelowHeader(controls, dp(68));
         map.getUiSettings().setMapToolbarEnabled(false);
         map.getUiSettings().setMyLocationButtonEnabled(false);

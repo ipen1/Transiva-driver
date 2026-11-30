@@ -112,6 +112,10 @@ public final class DriverFloatingOrdersActivity extends Activity {
         if (offers != null) for (int i = 0; i < offers.length(); i++) {
             JSONObject order = offers.optJSONObject(i);
             if (order == null) continue;
+            String id = order.optString("id");
+            String source = order.optString("source");
+            if (order.optBoolean("queued")) DriverBubbleOrders.resolve(this, id, source);
+            else DriverBubbleOrders.offer(this, id, source, order.optLong("remaining_seconds") * 1000L);
             JSONObject display = new JSONObject();
             for (String field : new String[]{"id", "source", "order_type", "service_name", "queued",
                     "queue_position", "pickup_address", "delivery_address", "destination_address",
@@ -345,6 +349,10 @@ public final class DriverFloatingOrdersActivity extends Activity {
                 JSONObject result = post("driver_accept_order_native.php", new JSONObject()
                         .put("id", order.optInt("id")).put("source", order.optString("source"))
                         .put("action_token", order.optString("offer_action_token")).put("reserve_floating", true));
+                if (result.optBoolean("success")) {
+                    scope.owner.runIfCurrent(() -> DriverBubbleOrders.resolve(this,
+                            order.optString("id"), order.optString("source")));
+                }
                 message=result.optString("message","Muat ulang daftar order.");
             } catch (Exception error) {
                 message="Pesanan belum terkonfirmasi. Muat ulang dan coba lagi.";

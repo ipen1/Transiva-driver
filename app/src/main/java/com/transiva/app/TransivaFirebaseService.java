@@ -237,7 +237,12 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
         // Persist customer-chat unread state so navigation can recover the indicator
         // even if it was briefly covered by the call screen/backgrounded. Merchant/global
         // chat must not light the customer-message action.
-        if (isChat(type) && !isMerchantDriverChat(type, data) && !orderId.isEmpty()) {
+        if (isMerchantDriverChat(type, data)) {
+            String chatId = first(data.get("chat_id"), data.get("message_id"), "");
+            try {
+                DriverMessageUnreadRepository.merchantUnread(this, roomId, Long.parseLong(chatId));
+            } catch (NumberFormatException ignored) { }
+        } else if (isChat(type) && !"driver_global_mention".equals(type) && !orderId.isEmpty()) {
             DriverMessageUnreadRepository.markUnread(this, orderId, roomId);
         }
 
@@ -281,11 +286,18 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
 
     protected void publishBubbleEvent(String type, String title, String body, String orderId, String roomId, Map<String, String> data) {
         try {
-            if (!DriverBubbleController.enabled(this) || !DriverBubbleController.canOverlay(this)) return;
             boolean newOrder = isNewIncomingOrder(type, data);
             boolean mention = "driver_global_mention".equalsIgnoreCase(first(type, ""));
-            boolean customerChat = isChat(type) && !isMerchantDriverChat(type, data) && !mention;
-            if (!newOrder && !mention && !customerChat) return;
+            boolean merchant = isMerchantDriverChat(type, data);
+            boolean customerChat = isChat(type) && !merchant && !mention;
+            if (!newOrder && !mention && !customerChat && !merchant) return;
+            String source = PushExpiryPolicy.value(data, "source");
+            if (newOrder) {
+                orderId = first(PushExpiryPolicy.value(data, "order_db_id"), orderId);
+                if (!DriverBubbleOrders.offer(this, orderId, source,
+                        PushExpiryPolicy.remainingMillis(data, System.currentTimeMillis(), false))) return;
+            }
+            if (!DriverBubbleController.enabled(this) || !DriverBubbleController.canOverlay(this)) return;
 
             long mentionId = 0L;
             if (mention) {
@@ -298,6 +310,10 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
             } else if (mention) {
                 String sender = data != null ? first(data.get("sender_name"), data.get("name"), "") : "";
                 text = sender.isEmpty() ? first(body, "Nama kamu disebut di chat driver") : sender + " menyebut nama kamu";
+            } else if (merchant) {
+                orderId = first(PushExpiryPolicy.value(data, "order_db_id"), orderId);
+                type = "merchant_driver_chat";
+                text = first(body, "Pesan dari Merchant");
             } else {
                 String sender = data != null ? first(data.get("sender_name"), data.get("customer_name"), data.get("name"), "Customer") : "Customer";
                 String msg = first(body, data != null ? first(data.get("message"), "Pesan baru") : "Pesan baru");
@@ -310,7 +326,7 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
                 DriverServiceController.start(this);
                 DriverBubbleController.start(this);
             }
-            DriverBubbleOverlayService.publish(this, first(type, "general").toLowerCase(), text, orderId, roomId, mentionId, newOrder);
+            DriverBubbleOverlayService.publish(this, first(type, "general").toLowerCase(), text, orderId, roomId, mentionId, newOrder, source);
         } catch (Throwable ignored) {}
     }
 

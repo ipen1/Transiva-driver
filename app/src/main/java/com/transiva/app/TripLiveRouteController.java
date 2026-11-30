@@ -15,16 +15,20 @@ final class TripLiveRouteController implements AutoCloseable {
     private final List<double[]> shape=new ArrayList<>();private final List<Double> lengths=new ArrayList<>();
     private StableRouteEngine.Result route;private NavigationTargetPolicy.Target target;private Location last;
     private GoogleMap drawnMap;private Polyline reference;private String key="",used="car",referenceKey="";
-    private boolean active,closed,suspect,evaluation,reacquiring;private long fixAt;private double total,prior=Double.NaN,originLat,originLng;
+    private boolean active,closed,suspect,evaluation,reacquiring;
+    private long fixAt, requestStartedAt, stationaryDeviationSince;
+    private static final long UPDATE_STATUS_MS = 5_000L;
+    private static final long FIX_MAX_AGE_MS = 12_000L;
+    private double total,prior=Double.NaN,originLat,originLng;
     TripLiveRouteController(DriverTripActivityLayer2 h){host=h;requests=new NavigationRouteCoordinator(h,main,new NavigationRouteCoordinator.Callback(){
         public String currentTargetKey(){return currentKey();}
         public void ready(long generation,StableRouteEngine.RouteSet set){
-            if(last!=null&&NavigationGeometry.meters(originLat,originLng,last.getLatitude(),last.getLongitude())>40&&NavigationGeometry.distanceTo(set.routes.get(0).latLngPoints,last.getLatitude(),last.getLongitude())>Math.max(30,Math.min(60,last.hasAccuracy()?last.getAccuracy()*1.5:50))){recovery.failed(SystemClock.elapsedRealtime());evaluation=false;return;}
+            if(last!=null&&NavigationGeometry.meters(originLat,originLng,last.getLatitude(),last.getLongitude())>40&&NavigationGeometry.distanceTo(set.routes.get(0).latLngPoints,last.getLatitude(),last.getLongitude())>Math.max(30,Math.min(60,last.hasAccuracy()?last.getAccuracy()*1.5:50))){recovery.failed(SystemClock.elapsedRealtime());evaluation=false;render();return;}
             long now=SystemClock.elapsedRealtime();refresh.evaluated(now,host.lastDriverLat,host.lastDriverLng);recovery.reset();
             if(evaluation&&route!=null){NavigationProgress p=NavigationProgress.remaining(route,prior,total);evaluation=false;if(!refresh.betterRoute(now,route,p.seconds,set.routes.get(0))){render();return;}}
             evaluation=false;route=set.routes.get(0);used=set.usedProfile;eta.reset();deviation.routeChanged();suspect=false;prior=Double.NaN;install();render();if(!host.overviewMapApplied){host.fitNativeOverview();host.overviewMapApplied=true;}
         }
-        public void failed(Exception e){recovery.failed(SystemClock.elapsedRealtime());summary("Rute belum diperbarui • mencoba kembali");}
+        public void failed(Exception e){recovery.failed(SystemClock.elapsedRealtime());evaluation=false;render();}
     });}
     private String profile(){return "car".equals(host.resolveDriverTypeFromOrder())?"car":"motor";}
     private NavigationTargetPolicy.Target currentTarget(){return NavigationTargetPolicy.resolve(host.order,host.routeTargetMode(),Double.NaN,Double.NaN);}
@@ -40,7 +44,8 @@ final class TripLiveRouteController implements AutoCloseable {
         NavigationGeometry.Projection p=NavigationGeometry.project(shape,lengths,raw.getLatitude(),raw.getLongitude(),prior,raw.hasBearing()?raw.getBearing():Double.NaN,raw.hasAccuracy()?raw.getAccuracy():50,raw.hasSpeed()?raw.getSpeed():host.currentSpeedKmh/3.6);
         double acc=raw.hasAccuracy()?Math.max(1,raw.getAccuracy()):50,speed=raw.hasSpeed()?raw.getSpeed():host.currentSpeedKmh/3.6,bearing=raw.hasBearing()?raw.getBearing():Double.NaN;
         double angle=Double.isFinite(bearing)&&Double.isFinite(p.bearing)?Math.abs(((bearing-p.bearing+540)%360)-180):0;
-        suspect=p.distance>Math.max(12,acc*1.8)||(angle>125&&speed>=2.5&&acc<=25);
+        double distanceThreshold = Math.max(suspect ? 16 : 24, acc * 1.8);
+        suspect = p.distance > distanceThreshold || (angle > 125 && speed >= 2.5 && acc <= 25);
         if(!suspect&&(!reacquiring||acc<=35)&&p.distance<=Math.max(12,Math.min(42,acc*1.5)))prior=p.progress;
         eta.offer(fixAt,speed,acc,!suspect&&p.distance<=20,NavigationProgress.expectedSpeed(route,p.progress,total));
         // A stationary driver can return off the old route after a tunnel/background gap.
@@ -49,22 +54,45 @@ final class TripLiveRouteController implements AutoCloseable {
             reacquiring=false;evaluation=false;recovery.require(fixAt);request(true);render();return;
         }
         if(reacquiring&&!suspect&&acc<=35)reacquiring=false;
-        if(deviation.offer(fixAt,raw.getLatitude(),raw.getLongitude(),acc,speed,bearing,p.bearing,p.distance)!=NavigationDeviationDetector.Reason.NONE){evaluation=false;recovery.require(fixAt);request(true);}
-        else if(!suspect&&!recovery.needed()&&!requests.busy()&&refresh.due(fixAt,raw.getLatitude(),raw.getLongitude(),speed,acc,NavigationProgress.remaining(route,prior,total).meters)){evaluation=true;request(true);}
+        boolean stationaryOffRoute = suspect && acc <= 30 && speed < 1.2
+                && p.distance > Math.max(35, acc * 1.8)
+                && NavigationGeometry.meters(originLat, originLng, raw.getLatitude(), raw.getLongitude()) > 35;
+        if (!stationaryOffRoute || reacquire) stationaryDeviationSince = 0;
+        if (stationaryOffRoute && stationaryDeviationSince == 0) stationaryDeviationSince = fixAt;
+        boolean confirmedStationary = stationaryDeviationSince != 0 && fixAt - stationaryDeviationSince >= 3500;
+        NavigationDeviationDetector.Reason reason = deviation.offer(fixAt, raw.getLatitude(), raw.getLongitude(),
+                acc, speed, bearing, p.bearing, p.distance);
+        if (confirmedStationary || reason != NavigationDeviationDetector.Reason.NONE) {
+            stationaryDeviationSince = 0;
+            evaluation = false;
+            recovery.require(fixAt);
+            request(true);
+        } else if (!suspect && !recovery.needed() && !requests.busy()
+                && refresh.due(fixAt, raw.getLatitude(), raw.getLongitude(), speed, acc,
+                NavigationProgress.remaining(route, prior, total).meters)) {
+            evaluation = true;
+            request(true);
+        }
         render();
     }
     void request(boolean force){
         if(closed||!active||!requests.valid())return;
         if(NavigationTargetPolicy.terminal(host.order)){requests.invalidate();route=null;clearLines();summary("Navigasi berakhir • pesanan selesai/dibatalkan");return;}
         NavigationTargetPolicy.Target next=currentTarget();String nextKey=next.key(host.order)+"|"+profile();
-        if(!nextKey.equals(key)){requests.invalidate();key=nextKey;target=next;route=null;visualRevision++;shape.clear();lengths.clear();deviation.reset();recovery.reset();refresh.reset();eta.reset();prior=Double.NaN;evaluation=false;clearLines();}
-        target=next;if(!target.valid()||last==null||SystemClock.elapsedRealtime()-fixAt>12000||!NavigationTargetPolicy.valid(host.lastDriverLat,host.lastDriverLng)){summary("Menunggu GPS/tujuan yang valid");return;}
+        if(!nextKey.equals(key)){requests.invalidate();key=nextKey;target=next;route=null;visualRevision++;shape.clear();lengths.clear();deviation.reset();recovery.reset();refresh.reset();eta.reset();prior=Double.NaN;evaluation=false;suspect=false;stationaryDeviationSince=0;clearLines();}
+        target=next;if(!target.valid()||!freshFix(SystemClock.elapsedRealtime())){summary("Menunggu GPS/tujuan yang valid");return;}
         if(requests.busy()||(recovery.needed()&&!recovery.due(SystemClock.elapsedRealtime())))return;
-        render();if(!force&&route!=null)return;
-        originLat=host.lastDriverLat;originLng=host.lastDriverLng;recovery.require(SystemClock.elapsedRealtime());
+        if(!force&&route!=null){render();return;}
+        originLat=last.getLatitude();
+        originLng=last.getLongitude();
+        requestStartedAt=SystemClock.elapsedRealtime();
+        recovery.require(requestStartedAt);
         double heading=last.hasBearing()&&last.hasSpeed()&&last.getSpeed()>=2.5&&last.hasAccuracy()&&last.getAccuracy()<=25?last.getBearing():Double.NaN;
         requests.request(key,originLat,originLng,target.lat,target.lng,profile(),heading,true);
+        render();
     }
+    private android.widget.TextView lastSummaryView;
+    private String lastSummary = "";
     private long visualRevision;
     long visualRevision(){return visualRevision;}
     NavigationGeometry.Point visualPoint(double progress){return NavigationGeometry.at(shape,lengths,progress);}
@@ -74,7 +102,7 @@ final class TripLiveRouteController implements AutoCloseable {
         if(p.distance>Math.max(12,Math.min(35,accuracy*1.5)))return null;NavigationGeometry.Point point=visualPoint(p.progress);if(point==null)return null;
         return new NavigationMotionInterpolator.Pose(point.lat,point.lng,point.bearing,p.progress,fix.hasSpeed()?fix.getSpeed():0,true);
     }
-    private void install(){reacquiring=false;visualRevision++;shape.clear();lengths.clear();total=0;for(int i=0;i<route.latLngPoints.length();i++){JSONArray p=route.latLngPoints.optJSONArray(i);if(p==null)continue;double[] xy={p.optDouble(0),p.optDouble(1)};if(!shape.isEmpty()){double[] q=shape.get(shape.size()-1);total+=NavigationGeometry.meters(q[0],q[1],xy[0],xy[1]);}shape.add(xy);lengths.add(total);}drawnMap=null;}
+    private void install(){reacquiring=false;stationaryDeviationSince=0;visualRevision++;shape.clear();lengths.clear();total=0;for(int i=0;i<route.latLngPoints.length();i++){JSONArray p=route.latLngPoints.optJSONArray(i);if(p==null)continue;double[] xy={p.optDouble(0),p.optDouble(1)};if(!shape.isEmpty()){double[] q=shape.get(shape.size()-1);total+=NavigationGeometry.meters(q[0],q[1],xy[0],xy[1]);}shape.add(xy);lengths.add(total);}drawnMap=null;}
     void render(){
         try{renderMap();}catch(RuntimeException e){NavigationDiagnostics.error(host,"TRIP_LIVE_MAP_FAILED",e);summary("Peta belum siap • panduan rute tetap tersimpan");}
     }
@@ -87,16 +115,37 @@ final class TripLiveRouteController implements AutoCloseable {
             if("pickup".equals(target.mode)){host.pickupPolyline=line;host.pendingPickupRoutePoints=route.pointsJson();host.pendingDeliveryRoutePoints="";}else{host.deliveryPolyline=line;host.pendingDeliveryRoutePoints=route.pointsJson();host.pendingPickupRoutePoints="";}
             drawnMap=host.googleMap;if(!host.overviewMapApplied){host.fitNativeOverview();host.overviewMapApplied=true;}
         }
-        drawReference();if(route==null){summary("Menyiapkan rute jalan…");return;}
-        if(last==null||SystemClock.elapsedRealtime()-fixAt>12000){summary("Menunggu GPS • estimasi tersimpan");return;}
-        if(suspect){summary("Memperbarui rute…");return;}
+        drawReference();
+        long now = SystemClock.elapsedRealtime();
+        if (target == null || !target.valid()) { summary("Menunggu titik tujuan"); return; }
+        if (!freshFix(now)) {
+            summary(route == null ? "Menunggu GPS" : "Menunggu GPS • rute tersimpan");
+            return;
+        }
+        boolean updating = showUpdateStatus(requests.busy(), requestStartedAt, now);
+        if (route == null) {
+            summary(updating ? "Menyiapkan rute jalan…" : "Rute jalan belum tersedia");
+            return;
+        }
+        if (suspect) {
+            summary(updating ? "Memperbarui rute…" : "Posisi di luar rute • rute tersimpan");
+            return;
+        }
         NavigationProgress p=NavigationProgress.remaining(route,prior,total);double seconds=eta.seconds(SystemClock.elapsedRealtime(),p.meters,p.seconds,route.distanceMeters,route.durationSeconds);
         double gap=NavigationGeometry.meters(host.lastDriverLat,host.lastDriverLng,target.lat,target.lng);
         String label="pickup".equals(target.mode)?"penjemputan":target.mode.startsWith("waypoint_")?"stop berikutnya":"pengantaran";
         String text=p.meters<=20&&gap>35?"Ujung rute jalan • tujuan masih ±"+Math.round(gap)+" m":String.format(Locale.US,"Ke %s • sisa jalan %.1f km • ±%d menit",label,p.meters/1000,(int)Math.ceil(seconds/60));
         if(!route.comfortableRoads)text+=" • kualitas jalan belum terverifikasi";
         if("motor".equals(profile())&&!"motor".equals(used))text+="\nProfil motor belum tersedia • rute mobil";
-        if(recovery.needed())text+=" • memperbarui";summary(text);
+        summary(text);
+    }
+    static boolean showUpdateStatus(boolean fetching, long startedAt, long now) {
+        return fetching && now >= startedAt && now - startedAt < UPDATE_STATUS_MS;
+    }
+
+    private boolean freshFix(long now) {
+        return last != null && now >= fixAt && now - fixAt <= FIX_MAX_AGE_MS
+                && NavigationTargetPolicy.valid(last.getLatitude(), last.getLongitude());
     }
     private void drawReference(){
         JSONObject snapshot=host.order==null?null:host.order.optJSONObject("server_route"),payload=snapshot==null?null:snapshot.optJSONObject("route");JSONArray routes=payload==null?null:payload.optJSONArray("routes");JSONObject r=routes==null?null:routes.optJSONObject(0),g=r==null?null:r.optJSONObject("geometry");JSONArray coords=g==null?null:g.optJSONArray("coordinates");
@@ -104,7 +153,12 @@ final class TripLiveRouteController implements AutoCloseable {
         List<LatLng> points=new ArrayList<>();for(int i=0;i<coords.length();i++){JSONArray xy=coords.optJSONArray(i);if(xy!=null&&NavigationTargetPolicy.valid(xy.optDouble(1),xy.optDouble(0)))points.add(new LatLng(xy.optDouble(1),xy.optDouble(0)));}
         if(points.size()>1)reference=host.googleMap.addPolyline(new PolylineOptions().addAll(points).width(host.dp(2)).color(0x66708090).zIndex(0));
     }
-    private void summary(String value){if(host.tripLiveSummary!=null)host.tripLiveSummary.setText(value);}
+    private void summary(String value) {
+        if (host.tripLiveSummary == null || (host.tripLiveSummary == lastSummaryView && value.equals(lastSummary))) return;
+        lastSummaryView = host.tripLiveSummary;
+        lastSummary = value;
+        lastSummaryView.setText(value);
+    }
     private void remove(Polyline p){if(p!=null)try{p.remove();}catch(RuntimeException e){NavigationDiagnostics.error(host,"TRIP_LINE_REMOVE_FAILED",e);}}
     private void clearLines(){remove(host.pickupPolyline);remove(host.deliveryPolyline);host.pickupPolyline=null;host.deliveryPolyline=null;drawnMap=null;}
     @Override public void close(){closed=true;main.removeCallbacksAndMessages(null);requests.close();remove(reference);}
