@@ -8,6 +8,8 @@ import java.util.Locale;
 /** Server snapshots + monotonic display clock. Billing is always calculated by server. */
 public final class SmartWaitingTextView extends android.widget.TextView {
     private JSONObject state;
+    private boolean useProgressColors;
+    void useProgressColors() { useProgressColors = true; }
     private long sampledAt;
     private android.widget.LinearLayout compactDetail;
     private TripWaitingPanel tripDetail;
@@ -72,7 +74,7 @@ public final class SmartWaitingTextView extends android.widget.TextView {
             digits = WaitingClock.digits(elapsed, free);
             caption = elapsed < free ? "Sisa gratis" : "Berbayar";
             boolean dark = DriverThemeTokens.isDark(getContext());
-            setTextColor(tripDetail != null && elapsed < free ? (dark ? 0xff88edb0 : 0xff10733e)
+            setTextColor(tripDetail != null && !useProgressColors && elapsed < free ? (dark ? 0xff88edb0 : 0xff10733e)
                     : WaitingClock.color(elapsed,free,dark));
             message=compactStatus+" · "+active.optString("label")+"\n"+money(rate)+"/menit";
         }else {

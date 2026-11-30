@@ -330,6 +330,8 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
                 JSONObject result = new JSONObject(raw == null ? "{}" : raw);
 
                 if (result.optBoolean("success", false)) {
+                    chatScope.owner.runIfCurrent(() ->
+                            DriverMessageUnreadRepository.markReadThrough(this, orderId, roomId, readThroughId));
                     if (pendingReadThroughId <= readThroughId) {
                         pendingReadThroughId = 0;
                     }

@@ -15,11 +15,17 @@ public final class DriverMessageUnreadRepository {
     private static final String ORDER_PREFIX = "order_";
     private static final String ROOM_ORDER_PREFIX = "room_order_";
     private static final String ROOM_PREFIX = "room_";
+    private static final String READ_THROUGH = "read_through_";
+    private static final String MESSAGE_IDS = "message_ids_";
     private static final int MAX_UNREAD = 99;
 
     private DriverMessageUnreadRepository() {}
 
     public static void markUnread(Context context, String orderId, String roomId) {
+        markUnread(context, orderId, roomId, 0);
+    }
+
+    public static void markUnread(Context context, String orderId, String roomId, long messageId) {
         if (context == null) return;
         String order = clean(orderId);
         String room = clean(roomId);
@@ -28,6 +34,18 @@ public final class DriverMessageUnreadRepository {
             SharedPreferences p = prefs(context);
             synchronized (p) {
                 SharedPreferences.Editor e = p.edit();
+                if (!room.isEmpty() && messageId > 0) {
+                    if (messageId <= p.getLong(READ_THROUGH + room, 0)) return;
+                    java.util.Set<String> ids = new java.util.HashSet<>(
+                            p.getStringSet(MESSAGE_IDS + room, java.util.Collections.emptySet()));
+                    if (!ids.add(String.valueOf(messageId))) return;
+                    if (ids.size() > MAX_UNREAD) {
+                        String oldest = java.util.Collections.min(ids,
+                                java.util.Comparator.comparingLong(Long::parseLong));
+                        ids.remove(oldest);
+                    }
+                    e.putStringSet(MESSAGE_IDS + room, ids);
+                }
                 if (!order.isEmpty()) {
                     int previous = Math.max(p.getInt(ORDER_PREFIX + order, 0),
                             room.isEmpty() ? 0 : p.getInt(ROOM_PREFIX + room, 0));
@@ -71,6 +89,32 @@ public final class DriverMessageUnreadRepository {
             legacy.apply();
         } catch (Throwable t) {
             TransivaDiagnostics.error(context, "message", "UNREAD_CLEAR_FAILED", t);
+        }
+    }
+
+    static boolean alreadyRead(Context context, String room, long id) {
+        String key = clean(room);
+        return !key.isEmpty() && id > 0 && prefs(context).getLong(READ_THROUGH + key, 0) >= id;
+    }
+
+    static void markReadThrough(Context context, String order, String room, long messageId) {
+        if (clean(room).isEmpty() || messageId <= 0) return;
+        SharedPreferences p = prefs(context);
+        synchronized (p) {
+            long through = Math.max(messageId, p.getLong(READ_THROUGH + room, 0));
+            java.util.Set<String> ids = new java.util.HashSet<>(
+                    p.getStringSet(MESSAGE_IDS + room, java.util.Collections.emptySet()));
+            ids.removeIf(id -> Long.parseLong(id) <= through);
+            SharedPreferences.Editor edit = p.edit().putLong(READ_THROUGH + room, through)
+                    .putStringSet(MESSAGE_IDS + room, ids);
+            if (ids.isEmpty()) {
+                edit.remove(ROOM_PREFIX + room).remove(ROOM_ORDER_PREFIX + room);
+                if (!clean(order).isEmpty()) edit.remove(ORDER_PREFIX + order);
+            } else {
+                edit.putInt(ROOM_PREFIX + room, ids.size());
+                if (!clean(order).isEmpty()) edit.putInt(ORDER_PREFIX + order, ids.size());
+            }
+            edit.apply();
         }
     }
 

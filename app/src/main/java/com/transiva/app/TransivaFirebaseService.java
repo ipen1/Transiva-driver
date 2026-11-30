@@ -243,7 +243,10 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
                 DriverMessageUnreadRepository.merchantUnread(this, roomId, Long.parseLong(chatId));
             } catch (NumberFormatException ignored) { }
         } else if (isChat(type) && !"driver_global_mention".equals(type) && !orderId.isEmpty()) {
-            DriverMessageUnreadRepository.markUnread(this, orderId, roomId);
+            long messageId;
+            try { messageId = Long.parseLong(first(data.get("chat_id"), data.get("message_id"), "0")); }
+            catch (NumberFormatException ignored) { messageId = 0; }
+            DriverMessageUnreadRepository.markUnread(this, orderId, roomId, messageId);
         }
 
         // FCM adalah jalur utama real-time. Saat dashboard sedang terbuka,

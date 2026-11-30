@@ -48,6 +48,8 @@ public final class DriverBubbleOverlayService extends Service {
     private long lastMentionId = 0L;
     private boolean lastWasOffer;
     private String lastOfferSource = "";
+    private long nextOfferSync;
+    private boolean syncingOffers;
     private final Runnable badgeTick = this::renderBadge;
     private SharedPreferences unreadPreferences;
     private final SharedPreferences.OnSharedPreferenceChangeListener unreadListener =
@@ -62,6 +64,7 @@ public final class DriverBubbleOverlayService extends Service {
         main.removeCallbacks(badgeTick);
         if (bubbleRoot == null) return;
         int orders = DriverBubbleOrders.count(this);
+        if (orders > 0) syncAvailableOffers();
         int messages = DriverMessageUnreadRepository.totalUnread(this);
         int mentions = DriverGlobalChatStore.getUnreadMentions(this);
         int merchant = DriverMessageUnreadRepository.merchantUnreadCount(this, "");
@@ -84,6 +87,33 @@ public final class DriverBubbleOverlayService extends Service {
             lastType = "";
         }
         if (orders > 0 || merchant > 0) main.postDelayed(badgeTick, orders > 0 ? 1000L : 30_000L);
+    }
+
+    private void syncAvailableOffers() {
+        long elapsed = android.os.SystemClock.elapsedRealtime();
+        if (syncingOffers || elapsed < nextOfferSync) return;
+        SessionManager session = new SessionManager(this);
+        DriverSessionOwner owner = DriverSessionOwner.capture(this);
+        if (!owner.current()) return;
+        long requestedAt = System.currentTimeMillis();
+        nextOfferSync = elapsed + 5_000;
+        syncingOffers = true;
+        if (!DriverNetworkExecutor.execute(() -> {
+            org.json.JSONArray offers = null;
+            try {
+                org.json.JSONObject reply = DriverMessageApi.post(session,
+                        DriverApiConfig.BASE_URL + "driver_floating_orders.php", new org.json.JSONObject(), owner);
+                if (reply.optBoolean("success")) offers = reply.optJSONArray("offers");
+            } catch (Exception ignored) {
+                // Keep the current count until a successful snapshot or expiry.
+            }
+            org.json.JSONArray latest = offers;
+            main.post(() -> {
+                syncingOffers = false;
+                if (instance == this) owner.runIfCurrent(() ->
+                        DriverBubbleOrders.reconcile(this, latest, requestedAt));
+            });
+        })) syncingOffers = false;
     }
 
     public static void publish(Context context, String type, String text,

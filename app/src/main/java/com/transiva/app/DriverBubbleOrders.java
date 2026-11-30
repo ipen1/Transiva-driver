@@ -11,6 +11,7 @@ import java.util.Map;
 /** Keeps actionable offers by source and order ID. Chat counts stay in their read repositories. */
 public final class DriverBubbleOrders {
     private static final long MAX_OFFER_MS = 300_000;
+    private static final String SEEN = "observed|";
     private static final String PREFS = "driver_bubble_offers_v1";
 
     private DriverBubbleOrders() {}
@@ -42,7 +43,7 @@ public final class DriverBubbleOrders {
             long previous = prefs.getLong(key, 0);
             if (previous < 0 && -previous > now) return false;
             long end = now + Math.min(remainingMs, MAX_OFFER_MS);
-            prefs.edit().putLong(key, end).apply();
+            prefs.edit().putLong(key, end).putLong(SEEN + key, now).apply();
             if (previous != end) DriverBubbleOverlayService.refreshBadge();
             return true;
         }
@@ -56,7 +57,7 @@ public final class DriverBubbleOrders {
             long now = System.currentTimeMillis();
             if (prefs.getLong(key, 0) < -now) return;
             // Suppress delayed pushes from the same offer after confirmed assignment or reservation.
-            prefs.edit().putLong(key, -(now + MAX_OFFER_MS)).apply();
+            prefs.edit().putLong(key, -(now + MAX_OFFER_MS)).remove(SEEN + key).apply();
             DriverBubbleOverlayService.refreshBadge();
         }
     }
@@ -70,6 +71,33 @@ public final class DriverBubbleOrders {
         }
     }
 
+    static void reconcile(Context context, org.json.JSONArray offers, long requestedAt) {
+        SharedPreferences prefs = prefs(context);
+        if (prefs == null || offers == null) return;
+        java.util.Set<String> live = new java.util.HashSet<>();
+        for (int i = 0; i < offers.length(); i++) {
+            org.json.JSONObject row = offers.optJSONObject(i);
+            if (row == null) continue;
+            String id = row.optString("id"), source = row.optString("source");
+            if (!row.optBoolean("queued") && row.optLong("remaining_seconds") > 0) live.add(key(id, source));
+        }
+        boolean changed = false;
+        synchronized (prefs) {
+            SharedPreferences.Editor editor = prefs.edit();
+            for (Map.Entry<String, ?> item : prefs.getAll().entrySet()) {
+                String key = item.getKey();
+                if (key.startsWith(SEEN) || !(item.getValue() instanceof Long)
+                        || (Long) item.getValue() <= 0 || live.contains(key)) continue;
+                // A push arriving after the request was sent may be newer than its snapshot.
+                if (prefs.getLong(SEEN + key, 0) >= requestedAt) continue;
+                editor.remove(key).remove(SEEN + key);
+                changed = true;
+            }
+            if (changed) editor.apply();
+        }
+        if (changed) DriverBubbleOverlayService.refreshBadge();
+    }
+
     static int count(Context context) {
         SharedPreferences prefs = prefs(context);
         if (prefs == null) return 0;
@@ -78,12 +106,12 @@ public final class DriverBubbleOrders {
             int count = 0;
             SharedPreferences.Editor expired = null;
             for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
-                if (!(entry.getValue() instanceof Long)) continue;
+                if (entry.getKey().startsWith(SEEN) || !(entry.getValue() instanceof Long)) continue;
                 long end = (Long) entry.getValue();
                 if (end > now) count++;
                 else if (Math.abs(end) <= now) {
                     if (expired == null) expired = prefs.edit();
-                    expired.remove(entry.getKey());
+                    expired.remove(entry.getKey()).remove(SEEN + entry.getKey());
                 }
             }
             if (expired != null) expired.apply();

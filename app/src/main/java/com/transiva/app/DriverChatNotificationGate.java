@@ -41,7 +41,8 @@ final class DriverChatNotificationGate {
             owner.runIfCurrent(()->{
                 FreshChatPush.refreshRoom(c,room);
                 boolean open=DriverChatNotificationPoller.isRoomOpen(room);
-                if((open||mayPost(c))&&DriverChatNotificationState.claim(c,owner,messageId)&&!open) {
+                if (!DriverMessageUnreadRepository.alreadyRead(c, room, messageId)
+                        && (open || mayPost(c)) && DriverChatNotificationState.claim(c, owner, messageId) && !open) {
                     verified.run();accepted[0]=true;
                 }
             });

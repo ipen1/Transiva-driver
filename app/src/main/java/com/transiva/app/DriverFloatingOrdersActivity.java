@@ -85,6 +85,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
         if (!scope.execute(() -> {
             JSONObject offers = null;
             JSONArray contacts = null;
+            long requestedAt = System.currentTimeMillis();
             try {
                 offers = post("driver_floating_orders.php", new JSONObject());
             } catch (Exception ignored) { }
@@ -96,6 +97,9 @@ public final class DriverFloatingOrdersActivity extends Activity {
             scope.post(() -> {
                 busy = false;
                 if (!visible) return;
+                if (response != null && response.optBoolean("success")) {
+                    DriverBubbleOrders.reconcile(this, response.optJSONArray("offers"), requestedAt);
+                }
                 render(response, requests);
                 main.postDelayed(refresh, 3000);
             });
