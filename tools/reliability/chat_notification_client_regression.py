@@ -8,14 +8,18 @@ from pathlib import Path
 root=Path(__file__).resolve().parents[2];app=root/'app/src/main/java/com/transiva/app'
 jar=os.environ['JSON_JAR'];javac=os.environ.get('JAVAC_BIN','javac')
 files={
+'com/transiva/app/DriverBubbleOverlayService.java':'package com.transiva.app;final class DriverBubbleOverlayService {static void refreshBadge() {}}',
+'com/transiva/app/driver/domain/DriverOrder.java':'package com.transiva.app.driver.domain;public class DriverOrder {public String id, source; public int remainingSeconds; public org.json.JSONObject raw;}',
+'com/transiva/app/driver/domain/DriverDashboardState.java':'package com.transiva.app.driver.domain;public class DriverDashboardState {public boolean online; public java.util.List<DriverOrder> activeOrders, offers;}',
 'com/transiva/app/ChatNotificationAck.java':'package com.transiva.app;final class ChatNotificationAck{static void postedFromPoll(android.content.Context c,org.json.JSONObject m,String channel){}}',
 'android/Manifest.java':'package android;public class Manifest{public static class permission{public static final String POST_NOTIFICATIONS="post";}}',
 'android/content/pm/PackageManager.java':'package android.content.pm;public class PackageManager{public static final int PERMISSION_GRANTED=0;}',
 'android/content/pm/ApplicationInfo.java':'package android.content.pm;public class ApplicationInfo{public int icon=1;}',
 'android/content/res/Resources.java':'package android.content.res;public class Resources{public int getIdentifier(String a,String b,String c){return 1;}}',
 'android/content/SharedPreferences.java':'''package android.content;import java.util.*;public class SharedPreferences{
- public final Map<String,Object> values=new java.util.concurrent.ConcurrentHashMap<>();public Map<String,?> getAll(){return new HashMap<>(values);}public boolean contains(String k){return values.containsKey(k);}public long getLong(String k,long d){return (Long)values.getOrDefault(k,d);}public int getInt(String k,int d){return (Integer)values.getOrDefault(k,d);}public String getString(String k,String d){return (String)values.getOrDefault(k,d);}public boolean getBoolean(String k,boolean d){return (Boolean)values.getOrDefault(k,d);}public boolean getBoolean(String k){return getBoolean(k,false);}public Editor edit(){return new Editor();}
- public class Editor{Map<String,Object> set=new HashMap<>();Set<String> remove=new HashSet<>();public Editor putLong(String k,long v){set.put(k,v);return this;}public Editor putInt(String k,int v){set.put(k,v);return this;}public Editor putString(String k,String v){set.put(k,v);return this;}public Editor putBoolean(String k,boolean v){set.put(k,v);return this;}public Editor remove(String k){remove.add(k);return this;}public boolean commit(){for(String k:remove)values.remove(k);values.putAll(set);return true;}public void apply(){commit();}}
+ public final Map<String,Object> values=new java.util.concurrent.ConcurrentHashMap<>();public Map<String,?> getAll(){return new HashMap<>(values);}public boolean contains(String k){return values.containsKey(k);}
+ @SuppressWarnings("unchecked") public Set<String> getStringSet(String k,Set<String> d){return (Set<String>) values.getOrDefault(k,d);}public long getLong(String k,long d){return (Long)values.getOrDefault(k,d);}public int getInt(String k,int d){return (Integer)values.getOrDefault(k,d);}public String getString(String k,String d){return (String)values.getOrDefault(k,d);}public boolean getBoolean(String k,boolean d){return (Boolean)values.getOrDefault(k,d);}public boolean getBoolean(String k){return getBoolean(k,false);}public Editor edit(){return new Editor();}
+ public class Editor{Map<String,Object> set=new HashMap<>();Set<String> remove=new HashSet<>();public Editor putLong(String k,long v){set.put(k,v);return this;}public Editor putStringSet(String k,Set<String> v){set.put(k,new HashSet<>(v));return this;}public Editor putInt(String k,int v){set.put(k,v);return this;}public Editor putString(String k,String v){set.put(k,v);return this;}public Editor putBoolean(String k,boolean v){set.put(k,v);return this;}public Editor remove(String k){remove.add(k);return this;}public boolean commit(){for(String k:remove)values.remove(k);values.putAll(set);return true;}public void apply(){commit();}}
 }''',
 'android/content/Context.java':'''package android.content;public class Context{public static final int MODE_PRIVATE=0;public static final String NOTIFICATION_SERVICE="notification";static final java.util.Map<String,SharedPreferences> prefs=new java.util.concurrent.ConcurrentHashMap<>();public Context getApplicationContext(){return this;}public void sendBroadcast(Intent i){}public SharedPreferences getSharedPreferences(String n,int m){return prefs.computeIfAbsent(n,k->new SharedPreferences());}public Object getSystemService(String n){return new android.app.NotificationManager();}public String getPackageName(){return "com.transiva.driver";}public android.content.res.Resources getResources(){return new android.content.res.Resources();}public android.content.pm.ApplicationInfo getApplicationInfo(){return new android.content.pm.ApplicationInfo();}}''',
 'android/content/Intent.java':'package android.content;public class Intent{public static final int FLAG_ACTIVITY_NEW_TASK=1,FLAG_ACTIVITY_CLEAR_TOP=2;public Intent(Context c,Class<?> cl){}public Intent(String action){}public Intent setPackage(String name){return this;}public Intent putExtra(String k,String v){return this;}public Intent addFlags(int f){return this;}}',
@@ -65,6 +69,27 @@ public class NoticeProbe{
   DriverChatNotificationPoller.start(context);poll(update(200,"driver_accepted"));check(android.app.NotificationManager.count==0&&DriverMessageApi.url.contains("bootstrap=1"),"fresh-install history is silent");poll(update(201,"driver_accepted"));check(android.app.NotificationManager.count==1&&DriverMessageApi.url.contains("bootstrap=0"),"new unread chat notifies after bootstrap");poll(update(201,"driver_accepted"));check(android.app.NotificationManager.count==1,"repeated cursor response is silent");
   check(DriverMessageUnreadRepository.totalUnread(context)==2,"poll-only chat updates the same unread count once");DriverMessageUnreadRepository.markRead(context,"different-order-alias","ROOM-1");check(DriverMessageUnreadRepository.totalUnread(context)==0,"opening the room through a different order alias clears the poll-only badge");
   DriverChatNotificationState.claim(context,a,202);poll(update(202,"driver_accepted"));check(android.app.NotificationManager.count==1,"poller cannot repeat message already notified by FCM");poll(update(203,"finished"));check(android.app.NotificationManager.count==1,"client rejects terminal order defensively");DriverChatNotificationPoller.setOpenRoom("ROOM-1");poll(update(204,"driver_accepted"));check(android.app.NotificationManager.count==1,"currently open room stays silent");DriverChatNotificationPoller.clearOpenRoom("ROOM-1");
+  DriverMessageUnreadRepository.markUnread(context,"5","ROOM-5",290);
+  DriverMessageUnreadRepository.markUnread(context,"5","ROOM-5",291);
+  DriverMessageUnreadRepository.markUnread(context,"5","ROOM-5",291);
+  check(DriverMessageUnreadRepository.unreadCount(context,"5","ROOM-5")==2,"event IDs deduplicate all input paths");
+  DriverMessageUnreadRepository.markReadThrough(context,"5","ROOM-5",290);
+  DriverMessageUnreadRepository.markUnread(context,"5","ROOM-5",290);
+  check(DriverMessageUnreadRepository.unreadCount(context,"5","ROOM-5")==1,"delayed already-read FCM stays cleared and newer unread survives");
+  DriverMessageUnreadRepository.markReadThrough(context,"5","ROOM-5",291);
+  check(DriverMessageUnreadRepository.unreadCount(context,"5","ROOM-5")==0,"read receipt clears only the confirmed messages");
+  long beforeOffer=System.currentTimeMillis()-1;
+  check(DriverBubbleOrders.offer(context,"816","orders",30_000),"offer creates a bubble badge");
+  DriverBubbleOrders.reconcile(context,new JSONArray(),beforeOffer);
+  check(DriverBubbleOrders.count(context)==1,"snapshot cannot remove a newer push");
+  DriverBubbleOrders.reconcile(context,new JSONArray(),System.currentTimeMillis()+1);
+  check(DriverBubbleOrders.count(context)==0,"fresh empty snapshot clears a withdrawn offer");
+  DriverBubbleOrders.offer(context,"817","pickup_orders",30_000);
+  JSONArray activeOffers=new JSONArray().put(new JSONObject().put("id","817").put("source","pickup_orders").put("remaining_seconds",25));
+  DriverBubbleOrders.reconcile(context,activeOffers,System.currentTimeMillis()+1);
+  check(DriverBubbleOrders.count(context)==1,"snapshot keeps an actionable offer");
+  DriverBubbleOrders.resolve(context,"817","pickup_orders");
+  check(DriverBubbleOrders.count(context)==0,"accepting clears the offer badge");
   response(300,true);check(DriverChatNotificationGate.dispatch(context,push(300),()->{}),"valid new FCM message accepted");check(DriverConnectionRepository.last.getConnectTimeout()==3000&&DriverConnectionRepository.last.getReadTimeout()==4000&&!DriverConnectionRepository.last.getInstanceFollowRedirects(),"FCM validation uses bounded transport and no credential redirects");check(!DriverChatNotificationGate.dispatch(context,push(300),()->{}),"FCM retry cannot replay same chat ID");
   response(301,false);check(!DriverChatNotificationGate.dispatch(context,push(301),()->{}),"server read/terminal rejection suppresses FCM");response(302,true);Map<String,String> wrong=push(302);wrong.put("target_user_id","2");check(!DriverChatNotificationGate.dispatch(context,wrong,()->{}),"wrong target account rejected");wrong=push(302);wrong.put("target_app_scope","customer");check(!DriverChatNotificationGate.dispatch(context,wrong,()->{}),"wrong app scope rejected");
   DriverConnectionRepository.status=503;check(!DriverChatNotificationGate.dispatch(context,push(302),()->{}),"server outage never promotes an unverified old alert");DriverConnectionRepository.status=200;check(DriverChatNotificationGate.dispatch(context,push(302),()->{}),"verification failure does not consume receipt; later retry works");
@@ -103,6 +128,6 @@ public class NoticeProbe{
 with tempfile.TemporaryDirectory(prefix='transiva-notice-client-') as temp:
  d=Path(temp)
  for n,s in files.items():p=d/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(s)
- sources=list(d.rglob('*.java'))+[app/(n+'.java') for n in ['DriverSessionOwner','NetworkSafetyRules','DriverChatNotificationPolicy','DriverChatNotificationState','DriverChatNotificationGate','FreshChatPush','DriverChatNotificationPoller','DriverMessageUnreadRepository']]
+ sources=list(d.rglob('*.java'))+[app/(n+'.java') for n in ['DriverSessionOwner','NetworkSafetyRules','DriverChatNotificationPolicy','DriverChatNotificationState','DriverChatNotificationGate','FreshChatPush','DriverChatNotificationPoller','DriverMessageUnreadRepository','DriverBubbleOrders']]
  subprocess.run([javac,'-cp',jar,'-d',str(d/'classes'),*map(str,sources)],check=True)
  subprocess.run(['java','-cp',str(d/'classes')+os.pathsep+jar,'com.transiva.app.NoticeProbe'],check=True)
