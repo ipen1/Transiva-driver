@@ -26,6 +26,13 @@ final class TivaSimpelBrief {
         section(activity,content,task,detail,gap);
         section(activity,content,"shop".equals(kind)?"Tempat belanja":"Titik jemput",address(route,brief,"pickup"),gap);
         section(activity,content,"Titik antar",address(route,brief,"delivery"),gap);
+        JSONObject eta=route==null?null:route.optJSONObject("delivery_estimate");
+        if (eta==null && brief!=null) eta=brief.optJSONObject("delivery_estimate");
+        if (eta!=null && eta.optInt("travel_min")>0) {
+            String distance="straight_line_estimate".equals(eta.optString("basis"))?" garis lurus":" lewat jalan";
+            section(activity,content,"Estimasi antar",eta.optString("distance_km")+" km"+distance
+                    +" · "+eta.optInt("travel_min")+"–"+eta.optInt("travel_max")+" menit di jalan. Waktu siapkan makanan terpisah.",gap);
+        }
         String recipient=value(brief,"receiver_name");
         String phone=value(brief,"receiver_phone");
         if (!recipient.isEmpty() || !phone.isEmpty())

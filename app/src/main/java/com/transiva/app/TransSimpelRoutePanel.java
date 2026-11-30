@@ -43,7 +43,8 @@ final class TransSimpelRoutePanel {
     private final LinearLayout view;
     private final android.widget.ScrollView routeScroll;
     private final LinearLayout fareRow;
-    private final Button tripAction;
+    private final Button tripAction, cancelFood;
+    private boolean cancellingFood;
     private final TripLocationController tripLocation;
     private android.location.Location lastFix;
     private final Button clearStop;
@@ -202,6 +203,9 @@ final class TransSimpelRoutePanel {
         waitingSwitch.setOnClickListener(v->requestWaiting());
         view.addView(waitingText.tripDetailRow(waitingSwitch),new LinearLayout.LayoutParams(-1,-2));
         view.addView(tripAction, new LinearLayout.LayoutParams(-1, -2));
+        cancelFood=button("Lepaskan pesanan makanan",this::releaseFoodOrder);
+        cancelFood.setVisibility(View.GONE);
+        view.addView(cancelFood,new LinearLayout.LayoutParams(-1,-2));
         waitingText.useProgressColors();
     }
 
@@ -606,7 +610,13 @@ final class TransSimpelRoutePanel {
         waitingSwitch.bind(waitingState);
         waitingText.bind(waitingState);
         tripAction.setVisibility(assigned && !nextStep().isEmpty()?View.VISIBLE:View.GONE);
-        tripAction.setEnabled(!busy);
+        JSONObject cancel=route.optJSONObject("food_cancel_request");
+        boolean awaitingCancellation=cancel!=null && "pending".equals(cancel.optString("state"));
+        tripAction.setEnabled(!busy && !cancellingFood);
+        cancelFood.setVisibility(assigned && route.optBoolean("food_can_cancel")
+                && !route.optString("assignment_version").isEmpty()
+                && DriverOrderCancellationPolicy.canCancel(route.optString("order_status"))?View.VISIBLE:View.GONE);
+        cancelFood.setEnabled(!busy && !cancellingFood);
         tripAction.setText(stepLabel());
         boolean waiting="waiting_driver".equals(state);
         shell.setVisibility(editable || ordered || waiting ? View.VISIBLE : View.GONE);
@@ -625,10 +635,14 @@ final class TransSimpelRoutePanel {
         else removeMap();
         briefButton.setVisibility(tivaBrief!=null || (route!=null && "ordered".equals(route.optString("state"))) ? View.VISIBLE : View.GONE);
         briefButton.setText("shop".equals(kind())?"Belanja":"food".equals(kind())?"Menu":"Detail");
+        if (awaitingCancellation) routeTitle.append("\nPembatalan sedang diperiksa toko");
         if ("food".equals(kind()) && !route.optString("merchant_status").isEmpty()) {
             String merchant=route.optString("merchant_status");
             if ("ready".equals(merchant)) routeTitle.append("\nPesanan siap diambil");
-            if ("preparing".equals(merchant) || "merchant_accepted".equals(merchant)) routeTitle.append("\nMerchant menyiapkan pesanan");
+            if ("preparing".equals(merchant) || "merchant_accepted".equals(merchant)) {
+                String ready=route.optString("estimated_ready_at");
+                routeTitle.append(ready.length()>=16?"\nEstimasi siap "+ready.substring(11,16):"\nToko menyiapkan pesanan");
+            }
         }
         boolean food="food".equals(kind());
         boolean send="send".equals(kind());
@@ -881,7 +895,8 @@ final class TransSimpelRoutePanel {
 
     private boolean tripEnded() {
         String phase=DriverOrderStateMachine.normalize(route.optString("order_status"));
-        return "finished".equals(phase)||"cancelled".equals(phase)||"canceled".equals(phase);
+        return "finished".equals(phase)||"cancelled".equals(phase)||"canceled".equals(phase)
+                ||"merchant_rejected".equals(phase)||"expired".equals(phase);
     }
 
     private boolean canEditPoint(int which) {
@@ -924,8 +939,61 @@ final class TransSimpelRoutePanel {
         }
     }
 
+    private void releaseFoodOrder() {
+        if (route==null || busy || cancellingFood || !route.optBoolean("driver_has_order")
+                || !route.optBoolean("food_can_cancel")) return;
+        String[] reasons=DriverOrderCancellationPolicy.reasons();
+        PremiumDialogs.builder(activity).setTitle("Lepaskan pesanan makanan")
+                .setItems(reasons,(dialog,choice)->confirmRelease(reasons[choice]))
+                .setNegativeButton("Kembali",null).show();
+    }
+
+    private void confirmRelease(String reason) {
+        if (route==null || cancellingFood) return;
+        JSONObject expected=route;
+        PremiumDialogs.builder(activity).setMessage("Pesanan akan ditawarkan ke driver pengganti.")
+                .setPositiveButton("Lepaskan",(dialog,which)->{
+                    if (route==null || cancellingFood || !route.optBoolean("driver_has_order")
+                            || !route.optBoolean("food_can_cancel")
+                            || !expected.optString("order_id").equals(route.optString("order_id"))
+                            || !expected.optString("assignment_version").equals(route.optString("assignment_version"))) return;
+                    submitRelease(reason, route);
+                }).setNegativeButton("Kembali",null).show();
+    }
+
+    private void submitRelease(String reason, JSONObject order) {
+        cancellingFood=true;
+        cancelFood.setEnabled(false);
+        tripAction.setEnabled(false);
+        long tapped=System.currentTimeMillis();
+        long started=android.os.SystemClock.elapsedRealtime();
+        String context=DriverOrderTelemetry.deviceContext(activity);
+        boolean queued=submit(()->{
+            com.transiva.app.driver.data.DriverApiClient api=new com.transiva.app.driver.data.DriverApiClient(session);
+            String message;
+            try {
+                message=DriverOrderActions.cancel(api,session,order.optString("order_db_id"),order.optString("source"),
+                        order.optString("assignment_version"),reason,started,tapped,context);
+            } catch (Exception error) {
+                message=CallPeerIdentity.first(error.getMessage(),"Status pembatalan belum terkonfirmasi.");
+            } finally { api.shutdown(); }
+            String answer=message;
+            post(()->{
+                cancellingFood=false;
+                notice(answer);
+                if (route!=null) render(route);
+                refresh();
+            });
+        });
+        if (!queued) {
+            cancellingFood=false;
+            if (route!=null) render(route);
+            notice("Sistem sedang sibuk. Coba lagi.");
+        }
+    }
+
     private void advanceTrip() {
-        if (busy || route==null || !route.optBoolean("driver_has_order")) return;
+        if (busy || cancellingFood || route==null || !route.optBoolean("driver_has_order")) return;
         String next=nextStep();
         if (next.isEmpty()) return;
         android.location.Location fix=TripArrivalLocation.verified(lastFix);
