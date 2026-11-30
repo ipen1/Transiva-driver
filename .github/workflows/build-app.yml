@@ -102,7 +102,33 @@ jobs:
           test -s app/transiva-release.jks
 
       - name: Unit tests, instrumentation compile and release lint
-        run: ./gradlew clean testDebugUnitTest assembleDebugAndroidTest lintRelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_log="$(mktemp)"
+          trap 'rm -f "$build_log"' EXIT
+          tasks=(clean testDebugUnitTest assembleDebugAndroidTest lintRelease)
+          if ./gradlew "${tasks[@]}" --console=plain 2>&1 | tee "$build_log"; then
+            exit 0
+          else
+            failure=("${PIPESTATUS[@]}")
+          fi
+
+          # Retry a missing Central artifact once, with fresh metadata and the alternate official URL.
+          # Preserve normal unit test, lint and other failures without retrying them.
+          if [[ "${failure[0]}" == 0 || "${failure[1]}" != 0 ]]; then
+            exit "${failure[1]}"
+          fi
+          if ! grep -Eq 'Could not find [^[:space:]]+\.jar([[:space:]]|$)' "$build_log" \
+            || ! grep -Fq 'https://repo.maven.apache.org/maven2/' "$build_log" \
+            || grep -Eq '(status code|HTTP) (403|429)' "$build_log"; then
+            exit "${failure[0]}"
+          fi
+
+          echo "::warning::Maven Central artifact missing. Retrying with the alternate official endpoint."
+          export TRANSIVA_MAVEN_CENTRAL_ALTERNATE=1
+          ./gradlew "${tasks[@]}" --console=plain --refresh-dependencies
+          printf '%s\n' 'TRANSIVA_MAVEN_CENTRAL_ALTERNATE=1' >> "$GITHUB_ENV"
 
       - name: Upload lint reports on failure
         if: failure()
