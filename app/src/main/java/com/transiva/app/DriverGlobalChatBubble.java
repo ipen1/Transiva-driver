@@ -77,13 +77,43 @@ public final class DriverGlobalChatBubble {
     public static void detach(Activity activity){
         if(activity==null)return;
         View decor=activity.getWindow().getDecorView();
-        if(decor instanceof ViewGroup){View v=((ViewGroup)decor).findViewWithTag(TAG_KEY);if(v!=null)((ViewGroup)v.getParent()).removeView(v);}
+        if(decor instanceof ViewGroup) {
+            for (int tag : new int[]{TAG_KEY, TAG_KEY+1}) {
+                View v=((ViewGroup)decor).findViewWithTag(tag);
+                if(v!=null)((ViewGroup)v.getParent()).removeView(v);
+            }
+        }
         TextView b=current.get(); if(b!=null && b.getContext()==activity)current=new WeakReference<>(null);
     }
 
     public static void refreshCurrent(){
         TextView edge=current.get();if(edge==null)return;
+        if (android.os.Looper.myLooper()!=android.os.Looper.getMainLooper()) {
+            edge.post(DriverGlobalChatBubble::refreshCurrent);
+            return;
+        }
         int unread=DriverGlobalChatStore.getUnreadMentions(edge.getContext());
+        ViewGroup root=(ViewGroup)edge.getParent();
+        if (root instanceof FrameLayout) {
+            final int mentionTag=TAG_KEY+1;
+            View visible=root.findViewWithTag(mentionTag);
+            if (unread==0 && visible!=null) root.removeView(visible);
+            if (unread>0 && visible==null) {
+                Activity activity=(Activity)edge.getContext();
+                TextView mention=new TextView(activity);
+                mention.setTag(mentionTag);
+                mention.setText("@");
+                mention.setGravity(Gravity.CENTER);
+                mention.setTextColor(Color.WHITE);
+                mention.setTextSize(19);
+                mention.setBackground(bg("#0A57B6","#FFFFFF"));
+                mention.setContentDescription("Buka tag baru di Driver Lounge");
+                mention.setOnClickListener(v->openChat(activity));
+                FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(dp(activity,48),dp(activity,48),Gravity.START|Gravity.CENTER_VERTICAL);
+                params.setMarginStart(dp(activity,8));
+                root.addView(mention,params);
+            }
+        }
         edge.setContentDescription(unread>0
             ?"Geser dari tepi kiri ke kanan untuk chat global, "+unread+" mention baru"
             :"Geser dari tepi kiri ke kanan untuk membuka chat global");

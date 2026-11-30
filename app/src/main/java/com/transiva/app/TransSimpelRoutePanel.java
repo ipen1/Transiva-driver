@@ -47,6 +47,10 @@ final class TransSimpelRoutePanel {
     private final TripLocationController tripLocation;
     private android.location.Location lastFix;
     private final Button clearStop;
+    private final Button addStop;
+    private final Button fitRoute;
+    private final LinearLayout activeStops;
+    private boolean mapExplored;
     private final Button quoteRetry;
     private final Button briefButton;
     private final TextView purchaseHint;
@@ -145,6 +149,12 @@ final class TransSimpelRoutePanel {
         });
         mapToggle.setVisibility(View.GONE);
         routeTools.addView(mapToggle,new LinearLayout.LayoutParams(0,-2,1));
+        fitRoute = button("Lihat rute", () -> {
+            mapExplored = false;
+            mapBoundsKey = "";
+            paintMap();
+        });
+        routeTools.addView(fitRoute, new LinearLayout.LayoutParams(0,-2,1));
         tripAction=button("Perbarui status",this::advanceTrip);
         style(tripAction,"#0A57B6","#FFFFFF");
         tripAction.setTextSize(11);
@@ -155,7 +165,12 @@ final class TransSimpelRoutePanel {
 
         pickupAddress = addressLine("Jemput","●","pickup");
         stopAddress = addressLine("Singgah","◆","stop");
+        activeStops = new LinearLayout(activity);
+        activeStops.setOrientation(LinearLayout.VERTICAL);
+        view.addView(activeStops, new LinearLayout.LayoutParams(-1,-2));
         deliveryAddress = addressLine("Antar","⚑","delivery");
+        addStop = button("+ Tambah persinggahan", () -> openPicker(STOP));
+        view.addView(addStop, new LinearLayout.LayoutParams(-1,-2));
         View divider=new View(activity);
         divider.setBackgroundColor(DriverThemeTokens.divider(activity));
         view.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
@@ -270,13 +285,26 @@ final class TransSimpelRoutePanel {
         if(active)mapView.onPause();
         mapView.onStop();mapView.onDestroy();
         view.removeView(mapView);
+        mapExplored=false;
         mapView=null;googleMap=null;mapBoundsKey="";mapRouteKey="";mapPath=null;mapMarkers.clear();vehicleMarker=null;vehicleIcons.clear();mapLine=null;
         routeScroll.requestLayout();
     }
 
     private void showMap() {
         if(mapView!=null){ paintMap(); return; }
-        com.google.android.gms.maps.MapView map=new com.google.android.gms.maps.MapView(activity);
+        com.google.android.gms.maps.MapView map=new com.google.android.gms.maps.MapView(activity) {
+            @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+                int action = event.getActionMasked();
+                if (getParent()!=null) {
+                    if (action == android.view.MotionEvent.ACTION_DOWN) {
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                    } else if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+                        getParent().requestDisallowInterceptTouchEvent(false);
+                    }
+                }
+                return super.dispatchTouchEvent(event);
+            }
+        };
         mapView=map;
         map.onCreate(null);
         int height=Math.max(112,Math.min(165,activity.getResources().getConfiguration().screenHeightDp/4));
@@ -288,7 +316,13 @@ final class TransSimpelRoutePanel {
             if(mapView!=map || activity.isFinishing() || activity.isDestroyed())return;
             googleMap=google;
             TransivaMapLayers.install(map, google);
-            google.getUiSettings().setAllGesturesEnabled(false);
+            google.getUiSettings().setAllGesturesEnabled(true);
+            google.getUiSettings().setCompassEnabled(true);
+            google.setOnCameraMoveStartedListener(reason -> {
+                if (reason == com.google.android.gms.maps.GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) {
+                    mapExplored = true;
+                }
+            });
             google.getUiSettings().setMapToolbarEnabled(false);
             paintMap();
         });
@@ -349,12 +383,12 @@ final class TransSimpelRoutePanel {
         mapLine=polyline.size()>1?googleMap.addPolyline(new com.google.android.gms.maps.model.PolylineOptions()
                 .addAll(polyline).color(0xff0865e8).width(dp(5))):null;
         String signature=key.toString();
-        if(!signature.equals(mapBoundsKey)){
+        if(!mapExplored && !signature.equals(mapBoundsKey)){
             mapBoundsKey=signature;
             com.google.android.gms.maps.model.LatLngBounds area=bounds.build();
             com.google.android.gms.maps.MapView root=mapView;
             root.post(()->{
-                if(mapView!=root||root.getWidth()<=0||root.getHeight()<=0)return;
+                if(mapView!=root||mapExplored||root.getWidth()<=0||root.getHeight()<=0)return;
                 try{ googleMap.moveCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngBounds(area,root.getWidth(),root.getHeight(),dp(20))); }
                 catch (IllegalStateException ignored) { }
             });
@@ -585,6 +619,7 @@ final class TransSimpelRoutePanel {
         routeTitle.setText(ordered?caption:waiting?"Pesanan dalam antrean":"Rute Trans Simpel");
         boolean canShowMap=ordered && route.optJSONObject("pickup")!=null && route.optJSONObject("delivery")!=null;
         mapToggle.setVisibility(canShowMap?View.VISIBLE:View.GONE);
+        fitRoute.setVisibility(canShowMap && mapExpanded ? View.VISIBLE : View.GONE);
         mapToggle.setText(mapExpanded?"Tutup peta":"Buka peta");
         if (canShowMap && expanded && mapExpanded) showMap();
         else removeMap();
@@ -604,7 +639,11 @@ final class TransSimpelRoutePanel {
         long amount=route.optLong("total",0);
         showAddress(pickupAddress,"pickup");
         showAddress(stopAddress,"stop");
-        ((View)stopAddress.getParent()).setVisibility(hasStop?View.VISIBLE:View.GONE);
+        ((View)stopAddress.getParent()).setVisibility(hasStop && !ordered ? View.VISIBLE : View.GONE);
+        renderStops(assigned);
+        addStop.setVisibility((editable || assigned) && canEditPoint(STOP) ? View.VISIBLE : View.GONE);
+        addStop.setText(editable && hasStop ? "Ubah titik singgah" : "+ Tambah persinggahan");
+        addStop.setEnabled(!busy);
         showAddress(deliveryAddress,"delivery");
         for (String point : new String[]{"pickup", "delivery"}) {
             LinearLayout actions = pointActions.get(point);
@@ -636,6 +675,26 @@ final class TransSimpelRoutePanel {
         boolean both=route.optJSONObject("pickup")!=null && route.optJSONObject("delivery")!=null;
         quoteRetry.setVisibility(editable && both && amount==0 && quotedRevision==revision ? View.VISIBLE : View.GONE);
         quoteRetry.setEnabled(!busy);
+    }
+
+    private void renderStops(boolean assigned) {
+        activeStops.removeAllViews();
+        JSONObject ecosystem = route.optJSONObject("ecosystem");
+        org.json.JSONArray stops = ecosystem == null ? null : ecosystem.optJSONArray("waypoints");
+        for (int i = 0; stops != null && i < stops.length(); i++) {
+            JSONObject point = stops.optJSONObject(i);
+            if (point == null) continue;
+            int sequence = point.optInt("sequence", i + 1);
+            String status = point.optString("status");
+            String title = "Singgah " + sequence + ("arrived".equals(status) ? " · Tiba" : "");
+            Button row = button(title + "\n" + point.optString("address"), () -> {
+                if (assigned && !NavigationExternalController.open(activity,point.optDouble("latitude"),
+                        point.optDouble("longitude"),route.optString("driver_type"))) notice("Navigasi belum dapat dibuka.");
+            });
+            row.setMaxLines(3);
+            row.setEnabled(assigned && NavigationTargetPolicy.valid(point.optDouble("latitude"),point.optDouble("longitude")));
+            activeStops.addView(row, new LinearLayout.LayoutParams(-1,-2));
+        }
     }
 
     private String address(String key) {
@@ -683,6 +742,12 @@ final class TransSimpelRoutePanel {
     boolean result(int request,int result,Intent data) {
         if (request!=PICKUP && request!=DELIVERY && request!=STOP) return false;
         if (result!=Activity.RESULT_OK || data==null || pickerRevision<0) return true;
+        if (route==null) {
+            deferredPickerRequest=request;
+            deferredPickerResult=data;
+            refresh();
+            return true;
+        }
         try {
             JSONObject payload=new JSONObject()
                     .put("point",field(request))
@@ -699,6 +764,8 @@ final class TransSimpelRoutePanel {
                 JSONObject location=payload.getJSONObject("location");
                 submitLocation(new JSONObject().put("source",route.optString("source"))
                         .put("order_id",route.optString("order_id")).put("point",field(request))
+                        .put("expected_location",payload.opt("previous"))
+                        .put("apply_cash_stop",request==STOP)
                         .put("latitude",location.optDouble("lat")).put("longitude",location.optDouble("lng"))
                         .put("address",location.optString("address")));
             } else if (busy) queuedPoint=payload;
@@ -714,6 +781,8 @@ final class TransSimpelRoutePanel {
     }
 
     private JSONObject queuedPoint, queuedProposal;
+    private Intent deferredPickerResult;
+    private int deferredPickerRequest;
 
     private void submitLocation(JSONObject payload) {
         if (busy && readingRoute) queuedProposal=payload;
@@ -770,8 +839,15 @@ final class TransSimpelRoutePanel {
         JSONObject updated=reply==null?null:reply.optJSONObject("route");
         if (updated!=null && (!wasReading || briefChanged || !sameSelection(updated,route))) render(updated);
         else if (!wasReading && route!=null) render(route);
+        if (route!=null && deferredPickerResult!=null) {
+            Intent selected=deferredPickerResult;
+            deferredPickerResult=null;
+            result(deferredPickerRequest,Activity.RESULT_OK,selected);
+            if (busy) return;
+        }
         if (failure!=null && !"get".equals(action)) notice(failure);
-        if (reply!=null && ("trip".equals(action)||"propose".equals(action))) {
+        if ("propose".equals(action) && reply != null) notice(reply.optString("message","Lokasi diperbarui."));
+        if ("trip".equals(action)||"propose".equals(action)) {
             if (active) refresh();
             return;
         }
@@ -814,11 +890,7 @@ final class TransSimpelRoutePanel {
             return (which!=STOP || kind().isEmpty() || "ride".equals(kind()))
                     && (which==DELIVERY || !"food".equals(kind()));
         }
-        if (!"ordered".equals(route.optString("state"))||!route.optBoolean("driver_has_order")) return false;
-        String phase=DriverOrderStateMachine.normalize(route.optString("order_status"));
-        if (which == PICKUP) return !"food".equals(kind()) && "taken".equals(phase);
-        if (which == STOP) return "on_delivery".equals(phase);
-        return "taken".equals(phase) || "arrived_pickup".equals(phase) || "on_delivery".equals(phase);
+        return SimpelPointEditPolicy.allows(route, field(which));
     }
 
     private JSONObject nextStop() {
@@ -873,7 +945,11 @@ final class TransSimpelRoutePanel {
                                 .put("driver",session.getUsername()).put("driver_username",session.getUsername())
                                 .put("status",next);
                         if (confirmedFix!=null) payload.put("driver_lat",confirmedFix.getLatitude()).put("driver_lng",confirmedFix.getLongitude());
-                        if ("arrive_waypoint".equals(next)) payload.put("sequence",nextStop().optInt("sequence"));
+                        if ("arrive_waypoint".equals(next)) {
+                            JSONObject stop = nextStop();
+                            if (stop == null) return;
+                            payload.put("sequence",stop.optInt("sequence")).put("manual_waiting", true);
+                        }
                         send("trip",payload);
                     } catch (org.json.JSONException invalid) { notice("Status belum dapat disimpan."); }
                 }).show();

@@ -35,6 +35,7 @@ public final class DriverBubbleOverlayService extends Service {
     private WindowManager wm;
     private FrameLayout bubbleRoot;
     private TextView badge;
+    private TextView mentionBadge;
     private TextView preview;
     private TextView closeTarget;
     private WindowManager.LayoutParams bubbleLp;
@@ -68,7 +69,9 @@ public final class DriverBubbleOverlayService extends Service {
         int messages = DriverMessageUnreadRepository.totalUnread(this);
         int mentions = DriverGlobalChatStore.getUnreadMentions(this);
         int merchant = DriverMessageUnreadRepository.merchantUnreadCount(this, "");
-        int total = orders + messages + mentions + merchant;
+        int total = orders + messages + merchant;
+        mentionBadge.setVisibility(mentions > 0 ? View.VISIBLE : View.GONE);
+        mentionBadge.setContentDescription(mentions + " tag baru di Driver Lounge");
         badge.setText(total > 99 ? "99+" : String.valueOf(total));
         badge.setVisibility(total > 0 ? View.VISIBLE : View.GONE);
         bubbleRoot.setContentDescription(total > 0 ? "Transiva Driver, " + total + " notifikasi baru" : "Transiva Driver");
@@ -235,6 +238,15 @@ public final class DriverBubbleOverlayService extends Service {
         FrameLayout.LayoutParams badgeLp = new FrameLayout.LayoutParams(dp(27), dp(23), Gravity.TOP | Gravity.END);
         badgeLp.topMargin = dp(1);
         bubbleRoot.addView(badge, badgeLp);
+        mentionBadge = new TextView(this);
+        mentionBadge.setText("@");
+        mentionBadge.setGravity(Gravity.CENTER);
+        mentionBadge.setTextColor(Color.WHITE);
+        mentionBadge.setTextSize(17);
+        mentionBadge.setBackground(circle("#0A57B6", "#FFFFFF", 2));
+        mentionBadge.setVisibility(View.GONE);
+        mentionBadge.setOnClickListener(v -> openMentions());
+        bubbleRoot.addView(mentionBadge, new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.BOTTOM | Gravity.END));
 
         bubbleLp = new WindowManager.LayoutParams(dp(68), dp(68), type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
@@ -424,6 +436,13 @@ public final class DriverBubbleOverlayService extends Service {
             if (cfg != null) previewMs = Math.max(1800L, Math.min(8000L, cfg.optLong("preview_ms", DEFAULT_PREVIEW_MS)));
         } catch (Throwable ignored) {}
         main.postDelayed(hidePreview, previewMs);
+    }
+
+    private void openMentions() {
+        Intent intent = new Intent(this, DriverGlobalChatActivity.class)
+                .putExtra("jump_message_id", DriverGlobalChatStore.getLastMentionId(this))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        try { startActivity(intent); } catch (android.content.ActivityNotFoundException ignored) { }
     }
 
     private void openLastTarget() {

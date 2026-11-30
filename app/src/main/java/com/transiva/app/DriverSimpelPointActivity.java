@@ -220,7 +220,7 @@ public final class DriverSimpelPointActivity extends android.app.Activity {
     }
 
     private void loadRoute() {
-        if (!routeVisible || routeReading || routeClosed || confirming || baseRoute==null || contactId==null) return;
+        if (!routeVisible || routeReading || routeClosed || confirming || baseRoute==null || (contactId==null || contactId.isEmpty())) return;
         routeReading=true;
         if (!routeNetwork.execute(()->{
             JSONObject reply=null;
@@ -238,7 +238,12 @@ public final class DriverSimpelPointActivity extends android.app.Activity {
         if (!routeVisible || isFinishing() || isDestroyed() || confirming) return;
         JSONObject snapshot=reply==null?null:reply.optJSONObject("route");
         if (snapshot!=null && reply.optBoolean("success")) {
-            if (!"accepted".equals(snapshot.optString("state"))) {
+            boolean ordered = "ordered".equals(baseRoute.optString("state"));
+            boolean sameOrder = ordered && baseRoute.optString("order_id").equals(snapshot.optString("order_id"))
+                    && baseRoute.optString("source").equals(snapshot.optString("source"));
+            boolean editable = ordered ? sameOrder && SimpelPointEditPolicy.allows(snapshot, kind)
+                    : "accepted".equals(snapshot.optString("state"));
+            if (!editable) {
                 routeClosed=true;
                 routeUpdate.setVisibility(View.VISIBLE);
                 routeUpdate.setText("Rute tidak dapat diubah");
@@ -246,8 +251,9 @@ public final class DriverSimpelPointActivity extends android.app.Activity {
                 updateConfirmButton();
                 return;
             }
-            if (snapshot.optInt("revision")>baseRoute.optInt("revision")
-                    && (latestRoute==null || snapshot.optInt("revision")>=latestRoute.optInt("revision"))) {
+            JSONObject baseline = latestRoute == null ? baseRoute : latestRoute;
+            if (ordered ? SimpelPointEditPolicy.pointChanged(baseline, snapshot, kind)
+                    : snapshot.optInt("revision") > baseline.optInt("revision")) {
                 latestRoute=snapshot;
                 routeUpdate.setVisibility(View.VISIBLE);
                 updateConfirmButton();
