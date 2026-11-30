@@ -105,6 +105,11 @@ public final class DriverDashboardRepositoryImpl implements DriverDashboardRepos
         if (!DriverNetworkExecutor.executeOrderAction(() -> {
             try {
                 DriverOrder order = DriverOrderActions.accept(orderApi, orderId, source, offerToken);
+                if (!orderApi.applyIfCurrent(() -> com.transiva.app.DriverBubbleOrders.resolve(
+                        session.getContext(), orderId, source))) {
+                    callback.onError(0, "SESSION_CHANGED", "Sesi berubah.");
+                    return;
+                }
                 callback.onSuccess("Pesanan berhasil diterima.", order);
             } catch (Exception error) {
                 handle(error, callback, "Status penerimaan belum terkonfirmasi. Periksa pesanan aktif.");
