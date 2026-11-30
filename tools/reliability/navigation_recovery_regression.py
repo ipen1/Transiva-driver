@@ -6,7 +6,6 @@ root=Path(__file__).resolve().parents[2];app=root/'app/src/main/java/com/transiv
 # Existing production transport, cancellation, lifecycle, voice and heading tests.
 fixtures=runpy.run_path(str(Path(__file__).with_name('navigation_upgrade_regression.py')))
 files=fixtures['files'];files.pop('com/transiva/app/NavigationUpgradeProbe.java')
-files['android/content/SharedPreferences.java']=files['android/content/SharedPreferences.java'].replace('public Map<String,?> getAll()', 'public String getString(String k,String d){return (String)values.getOrDefault(k,d);}public Map<String,?> getAll()').replace('public Editor putLong(', 'public Editor putString(String k,String v){set.put(k,v);return this;}public Editor putLong(')
 probe='''package com.transiva.app;
 public class RecoveryProbe{
  static int checks;static void check(boolean value,String label){if(!value)throw new AssertionError(label);checks++;System.out.println("PASS "+label);}
