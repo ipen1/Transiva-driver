@@ -103,6 +103,11 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         tripSnapshotStore = new TripOrderSnapshotStore(this);
         orderSignal = new DriverOrderSyncSignal(this, () -> order, this::refreshTripRealtime);
         loadOrder();
+        if (order != null && orderId().startsWith("FG-")) {
+            startActivity(new Intent(this, FoodGroupDriverActivity.class).putExtra("group_trip_id", orderId()));
+            finish();
+            return;
+        }
         if(order!=null)try{order.put("source",isPickupOrder()?"pickup_orders":"orders");if(!NavigationTargetPolicy.terminal(order)){session.put("current_order_source",isPickupOrder()?"pickup_orders":"orders");session.put("current_order_id",orderId());}}catch(org.json.JSONException e){NavigationDiagnostics.error(this,"TRIP_SOURCE_FAILED",e);}
         actionSession = TripActionSession.get(this, order);
         mapFirstRide = order != null

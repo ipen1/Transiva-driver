@@ -89,6 +89,9 @@ abstract class TransivaFirebaseServiceLayer2 extends TransivaFirebaseServiceLaye
             String url,
             Map<String, String> data
     ) {
+        if ("food_group_trip".equals(type) && data != null) {
+            return new Intent(this, FoodGroupDriverActivity.class).putExtra("group_trip_id", data.get("group_trip_id"));
+        }
         if ("transsend_contact".equals(type) && data != null) {
             String simpelContact = DashboardOfferForeground.simpelContactId(data);
             if (!simpelContact.isEmpty()) return DashboardOfferForeground.simpelIntent(this, simpelContact);

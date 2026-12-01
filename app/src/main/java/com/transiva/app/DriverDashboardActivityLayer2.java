@@ -84,6 +84,11 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
     }
 
     protected void buildOrderSections() {
+        android.widget.Button groupOrders = new android.widget.Button(this);
+        groupOrders.setAllCaps(false);
+        groupOrders.setText("Pesanan gabungan");
+        groupOrders.setOnClickListener(view -> startActivity(new Intent(this, FoodGroupDriverActivity.class)));
+        orderSections.addView(groupOrders, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         priorityOrderTitle = text("⚡ Order Prioritas", 16, "#0B3A78", true);
