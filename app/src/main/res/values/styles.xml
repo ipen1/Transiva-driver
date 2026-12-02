@@ -7,6 +7,14 @@
     </style>
 
 
+    <style name="TransivaTripDetailsTheme" parent="AppTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowElevation">0dp</item>
+    </style>
+
     <style name="TransivaPremiumDialogTheme" parent="android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:windowBackground">@drawable/bg_transiva_premium_dialog</item>
         <item name="android:windowIsFloating">true</item>
