@@ -69,6 +69,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
     private View retainedMapSlot;
     private ScrollView premiumHeaderPanel;
     private View premiumDockPanel;
+    private PremiumRideTripLayout premiumLayout;
     private LinearLayout premiumSwipeDock;
     private NavigationFrameTelemetry frameTelemetry;
     private boolean realtimeTripRunning=false,realtimeBusy;
@@ -127,7 +128,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
     @Override protected void onStart(){super.onStart();try{if(mapView!=null)mapView.onStart();}catch(RuntimeException e){NavigationDiagnostics.error(this,"TRIP_MAP_START_FAILED",e);}}
     @Override protected void onStop(){try{if(mapView!=null)mapView.onStop();}catch(RuntimeException e){NavigationDiagnostics.error(this,"TRIP_MAP_STOP_FAILED",e);}super.onStop();}
     @Override protected void onResume(){ super.onResume(); adoptActionSession(); if(isFinishing())return; NavigationDisplayPolicy.prefer(this,NavigationCompatibilityProfile.resolve(this,"auto").visualFrameMs); if(frameTelemetry==null)frameTelemetry=new NavigationFrameTelemetry(this,"trip");frameTelemetry.start(); if(tripLiveRoutes!=null)tripLiveRoutes.active(true); if(tripVehicleMotion!=null)tripVehicleMotion.active(true); realtimeTripRunning=true;if(orderSignal!=null)orderSignal.active(true);tripStateFresh=actionSession!=null&&actionSession.fresh();refreshButtons(); mainHandler.removeCallbacks(realtimeTripPoll); mainHandler.post(realtimeTripPoll); try{ if(mapView!=null) mapView.onResume(); }catch(Exception e){ TransivaDiagnostics.error(this,"order","TRIP_MAP_RESUME_FAILED",e); } if(order != null) startLocationWatch(); if(communicationController!=null) communicationController.onStart(); if(chatPreview!=null && itinerary.isShown())chatPreview.start(); }
-    @Override protected void onPause(){ if(chatPreview!=null)chatPreview.stop(); if(orderSignal!=null)orderSignal.active(false); if(frameTelemetry!=null)frameTelemetry.close(); if(tripLiveRoutes!=null)tripLiveRoutes.active(false); if(tripVehicleMotion!=null)tripVehicleMotion.active(false); tripStateFresh=false;tripSliding=false;tripTouchingMap=false;realtimeGeneration++;realtimeBusy=false;if(realtimeClient!=null)realtimeClient.shutdown(); destinationExtension.close(); realtimeTripRunning=false; mainHandler.removeCallbacks(realtimeTripPoll); if(communicationController!=null) communicationController.onStop(); stopLocationWatch(); try{ if(mapView!=null) mapView.onPause(); }catch(Exception e){ TransivaDiagnostics.error(this,"order","TRIP_MAP_PAUSE_FAILED",e); } super.onPause(); }
+    @Override protected void onPause(){ if(premiumLayout!=null){premiumLayout.detailsDrag.reset();premiumLayout.fare.dismiss();} if(chatPreview!=null)chatPreview.stop(); if(orderSignal!=null)orderSignal.active(false); if(frameTelemetry!=null)frameTelemetry.close(); if(tripLiveRoutes!=null)tripLiveRoutes.active(false); if(tripVehicleMotion!=null)tripVehicleMotion.active(false); tripStateFresh=false;tripSliding=false;tripTouchingMap=false;realtimeGeneration++;realtimeBusy=false;if(realtimeClient!=null)realtimeClient.shutdown(); destinationExtension.close(); realtimeTripRunning=false; mainHandler.removeCallbacks(realtimeTripPoll); if(communicationController!=null) communicationController.onStop(); stopLocationWatch(); try{ if(mapView!=null) mapView.onPause(); }catch(Exception e){ TransivaDiagnostics.error(this,"order","TRIP_MAP_PAUSE_FAILED",e); } super.onPause(); }
     @Override protected void onDestroy(){ if(tripVehicleMotion!=null)tripVehicleMotion.close(); if(tripLiveRoutes!=null)tripLiveRoutes.close(); realtimeGeneration++;if(realtimeClient!=null)realtimeClient.shutdown(); tripRouteGeneration++; if(tripRequestOwner!=null)tripRequestOwner.close();if(tripRouteScope!=null)tripRouteScope.close(); if(communicationController!=null) communicationController.onStop(); stopLocationWatch(); try{ if(mapView != null) mapView.onDestroy(); }catch(Exception e){ TransivaDiagnostics.error(this,"order","TRIP_MAP_DESTROY_FAILED",e); } super.onDestroy(); }
     @Override public void onLowMemory(){ super.onLowMemory(); try{ if(mapView!=null) mapView.onLowMemory(); }catch(Exception ignored){ TransivaDiagnostics.error(this,"order","NON_FATAL_EXCEPTION",ignored); } }
     private void adoptActionSession() {
@@ -337,6 +338,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
     }
     private void buildPremiumBase() {
         PremiumRideTripLayout layout = new PremiumRideTripLayout(this);
+        premiumLayout = layout;
         premiumMap = layout.premiumMap;
         itinerary = layout.itinerary;
         actionDock = layout.actionDock;
@@ -358,13 +360,25 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         DriverAppSettings.apply(this);
     }
     void showPremiumDetails() {
+        openPremiumDetails(false);
+    }
+
+    void openPremiumDetails(boolean dragged) {
         if (order == null || NavigationTargetPolicy.terminal(order) || isFinishing()) return;
         Intent details = new Intent(this, DriverTripDetailsActivity.class)
                 .putExtra("order_json", order.toString()).putExtra("order_kind", orderKind)
                 .putExtra("trip_fix", trustedArrivalFix())
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         startActivity(details);
+        overridePendingTransition(dragged ? R.anim.global_chat_hold : R.anim.trip_details_enter,
+                R.anim.global_chat_hold);
     }
+
+    @Override protected void refreshButtons() {
+        super.refreshButtons();
+        if (premiumLayout != null) premiumLayout.fare.bind();
+    }
+
     void updatePremiumMapInsets() {
         if (tripSliding || googleMap == null || premiumHeaderPanel == null || premiumDockPanel.getTop() <= 0) return;
         int topInset = premiumHeaderPanel.getBottom() + dp(4);
@@ -454,6 +468,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
                 premiumSwipeDock.addView(view);
             }
             actionDock.addView(waitingView.tripDetailRow(waitingSwitch), 0, new LinearLayout.LayoutParams(-1, -2));
+            actionDock.addView(premiumLayout.detailsDrag.handle(), 0);
             bindWaiting(order.optJSONObject("smart_waiting"));
         }
         if(mapReady){initNativeTripMarkers();applyPendingRoute();updateMap();}

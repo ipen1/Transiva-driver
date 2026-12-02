@@ -14,6 +14,8 @@ final class PremiumRideTripLayout {
     final ScrollView headerPanel;
     final View dockPanel;
     final TextView pickupLine, deliveryLine;
+    final DriverTripFareBadge fare;
+    final TripDetailsDragPanel detailsDrag;
 
     PremiumRideTripLayout(DriverTripActivity host) {
         this.host = host;
@@ -38,13 +40,21 @@ final class PremiumRideTripLayout {
                 service.isEmpty() ? 18 : 16, "#0B3A78", true);
         heading.setTextColor(TripChrome.ink(host));
         heading.setMaxLines(2);
-        toolbar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout identity = new LinearLayout(host);
+        identity.setOrientation(LinearLayout.VERTICAL);
+        identity.setPadding(0, dp(4), dp(3), dp(4));
+        identity.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        toolbar.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
         TextView online = text("• Online", 12, "#059669", true);
         online.setGravity(Gravity.CENTER);
-        online.setPadding(dp(7), dp(3), dp(7), dp(3));
+        online.setTextSize(10);
+        online.setPadding(dp(6), dp(1), dp(6), dp(1));
         online.setBackground(round(DriverThemeTokens.isDark(host) ? "#173C35" : "#DCFCE7", dp(18)));
         online.setTextColor(DriverThemeTokens.isDark(host) ? 0xffa7e7bd : 0xff185842);
-        toolbar.addView(online);
+        identity.addView(online, new LinearLayout.LayoutParams(-2, -2));
+        fare = new DriverTripFareBadge(host);
+        toolbar.addView(fare.badge, new LinearLayout.LayoutParams(-2, -2));
+        fare.bind();
         TextView more = text("⋮", 21, "#0B3A78", true);
         more.setTextColor(TripChrome.ink(host));
         more.setGravity(Gravity.CENTER);
@@ -100,7 +110,8 @@ final class PremiumRideTripLayout {
         ScrollView scroll = new ScrollView(host);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(actionDock, new ScrollView.LayoutParams(-1, -2));
-        FrameLayout dock = new FrameLayout(host) {
+        detailsDrag = new TripDetailsDragPanel(host, premiumMap);
+        FrameLayout dock = new TripDetailsDragPanel.Dock(host, detailsDrag, swipeDock) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int width = Math.min(View.MeasureSpec.getSize(widthSpec), dp(560));
                 int maxHeight = View.MeasureSpec.getSize(heightSpec);
