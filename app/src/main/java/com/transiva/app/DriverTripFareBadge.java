@@ -1,6 +1,7 @@
 package com.transiva.app;
 
 import android.graphics.Typeface;
+import android.graphics.drawable.InsetDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -19,12 +20,16 @@ final class DriverTripFareBadge {
 
     DriverTripFareBadge(DriverTripActivity host) {
         this.host = host;
-        badge = host.text("", 13, "#0B3A78", true);
+        badge = host.text("", 14, "#0B3A78", true);
+        RupiahGoldText.usePlainColor(badge);
         badge.setGravity(Gravity.CENTER);
-        badge.setPadding(host.dp(8), host.dp(4), host.dp(8), host.dp(4));
+        badge.setSingleLine(true);
+        badge.setFontFeatureSettings("tnum");
         badge.setMinimumHeight(host.dp(48));
-        badge.setBackground(TripChrome.control(host, DriverThemeTokens.surfaceAlt(host),
-                DriverThemeTokens.border(host), 12, 4));
+        badge.setPadding(host.dp(12), 0, host.dp(12), 0);
+        int fill = DriverThemeTokens.isDark(host) ? 0xff20354c : 0xffeaf2fc;
+        badge.setBackground(new InsetDrawable(
+                TripChrome.control(host, fill, 0, 14, 0), 0, host.dp(10), 0, host.dp(10)));
         badge.setOnClickListener(v -> show());
     }
 
@@ -34,14 +39,14 @@ final class DriverTripFareBadge {
         Breakdown data = Breakdown.from(order, host.isFoodOrder());
         String amount = data.valid ? money(data.total) : "—";
         boolean provisional = data.valid && data.unapplied > 0;
-        String caption = (provisional ? "Est. " : "") + amount + "  ⌄";
+        String caption = (provisional ? "Est. " : "") + amount;
         if (!caption.contentEquals(badge.getText())) {
             badge.setText(caption);
             badge.setEnabled(data.valid);
             badge.setContentDescription((provisional ? "Estimasi total pesanan " : "Total pesanan ")
                     + amount + ". Buka rincian biaya.");
         }
-        badge.setTextColor(DriverThemeTokens.textPrimary(host));
+        badge.setTextColor(TripChrome.ink(host));
         if (values == null) return;
         value(0, money(data.baseFare), data.valid);
         value(1, money(data.food), data.food > 0);

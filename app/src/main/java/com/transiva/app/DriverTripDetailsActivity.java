@@ -9,7 +9,6 @@ import android.location.Location;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -23,6 +22,7 @@ import java.util.Locale;
 /** Full-screen details. Order updates and mutation guards are inherited from Driver Trip. */
 public final class DriverTripDetailsActivity extends DriverTripActivity {
     private boolean noteOpen;
+    private TripDetailsDismissLayout detailSheet;
 
     @Override protected boolean tripDetailsScreen() { return true; }
     @Override protected void addMapCard() {}
@@ -31,26 +31,30 @@ public final class DriverTripDetailsActivity extends DriverTripActivity {
         Location seed = getIntent().getParcelableExtra("trip_fix");
         if (TripArrivalLocation.verified(seed) != null) tripArrivalFix = seed;
 
-        FrameLayout page = new FrameLayout(this);
-        page.setBackgroundColor(DriverThemeTokens.background(this));
+        ScrollView scroll = new ScrollView(this);
+        detailSheet = new TripDetailsDismissLayout(this, scroll, this::finishWithMapVisible);
         LinearLayout screen = column();
-        page.addView(screen, new FrameLayout.LayoutParams(-1, -1));
+        screen.setBackgroundColor(DriverThemeTokens.background(this));
+        detailSheet.setSheet(screen);
 
-        LinearLayout toolbar = row();
+        LinearLayout toolbar = column();
+        toolbar.setGravity(Gravity.CENTER_HORIZONTAL);
         toolbar.setBackgroundColor(DriverThemeTokens.surface(this));
         toolbar.setElevation(dp(1));
-        TextView back = text("‹", 30, "#0B3A78", true);
-        back.setTextColor(TripChrome.ink(this));
-        back.setGravity(Gravity.CENTER);
-        back.setContentDescription("Kembali ke peta");
-        back.setOnClickListener(v -> finish());
-        toolbar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        TextView title = text("Detail perjalanan", 19, "#0B3A78", true);
+        toolbar.setContentDescription("Detail perjalanan. Geser ke bawah untuk menutup.");
+        toolbar.setOnClickListener(v -> detailSheet.dismiss());
+        View grip = new View(this);
+        grip.setBackground(TripChrome.control(this, DriverThemeTokens.border(this), 0, 3, 0));
+        LinearLayout.LayoutParams gripParams = new LinearLayout.LayoutParams(dp(32), dp(4));
+        gripParams.topMargin = dp(8);
+        toolbar.addView(grip, gripParams);
+        TextView title = text("Detail perjalanan", 18, "#0B3A78", true);
         title.setTextColor(TripChrome.ink(this));
-        toolbar.addView(title, new LinearLayout.LayoutParams(0,-2,1));
-        screen.addView(toolbar);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(dp(16), dp(5), dp(16), dp(7));
+        toolbar.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        screen.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
 
-        ScrollView scroll = new ScrollView(this);
         scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setFillViewport(true);
@@ -59,28 +63,29 @@ public final class DriverTripDetailsActivity extends DriverTripActivity {
         scroll.addView(root, new ScrollView.LayoutParams(-1, -2));
         screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout footer = column();
-        footer.setBackgroundColor(DriverThemeTokens.surface(this));
-        footer.setPadding(dp(12), dp(6), dp(12), dp(7));
-        footer.setElevation(dp(3));
-        Button showMap = primary("Kembali ke peta");
-        showMap.setTextColor(TripChrome.PEARL);
-        showMap.setBackground(TripChrome.control(this, TripChrome.BLUE, 0, 12, 0));
-        showMap.setMinHeight(dp(48));
-        showMap.setPadding(dp(12),dp(6),dp(12),dp(6));
-        showMap.setOnClickListener(v -> finish());
-        footer.addView(showMap, new LinearLayout.LayoutParams(-1,-2));
-        screen.addView(footer);
-
         // The map owns arrival and delivery slides. Keep their state model available for shared
         // eligibility updates, with only the detail-page actions attached here.
         actionDock = column();
         progressBar = new ProgressBar(this);
         progressBar.setVisibility(View.GONE);
         progressBar.setElevation(dp(8));
-        page.addView(progressBar, new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER));
-        setContentView(page);
+        detailSheet.setProgress(progressBar, new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER));
+        setContentView(detailSheet);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, detailSheet::dismiss);
+        }
         DriverAppSettings.apply(this);
+    }
+
+    @Override public void onBackPressed() {
+        if (detailSheet != null) detailSheet.dismiss();
+        else super.onBackPressed();
+    }
+
+    private void finishWithMapVisible() {
+        finish();
+        overridePendingTransition(0, 0);
     }
 
     @Override protected void renderEmpty() {

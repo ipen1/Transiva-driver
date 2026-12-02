@@ -23,7 +23,13 @@ final class RupiahGoldText {
     private static final Pattern MONEY = Pattern.compile("(?i)(?<![\\p{L}0-9])Rp\\.?[ \\u00a0\\u202f]*[0-9]+(?:[.,][0-9]+)*");
     private static final WeakHashMap<View, Boolean> ROOTS = new WeakHashMap<>();
 
+    private static final WeakHashMap<TextView, Boolean> PLAIN_COLOR = new WeakHashMap<>();
+
     private RupiahGoldText() {}
+
+    static void usePlainColor(TextView label) {
+        PLAIN_COLOR.put(label, Boolean.TRUE);
+    }
 
     static void install(Activity activity) {
         install(activity.getWindow().getDecorView());
@@ -39,7 +45,7 @@ final class RupiahGoldText {
     private static void observe(View view, WeakHashMap<TextView, Boolean> observed) {
         if (view instanceof TextView && !(view instanceof EditText)) {
             TextView text = (TextView) view;
-            if (observed.put(text, Boolean.TRUE) != null) return;
+            if (PLAIN_COLOR.containsKey(text) || observed.put(text, Boolean.TRUE) != null) return;
             text.addTextChangedListener(new TextWatcher() {
                 private boolean applying;
 

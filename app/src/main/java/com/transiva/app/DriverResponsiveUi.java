@@ -57,7 +57,9 @@ public final class DriverResponsiveUi {
         activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         View content = activity.findViewById(android.R.id.content);
         if (content == null) return;
-        content.setBackgroundColor(DriverThemeTokens.background(activity));
+        // The trip detail surface owns its background so its drag can reveal the map.
+        content.setBackgroundColor(activity instanceof DriverTripDetailsActivity
+                ? android.graphics.Color.TRANSPARENT : DriverThemeTokens.background(activity));
         if (!BASE_PADDING.containsKey(content)) {
             int[] base = {content.getPaddingLeft(), content.getPaddingTop(), content.getPaddingRight(), content.getPaddingBottom()};
             BASE_PADDING.put(content, base);
