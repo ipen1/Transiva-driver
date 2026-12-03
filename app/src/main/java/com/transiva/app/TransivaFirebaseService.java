@@ -249,6 +249,9 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
             DriverMessageUnreadRepository.markUnread(this, orderId, roomId, messageId);
         }
 
+        boolean newOffer = isNewIncomingOrder(type, data);
+        if (newOffer) publishBubbleEvent(type, title, body, orderId, roomId, data);
+
         // FCM adalah jalur utama real-time. Saat dashboard sedang terbuka,
         // kirim sinyal lokal agar data langsung refresh tanpa menunggu polling berikutnya.
         boolean assignedFromChat = "transsend_contact".equals(type) && "transsend_ordered".equals(data.get("event"));
@@ -266,7 +269,7 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
             }
         }
 
-        if (isNewIncomingOrder(type, data)) DashboardOfferForeground.maybeOpen(this, orderId, data);
+        if (newOffer) DashboardOfferForeground.maybeOpen(this, orderId, data);
         String simpelContact = DashboardOfferForeground.simpelContactId(data);
         if (!simpelContact.isEmpty()) {
             Intent request = new Intent(DashboardOfferForeground.ACTION_SIMPEL_REQUEST).setPackage(getPackageName())
@@ -274,7 +277,7 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
             sendBroadcast(request);
             DashboardOfferForeground.maybeOpenSimpel(this, simpelContact);
         }
-        publishBubbleEvent(type, title, body, orderId, roomId, data);
+        if (!newOffer) publishBubbleEvent(type, title, body, orderId, roomId, data);
 
         showNotification(
                 type,
@@ -406,8 +409,11 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
         String callNotificationId =
                 data != null ? first(data.get("call_id"), "") : "";
 
+        String reminderId = "melani_reminder".equals(type) ? first(data.get("reminder_id"), "") : "";
         int requestCode;
-        if ("webrtc_call".equals(type) && !callNotificationId.isEmpty()) {
+        if (!reminderId.isEmpty()) {
+            requestCode = ("melani|" + reminderId).hashCode();
+        } else if ("webrtc_call".equals(type) && !callNotificationId.isEmpty()) {
             requestCode = Math.abs(("webrtc_call|" + callNotificationId).hashCode());
         } else if (oneSound) {
             requestCode = receipt.notificationId();
@@ -463,6 +469,7 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
 
 
 
+        if (!reminderId.isEmpty()) builder.setOnlyAlertOnce(true);
         boolean merchantDriverChatNotification = isMerchantDriverChat(type, data);
         if (merchantDriverChatNotification) builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE);
 

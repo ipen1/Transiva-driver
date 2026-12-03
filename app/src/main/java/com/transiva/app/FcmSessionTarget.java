@@ -9,12 +9,19 @@ final class FcmSessionTarget {
         boolean order="transiva_order".equalsIgnoreCase(value(data,"type"))&&"new_order".equalsIgnoreCase(value(data,"event"));
         boolean merchantChat="merchant_driver_chat".equalsIgnoreCase(value(data,"type"));
         boolean simpelRequest=!DashboardOfferForeground.simpelContactId(data).isEmpty();
-        if(!call&&!order&&!merchantChat&&!simpelRequest)return true;
+        boolean reminder = "melani_reminder".equals(value(data,"type"));
+        if(!call&&!order&&!merchantChat&&!simpelRequest&&!reminder)return true;
         String targetId=value(data,"target_user_id");
         String targetScope=value(data,"target_app_scope");
         String targetSession=value(data,"target_session_hash");
-        if(merchantChat&&(targetId.isEmpty()||!"driver".equalsIgnoreCase(targetScope)||targetSession.isEmpty()))return false;
+        if((merchantChat||reminder)&&(targetId.isEmpty()||!"driver".equalsIgnoreCase(targetScope)||targetSession.isEmpty()))return false;
         if(simpelRequest&&(targetId.isEmpty()||!"driver".equalsIgnoreCase(targetScope)))return false;
+        if (reminder) {
+            try {
+                if (!"rest".equals(value(data,"reminder_event")) || value(data,"reminder_id").isEmpty()
+                        || Long.parseLong(value(data,"reminder_expires_epoch")) <= System.currentTimeMillis() / 1000L) return false;
+            } catch (NumberFormatException ignored) { return false; }
+        }
         SessionManager s=new SessionManager(c);String token=s.getToken();
         String user=s.getId();if(user==null||user.isEmpty())user=s.getUserId();
         boolean ok=s.isLoggedIn()&&token!=null&&!token.isEmpty()&&FcmRegistrationPolicy.matchesTarget(

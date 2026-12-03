@@ -9,6 +9,7 @@ import com.transiva.app.driver.data.DriverApiClient;
 import com.transiva.app.driver.domain.DriverDashboardState;
 import com.transiva.app.driver.domain.DriverOrder;
 import org.json.JSONArray;
+import org.json.JSONObject;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -85,11 +86,18 @@ final class DashboardOfferMonitor {
         inFlight = client;
         if (!DriverNetworkExecutor.execute(() -> {
             try {
-                JSONArray cycles = client.getOnce(endpoint).body.optJSONArray("offer_cycles");
+                long requestedAt = System.currentTimeMillis();
+                JSONObject response = client.getOnce(endpoint).body;
+                JSONArray cycles = response.optJSONArray("offer_cycles");
+                JSONArray offers = response.optJSONArray("offers");
                 if (cycles != null) {
                     Set<String> live = new HashSet<>();
                     for (int i = 0; i < cycles.length(); i++) live.add(cycles.optString(i));
-                    main.post(() -> client.applyIfCurrent(() -> compare(client, live)));
+                    main.post(() -> client.applyIfCurrent(() -> {
+                        if (!active || inFlight != client) return;
+                        DriverBubbleOrders.reconcile(session.getContext(), offers, requestedAt);
+                        compare(client, live);
+                    }));
                 }
             } catch (DriverApiClient.ApiException ignored) {
                 // Dashboard, FCM, and the next successful signal reconcile the state.

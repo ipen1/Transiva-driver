@@ -3,6 +3,7 @@ package com.transiva.app;
 import android.Manifest;
 import android.animation.ValueAnimator;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -41,6 +42,13 @@ final class DashboardMapPanel {
     private final DriverUiScope queueScope;
     private final DashboardSimpelRequests simpelRequests;
     private final TextView queueBadge;
+    private SharedPreferences queuePrefs;
+    private final SharedPreferences.OnSharedPreferenceChangeListener queueListener =
+            (preferences, key) -> refreshQueueBadge();
+
+    private void refreshQueueBadge() {
+        queueBadge.post(() -> { if (resumed && !destroyed) updateQueueBadge(); });
+    }
     private final ScrollView offers;
     private final LinearLayout popup;
     private static final String ACTIVE = "dashboard:active";
@@ -334,14 +342,8 @@ final class DashboardMapPanel {
     }
 
     private void updateQueueBadge() {
-        int active = state.activeOrders == null ? 0 : state.activeOrders.size();
-        int count = 0;
-        if (state.online && state.offers != null) for (DriverOrder order : state.offers) {
-            if (order.raw != null && (order.raw.optBoolean("queued") ||
-                    (active >= ("pickup_orders".equals(order.source) ? 1 : 2)
-                     && host.offerCountdownController.remainingMillis(host.offerCountdownController.key(order)) > 0))) count++;
-        }
-        if (active >= 2) count += simpelRequests.keys().size();
+        int count = state != null && state.online
+                ? DriverBubbleOrders.count(host) + simpelRequests.keys().size() : 0;
         queueBadge.setText(count > 99 ? "99+" : String.valueOf(count));
         queueBadge.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
     }
@@ -503,6 +505,7 @@ final class DashboardMapPanel {
 
     void expire() {
         simpelRequests.tick();
+        updateQueueBadge();
         if (liveKeys.stream().anyMatch(key -> !simpelRequests.contains(key)
                 && host.offerCountdownController.remainingMillis(key) <= 0)) syncPins(false);
     }
@@ -585,6 +588,9 @@ final class DashboardMapPanel {
     void resume() {
         mapView.onResume();
         resumed = true;
+        queuePrefs = DriverBubbleOrders.prefs(host);
+        if (queuePrefs != null) queuePrefs.registerOnSharedPreferenceChangeListener(queueListener);
+        updateQueueBadge();
         simpelRequests.resume();
         enableLocation();
         centerDriver(false);
@@ -592,6 +598,8 @@ final class DashboardMapPanel {
     }
     void pause() {
         resumed = false;
+        if (queuePrefs != null) queuePrefs.unregisterOnSharedPreferenceChangeListener(queueListener);
+        queuePrefs = null;
         simpelRequests.pause();
         if (locateRequest != null) locateRequest.cancel();
         updatePulse();
@@ -601,6 +609,8 @@ final class DashboardMapPanel {
     void lowMemory() { mapView.onLowMemory(); }
     void save(Bundle out) { Bundle mapState = new Bundle(); mapView.onSaveInstanceState(mapState); out.putBundle("dashboard_map", mapState); }
     void destroy() {
+        if (queuePrefs != null) queuePrefs.unregisterOnSharedPreferenceChangeListener(queueListener);
+        queuePrefs = null;
         simpelRequests.pause();
         queueScope.close();
         clearActivePreview();

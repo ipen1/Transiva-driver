@@ -22,6 +22,10 @@ public final class DriverFcmPolicy {
                 || "ended".equals(e) || "rejected".equals(e) || "missed".equals(e);
     }
     public static String dedupeKey(String messageId, Map<String,String> data) {
+        if (data != null && "melani_reminder".equals(data.get("type"))) {
+            String reminderId = safe(data.get("reminder_id"));
+            if (!reminderId.isEmpty()) return "melani|" + safe(data.get("target_session_hash")) + "|" + reminderId;
+        }
         String id = safe(messageId);
         if (!id.isEmpty()) return id;
         if (data == null) return "";

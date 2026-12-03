@@ -116,10 +116,6 @@ public final class DriverFloatingOrdersActivity extends Activity {
         if (offers != null) for (int i = 0; i < offers.length(); i++) {
             JSONObject order = offers.optJSONObject(i);
             if (order == null) continue;
-            String id = order.optString("id");
-            String source = order.optString("source");
-            if (order.optBoolean("queued")) DriverBubbleOrders.resolve(this, id, source);
-            else DriverBubbleOrders.offer(this, id, source, order.optLong("remaining_seconds") * 1000L);
             JSONObject display = new JSONObject();
             for (String field : new String[]{"id", "source", "order_type", "service_name", "queued",
                     "queue_position", "pickup_address", "delivery_address", "destination_address",

@@ -65,7 +65,7 @@ public final class DriverBubbleOverlayService extends Service {
         main.removeCallbacks(badgeTick);
         if (bubbleRoot == null) return;
         int orders = DriverBubbleOrders.count(this);
-        if (orders > 0) syncAvailableOffers();
+        syncAvailableOffers(orders > 0);
         int messages = DriverMessageUnreadRepository.totalUnread(this);
         int mentions = DriverGlobalChatStore.getUnreadMentions(this);
         int merchant = DriverMessageUnreadRepository.merchantUnreadCount(this, "");
@@ -89,23 +89,24 @@ public final class DriverBubbleOverlayService extends Service {
             lastWasOffer = false;
             lastType = "";
         }
-        if (orders > 0 || merchant > 0) main.postDelayed(badgeTick, orders > 0 ? 1000L : 30_000L);
+        main.postDelayed(badgeTick, orders > 0 ? 1000L : 15_000L);
     }
 
-    private void syncAvailableOffers() {
+    private void syncAvailableOffers(boolean hasOrders) {
+        if (!DriverBubbleController.eligible(this) || TransivaDriverApplication.dashboardResumed()) return;
         long elapsed = android.os.SystemClock.elapsedRealtime();
         if (syncingOffers || elapsed < nextOfferSync) return;
         SessionManager session = new SessionManager(this);
         DriverSessionOwner owner = DriverSessionOwner.capture(this);
         if (!owner.current()) return;
         long requestedAt = System.currentTimeMillis();
-        nextOfferSync = elapsed + 5_000;
+        nextOfferSync = elapsed + (hasOrders ? 5_000 : 15_000);
         syncingOffers = true;
         if (!DriverNetworkExecutor.execute(() -> {
             org.json.JSONArray offers = null;
             try {
-                org.json.JSONObject reply = DriverMessageApi.post(session,
-                        DriverApiConfig.BASE_URL + "driver_floating_orders.php", new org.json.JSONObject(), owner);
+                org.json.JSONObject reply = DriverMessageApi.get(session,
+                        DriverApiConfig.BASE_URL + "driver_order_signal.php", owner);
                 if (reply.optBoolean("success")) offers = reply.optJSONArray("offers");
             } catch (Exception ignored) {
                 // Keep the current count until a successful snapshot or expiry.
@@ -144,7 +145,10 @@ public final class DriverBubbleOverlayService extends Service {
 
         DriverBubbleOverlayService s = instance;
         if (s != null) {
-            s.main.post(s::consumePendingEvent);
+            s.main.post(() -> {
+                if (newOrder) s.nextOfferSync = 0;
+                s.consumePendingEvent();
+            });
             return;
         }
         DriverBubbleController.start(app);

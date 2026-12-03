@@ -6,7 +6,11 @@ import android.content.SharedPreferences;
 import com.transiva.app.driver.domain.DriverDashboardState;
 import com.transiva.app.driver.domain.DriverOrder;
 
+import java.util.HashMap;
 import java.util.Map;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /** Keeps actionable offers by source and order ID. Chat counts stay in their read repositories. */
 public final class DriverBubbleOrders {
@@ -24,7 +28,7 @@ public final class DriverBubbleOrders {
         return id != null && id.matches("[0-9]+") ? id : "";
     }
 
-    private static SharedPreferences prefs(Context context) {
+    static SharedPreferences prefs(Context context) {
         String account = account(context);
         return account.isEmpty() ? null : context.getSharedPreferences(PREFS + "_" + account, Context.MODE_PRIVATE);
     }
@@ -67,19 +71,21 @@ public final class DriverBubbleOrders {
         for (DriverOrder order : state.activeOrders) resolve(context, order.id, order.source);
         for (DriverOrder offer : state.offers) {
             if (offer.raw.optBoolean("queued")) resolve(context, offer.id, offer.source);
-            else offer(context, offer.id, offer.source, offer.remainingSeconds * 1000L);
+            else offer(context, offer.id, offer.source, remainingMillis(offer.raw, offer.remainingSeconds));
         }
     }
 
-    static void reconcile(Context context, org.json.JSONArray offers, long requestedAt) {
+    static void reconcile(Context context, JSONArray offers, long requestedAt) {
         SharedPreferences prefs = prefs(context);
         if (prefs == null || offers == null) return;
-        java.util.Set<String> live = new java.util.HashSet<>();
+        long now = System.currentTimeMillis();
+        Map<String, Long> live = new HashMap<>();
         for (int i = 0; i < offers.length(); i++) {
-            org.json.JSONObject row = offers.optJSONObject(i);
-            if (row == null) continue;
-            String id = row.optString("id"), source = row.optString("source");
-            if (!row.optBoolean("queued") && row.optLong("remaining_seconds") > 0) live.add(key(id, source));
+            JSONObject row = offers.optJSONObject(i);
+            if (row == null || row.optBoolean("queued")) continue;
+            String key = key(row.optString("id"), row.optString("source"));
+            long remaining = remainingMillis(row, row.optLong("remaining_seconds"));
+            if (!key.isEmpty() && remaining > 0) live.put(key, now + remaining);
         }
         boolean changed = false;
         synchronized (prefs) {
@@ -87,15 +93,34 @@ public final class DriverBubbleOrders {
             for (Map.Entry<String, ?> item : prefs.getAll().entrySet()) {
                 String key = item.getKey();
                 if (key.startsWith(SEEN) || !(item.getValue() instanceof Long)
-                        || (Long) item.getValue() <= 0 || live.contains(key)) continue;
+                        || (Long) item.getValue() <= 0 || live.containsKey(key)) continue;
                 // A push arriving after the request was sent may be newer than its snapshot.
                 if (prefs.getLong(SEEN + key, 0) >= requestedAt) continue;
                 editor.remove(key).remove(SEEN + key);
                 changed = true;
             }
+            for (Map.Entry<String, Long> entry : live.entrySet()) {
+                String key = entry.getKey();
+                long previous = prefs.getLong(key, 0);
+                if (previous < -now || prefs.getLong(SEEN + key, 0) >= requestedAt) continue;
+                editor.putLong(key, entry.getValue()).putLong(SEEN + key, requestedAt);
+                changed = true;
+            }
             if (changed) editor.apply();
         }
         if (changed) DriverBubbleOverlayService.refreshBadge();
+    }
+
+    private static long remainingMillis(JSONObject row, long seconds) {
+        if (seconds <= 0) return 0;
+        long epoch = row.optLong("offer_expires_epoch");
+        if (epoch > 0 && epoch < Long.MAX_VALUE / 1000) {
+            return Math.max(0, Math.min(MAX_OFFER_MS, epoch * 1000L - System.currentTimeMillis()));
+        }
+        String expiry = row.optString("offer_expired_at");
+        if (expiry.isEmpty()) return Math.min(300, seconds) * 1000L;
+        return PushExpiryPolicy.remainingMillis(java.util.Collections.singletonMap("offer_expired_at", expiry),
+                System.currentTimeMillis(), false);
     }
 
     static int count(Context context) {
