@@ -90,6 +90,28 @@ public class NoticeProbe{
   check(DriverBubbleOrders.count(context)==1,"snapshot keeps an actionable offer");
   DriverBubbleOrders.resolve(context,"817","pickup_orders");
   check(DriverBubbleOrders.count(context)==0,"accepting clears the offer badge");
+  long serverExpiry=System.currentTimeMillis()/1000L+20;
+  JSONObject fromSignal=new JSONObject().put("id","818").put("source","orders")
+    .put("remaining_seconds",20).put("offer_expires_epoch",serverExpiry);
+  JSONObject anotherSource=new JSONObject().put("id","818").put("source","pickup_orders").put("remaining_seconds",20);
+  long signalRequested=System.currentTimeMillis()+1;
+  DriverBubbleOrders.reconcile(context,new JSONArray().put(fromSignal).put(anotherSource),signalRequested);
+  check(DriverBubbleOrders.count(context)==2,"signal adds missed offers even when starting from zero, with source-safe keys");
+  DriverBubbleOrders.reconcile(context,new JSONArray().put(fromSignal).put(anotherSource),signalRequested+1);
+  check(DriverBubbleOrders.count(context)==2,"duplicate snapshots do not raise the badge");
+  DriverBubbleOrders.resolve(context,"818","orders");
+  check(DriverBubbleOrders.count(context)==1,"accepting one of two offers decrements count");
+  DriverBubbleOrders.reconcile(context,new JSONArray().put(fromSignal).put(anotherSource),signalRequested+2);
+  check(DriverBubbleOrders.count(context)==1,"in-flight snapshot cannot revive accepted offer");
+  check(!DriverBubbleOrders.offer(context,"818","orders",20_000),"delayed FCM cannot revive accepted offer");
+  DriverBubbleOrders.resolve(context,"818","pickup_orders");
+  check(DriverBubbleOrders.count(context)==0,"accepting the last offer hides the badge");
+  DriverBubbleOrders.reconcile(context,new JSONArray().put(new JSONObject().put("id","819").put("source","orders")
+    .put("queued",true).put("remaining_seconds",20)),signalRequested+3);
+  check(DriverBubbleOrders.count(context)==0,"confirmed queued orders do not count as unanswered offers");
+  Map<String,String> melani=Map.of("type","melani_reminder","target_session_hash","session-A","reminder_id","melani:rest:1:100");
+  check(DriverFcmPolicy.dedupeKey("attempt-A",melani).equals(DriverFcmPolicy.dedupeKey("attempt-B",melani)),
+    "Melani delivery retries share a session-scoped receipt");
   response(300,true);check(DriverChatNotificationGate.dispatch(context,push(300),()->{}),"valid new FCM message accepted");check(DriverConnectionRepository.last.getConnectTimeout()==3000&&DriverConnectionRepository.last.getReadTimeout()==4000&&!DriverConnectionRepository.last.getInstanceFollowRedirects(),"FCM validation uses bounded transport and no credential redirects");check(!DriverChatNotificationGate.dispatch(context,push(300),()->{}),"FCM retry cannot replay same chat ID");
   response(301,false);check(!DriverChatNotificationGate.dispatch(context,push(301),()->{}),"server read/terminal rejection suppresses FCM");response(302,true);Map<String,String> wrong=push(302);wrong.put("target_user_id","2");check(!DriverChatNotificationGate.dispatch(context,wrong,()->{}),"wrong target account rejected");wrong=push(302);wrong.put("target_app_scope","customer");check(!DriverChatNotificationGate.dispatch(context,wrong,()->{}),"wrong app scope rejected");
   DriverConnectionRepository.status=503;check(!DriverChatNotificationGate.dispatch(context,push(302),()->{}),"server outage never promotes an unverified old alert");DriverConnectionRepository.status=200;check(DriverChatNotificationGate.dispatch(context,push(302),()->{}),"verification failure does not consume receipt; later retry works");
@@ -128,6 +150,6 @@ public class NoticeProbe{
 with tempfile.TemporaryDirectory(prefix='transiva-notice-client-') as temp:
  d=Path(temp)
  for n,s in files.items():p=d/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(s)
- sources=list(d.rglob('*.java'))+[app/(n+'.java') for n in ['DriverSessionOwner','NetworkSafetyRules','DriverChatNotificationPolicy','DriverChatNotificationState','DriverChatNotificationGate','FreshChatPush','DriverChatNotificationPoller','DriverMessageUnreadRepository','DriverBubbleOrders']]
+ sources=list(d.rglob('*.java'))+[app/(n+'.java') for n in ['DriverSessionOwner','NetworkSafetyRules','DriverChatNotificationPolicy','DriverChatNotificationState','DriverChatNotificationGate','FreshChatPush','DriverChatNotificationPoller','DriverMessageUnreadRepository','DriverBubbleOrders','PushExpiryPolicy','DriverFcmPolicy']]
  subprocess.run([javac,'-cp',jar,'-d',str(d/'classes'),*map(str,sources)],check=True)
  subprocess.run(['java','-cp',str(d/'classes')+os.pathsep+jar,'com.transiva.app.NoticeProbe'],check=True)
