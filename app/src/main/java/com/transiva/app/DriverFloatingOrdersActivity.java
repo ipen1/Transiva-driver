@@ -12,7 +12,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.Button;
+import android.text.TextUtils;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -112,30 +112,45 @@ public final class DriverFloatingOrdersActivity extends Activity {
     private void render(JSONObject response, JSONArray contacts) {
         JSONArray offers = response == null ? null : response.optJSONArray("offers");
         int active = response == null ? 0 : response.optInt("active_count");
+        JSONArray groups = response == null ? null : response.optJSONArray("group_trips");
+        java.util.Set<String> groupIds = new java.util.HashSet<>();
+        if (groups != null) for (int i = 0; i < groups.length(); i++) {
+            String id = DriverOrderCardContent.groupId(groups.optJSONObject(i));
+            if (!id.isEmpty()) groupIds.add(id);
+        }
         JSONArray visibleOffers = new JSONArray();
         if (offers != null) for (int i = 0; i < offers.length(); i++) {
             JSONObject order = offers.optJSONObject(i);
-            if (order == null) continue;
+            if (order == null || groupIds.contains(DriverOrderCardContent.groupId(order))) continue;
             JSONObject display = new JSONObject();
             for (String field : new String[]{"id", "source", "order_type", "service_name", "queued",
                     "queue_position", "pickup_address", "delivery_address", "destination_address",
-                    "price", "boost_amount", "boost_base", "offer_action_token"}) {
+                    "price", "boost_amount", "boost_base", "offer_action_token", "order_id", "order_reference",
+                    "group_trip_id", "note", "customer_note", "order_note", "item_name", "item_category",
+                    "shopping_plan", "items", "stores", "is_trans_simpel"}) {
                 try { display.putOpt(field, order.opt(field)); }
                 catch (org.json.JSONException invalidField) { continue; }
             }
             visibleOffers.put(display);
         }
-        String current = active + ":" + (offers == null ? "unavailable" : visibleOffers) + ":" + contacts;
+        String current = active + ":" + (offers == null ? "unavailable" : visibleOffers) + ":" + groups + ":" + contacts;
         if (current.equals(snapshot)) return;
         snapshot = current;
         rows.removeAllViews();
         heading("Order mengambang", 0);
-        if (offers == null) listLink("Tawaran belum bisa dimuat", "Ketuk untuk coba lagi", this::fetchNow);
-        else if (visibleOffers.length() == 0) rows.addView(muted("Belum ada tawaran atau order dalam antrean.", 14));
+        if (offers == null) listLink("Tawaran belum bisa dimuat", "Ketuk untuk coba lagi", false, this::fetchNow);
+        else if (visibleOffers.length() == 0 && (groups == null || groups.length() == 0)) {
+            rows.addView(muted("Belum ada tawaran atau order dalam antrean.", 14));
+        }
         else for (int i = 0; i < visibleOffers.length(); i++) {
             JSONObject order = visibleOffers.optJSONObject(i);
             int limit = "pickup_orders".equals(order.optString("source")) ? 1 : 2;
             addOffer(order, active >= limit);
+        }
+
+        if (groups != null) for (int i = 0; i < groups.length(); i++) {
+            JSONObject group = groups.optJSONObject(i);
+            if (group != null && !DriverOrderCardContent.groupId(group).isEmpty()) addOffer(group, false);
         }
 
         heading("Trans Simpel & TransSend", 14);
@@ -153,46 +168,60 @@ public final class DriverFloatingOrdersActivity extends Activity {
                 long total = brief.optLong("authorized_total");
                 if (!title.isEmpty()) detail += "\n" + title;
                 if (total > 0) detail += " · " + money(total);
+                String preview = brief.optString("detail").trim();
+                if (!preview.isEmpty()) detail += "\n" + preview;
             }
             if (waiting) detail += "\nMenunggu slot perjalanan";
-            listLink(service, detail, () -> startActivity(new Intent(this, DriverTransSendContactsActivity.class)
+            listLink(service, detail, true, () -> startActivity(new Intent(this, DriverTransSendContactsActivity.class)
                     .putExtra("focus_contact", item.optString("id"))));
             pending++;
         }
         String requests = contacts == null ? "Permintaan belum bisa dimuat."
                 : pending == 0 ? "Belum ada permintaan baru" : pending + " permintaan";
-        listLink("Daftar permintaan", requests,
+        listLink("Daftar permintaan", requests, false,
                 () -> startActivity(new Intent(this, DriverTransSendContactsActivity.class)));
     }
 
     private void addOffer(JSONObject order, boolean reserve) {
         boolean queued = order.optBoolean("queued");
         boolean dark = DriverThemeTokens.isDark(this);
+        String group = DriverOrderCardContent.groupId(order);
+        DriverOrderCardContent content = new DriverOrderCardContent(order);
+        int color = serviceColor(content.service, dark);
+        int tint = androidx.core.graphics.ColorUtils.blendARGB(DriverThemeTokens.surface(this), color, dark ? .12f : .065f);
         LinearLayout card = column();
         card.setPadding(dp(13), dp(12), dp(13), dp(12));
-        card.setBackground(surface(DriverThemeTokens.surface(this), dark ? 0xff3b6894 : 0xffb4d2f1, 15));
+        GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{tint, DriverThemeTokens.surface(this), DriverThemeTokens.surface(this)});
+        background.setCornerRadius(dp(18));
+        background.setStroke(dp(1), androidx.core.graphics.ColorUtils.blendARGB(DriverThemeTokens.border(this), color, .22f));
+        card.setBackground(background);
+        card.setElevation(dp(2));
 
-        LinearLayout header = pair(275);
-        String service = CallPeerIdentity.first(order.optString("service_name"), order.optString("order_type"), "Order");
-        android.text.SpannableString identity = new android.text.SpannableString(service + "  #" + order.optString("id"));
-        identity.setSpan(new android.text.style.ForegroundColorSpan(DriverThemeTokens.textSecondary(this)),
-                service.length(), identity.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        TextView name = text(identity, 16, true);
-        header.addView(name);
-
+        LinearLayout header = pair(255);
+        int shine = androidx.core.graphics.ColorUtils.blendARGB(color, dark ? Color.WHITE : 0xff192645, .34f);
+        LinearLayout serviceBlock = column();
+        serviceBlock.addView(new FloatingOrderServiceTitle(this, content.service, color, shine));
+        header.addView(serviceBlock);
         int position = order.optInt("queue_position");
-        String status = queued ? position > 0 ? "Antrean ke-" + position : "Dalam antrean" : "Tawaran baru";
-        TextView chip = text(status, 12, true);
-        chip.setTextColor(queued ? (dark ? 0xff93f2db : 0xff126252) : (dark ? 0xffc4e3ff : 0xff164980));
-        chip.setPadding(dp(9), dp(4), dp(9), dp(4));
-        chip.setBackground(surface(queued ? (dark ? 0xff154541 : 0xffe0f4ed)
-                : (dark ? 0xff1d436c : 0xffe4f0ff), 0, 8));
+        boolean groupInProgress = !group.isEmpty() && !"waiting_driver".equals(order.optString("state"));
+        String status = queued ? (position > 0 ? "Antrean ke-" + position : "Dalam antrean")
+                : groupInProgress ? "Dalam perjalanan" : "Tawaran baru";
+        TextView chip = text(status, 11, true);
+        chip.setTextColor(color);
+        chip.setPadding(dp(9), dp(5), dp(9), dp(5));
+        chip.setBackground(surface(tint, 0, 10));
         header.addView(chip);
         card.addView(header);
 
-        addPoint(card, "Jemput", order.optString("pickup_address"), 0xff16ae99, true);
-        addPoint(card, "Tujuan", CallPeerIdentity.first(order.optString("delivery_address"),
-                order.optString("destination_address")), 0xff268aff, false);
+        addPoint(card, "Jemput", DriverOrderCardContent.pickup(order), 0xff16ae99, true);
+        addPoint(card, "Tujuan", DriverOrderCardContent.destination(order), color, false);
+        addContent(card, content, true);
+        TextView details = DriverOrderCardActions.control(this, "Detail pesanan  ›");
+        details.setOnClickListener(v -> showDetails(order, content));
+        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
+        detailParams.topMargin = dp(8);
+        card.addView(details, detailParams);
         View rule = new View(this);
         rule.setBackgroundColor(DriverThemeTokens.divider(this));
         LinearLayout.LayoutParams ruleParams = new LinearLayout.LayoutParams(-1, dp(1));
@@ -200,7 +229,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
         ruleParams.bottomMargin = dp(8);
         card.addView(rule, ruleParams);
 
-        LinearLayout footer = pair(275);
+        LinearLayout footer = pair(258);
         LinearLayout fare = column();
         fare.addView(muted("Ongkir", 12));
         fare.addView(text(money(order.optLong("price")), 22, true));
@@ -208,7 +237,9 @@ public final class DriverFloatingOrdersActivity extends Activity {
             fare.addView(muted(money(order.optLong("boost_base")) + " → " + money(order.optLong("price")), 12));
         }
         footer.addView(fare);
-        if (queued) {
+        if (!group.isEmpty()) {
+            footer.addView(DriverOrderCardActions.group(this, group));
+        } else if (queued) {
             TextView waiting = muted("Menunggu slot perjalanan", 12);
             waiting.setMaxWidth(dp(130));
             footer.addView(waiting);
@@ -218,7 +249,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
             action.setGravity(Gravity.CENTER);
             action.setPadding(dp(13), dp(8), dp(13), dp(8));
             action.setMinHeight(dp(48));
-            action.setBackground(ripple(0xff0965ce, 0, 11));
+            action.setBackground(ripple(serviceColor(content.service, false), 0, 12));
             action.setAccessibilityDelegate(new View.AccessibilityDelegate() {
                 @Override public void onInitializeAccessibilityNodeInfo(View host,
                         android.view.accessibility.AccessibilityNodeInfo info) {
@@ -231,6 +262,77 @@ public final class DriverFloatingOrdersActivity extends Activity {
         }
         card.addView(footer);
         addCard(card);
+    }
+
+    private void addContent(LinearLayout parent, DriverOrderCardContent content, boolean compact) {
+        if (content.lines.isEmpty() && content.note.isEmpty()) return;
+        LinearLayout body = column();
+        body.setPadding(dp(10), dp(8), dp(10), dp(8));
+        body.setBackground(surface(DriverThemeTokens.surfaceAlt(this), 0, 12));
+        int limit = compact ? Math.min(3, content.lines.size()) : content.lines.size();
+        if (limit > 0) {
+            body.addView(muted(content.heading, 12));
+            for (int i = 0; i < limit; i++) {
+                TextView line = text(content.lines.get(i), 14, false);
+                if (compact) {
+                    line.setMaxLines(2);
+                    line.setEllipsize(TextUtils.TruncateAt.END);
+                }
+                body.addView(line);
+            }
+            if (limit < content.lines.size()) body.addView(muted("+" + (content.lines.size() - limit) + " lainnya", 12));
+        }
+        if (!content.note.isEmpty()) {
+            TextView label = muted("Catatan pelanggan", 12);
+            if (limit > 0) label.setPadding(0, dp(6), 0, 0);
+            body.addView(label);
+            TextView noteView = text(content.note, 14, false);
+            if (compact) {
+                noteView.setMaxLines(2);
+                noteView.setEllipsize(TextUtils.TruncateAt.END);
+            }
+            body.addView(noteView);
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(6);
+        parent.addView(body, params);
+    }
+
+    private void showDetails(JSONObject order, DriverOrderCardContent content) {
+        LinearLayout detail = column();
+        detail.setPadding(dp(16), 0, dp(16), dp(10));
+        int color = serviceColor(content.service, DriverThemeTokens.isDark(this));
+        addPoint(detail, "Jemput", DriverOrderCardContent.pickup(order), 0xff16ae99, true);
+        addPoint(detail, "Tujuan", DriverOrderCardContent.destination(order), color, false);
+        addContent(detail, content, false);
+        long price = order.optLong("price");
+        if (price > 0) {
+            TextView fare = text("Ongkir · " + money(price), 15, true);
+            fare.setPadding(0, dp(11), 0, 0);
+            detail.addView(fare);
+        }
+        String group = DriverOrderCardContent.groupId(order);
+        String reference = CallPeerIdentity.first(group, DriverOrderCardContent.reference(order));
+        if (!reference.isEmpty()) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.topMargin = dp(12);
+            detail.addView(DriverOrderCardActions.reference(this, reference), params);
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(detail);
+        PremiumDialogs.builder(this).setTitle("Detail pesanan · " + content.service)
+                .setView(scroll).setPositiveButton("Tutup", null).show();
+    }
+
+    private static int serviceColor(String service, boolean dark) {
+        switch (service) {
+            case "TransFood": return dark ? 0xffffba83 : 0xffa63e12;
+            case "TransShop": return dark ? 0xff7ce2c3 : 0xff086451;
+            case "TransSend": return dark ? 0xff86dbf2 : 0xff076685;
+            case "TransCar": return dark ? 0xffbfcaff : 0xff4246a2;
+            case "Trans Simpel": return dark ? 0xffe1baff : 0xff743a9d;
+            default: return dark ? 0xff9dcaff : 0xff075bb8;
+        }
     }
 
     private void addPoint(LinearLayout card, String caption, String address, int color, boolean first) {
@@ -269,15 +371,23 @@ public final class DriverFloatingOrdersActivity extends Activity {
         rows.addView(text(label, 17, true), params);
     }
 
-    private void listLink(String title, String detail, Runnable open) {
+    private void listLink(String title, String detail, boolean service, Runnable open) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(56));
         row.setPadding(dp(13), dp(9), dp(12), dp(9));
         row.setBackground(ripple(DriverThemeTokens.surface(this), DriverThemeTokens.border(this), 13));
         LinearLayout copy = column();
-        copy.addView(text(title, 15, true));
-        copy.addView(muted(detail, 12));
+        if (service) {
+            boolean dark = DriverThemeTokens.isDark(this);
+            int color = serviceColor(title, dark);
+            copy.addView(new FloatingOrderServiceTitle(this, title, color,
+                    androidx.core.graphics.ColorUtils.blendARGB(color, dark ? Color.WHITE : 0xff192645, .34f)));
+        } else copy.addView(text(title, 15, true));
+        TextView description = muted(detail, 12);
+        description.setMaxLines(4);
+        description.setEllipsize(TextUtils.TruncateAt.END);
+        copy.addView(description);
         row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         TextView chevron = text("›", 22, true);
         chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

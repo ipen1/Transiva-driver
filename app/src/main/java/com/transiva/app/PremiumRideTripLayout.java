@@ -36,8 +36,8 @@ final class PremiumRideTripLayout {
         back.setOnClickListener(v -> host.finish());
         toolbar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
         String service = host.isFoodOrder() ? "TransFood" : DeliveryTripPresentation.service(host.order);
-        TextView heading = text(service.isEmpty() ? "Driver Trip" : "Driver Trip · " + service,
-                service.isEmpty() ? 18 : 16, "#0B3A78", true);
+        TextView heading = text(service.isEmpty() ? host.cleanServiceLabel() : service,
+                16, "#0B3A78", true);
         heading.setTextColor(TripChrome.ink(host));
         heading.setMaxLines(2);
         LinearLayout identity = new LinearLayout(host);
@@ -77,7 +77,10 @@ final class PremiumRideTripLayout {
                     });
             menu.show();
         });
-        toolbar.addView(more, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout.LayoutParams queueParams = new LinearLayout.LayoutParams(dp(44), dp(44));
+        queueParams.setMarginStart(dp(4));
+        toolbar.addView(DriverOrderCardActions.queue(host), queueParams);
+        toolbar.addView(more, new LinearLayout.LayoutParams(dp(44), dp(48)));
         overlay.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
 
         itinerary = new LinearLayout(host) {

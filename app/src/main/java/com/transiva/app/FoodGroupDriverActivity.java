@@ -317,6 +317,11 @@ public final class FoodGroupDriverActivity extends Activity {
             }
         }
         button("Perbarui", () -> refresh(true));
+        if (trip != null && !id.isEmpty()) {
+            LinearLayout.LayoutParams reference = new LinearLayout.LayoutParams(-1, -2);
+            reference.topMargin = ui.dp(8);
+            ui.content.addView(DriverOrderCardActions.reference(this, id), reference);
+        }
         ui.scroll.post(() -> ui.scroll.scrollTo(0, scrollY));
     }
 }

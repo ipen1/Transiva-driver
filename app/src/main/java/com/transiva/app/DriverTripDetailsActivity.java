@@ -1,12 +1,9 @@
 package com.transiva.app;
 
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.location.Location;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -52,7 +49,14 @@ public final class DriverTripDetailsActivity extends DriverTripActivity {
         title.setTextColor(TripChrome.ink(this));
         title.setGravity(Gravity.CENTER);
         title.setPadding(dp(16), dp(5), dp(16), dp(7));
-        toolbar.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout toolbarRow = row();
+        View spacing = new View(this);
+        toolbarRow.addView(spacing, new LinearLayout.LayoutParams(dp(48), dp(44)));
+        toolbarRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams queue = new LinearLayout.LayoutParams(dp(44), dp(44));
+        queue.setMarginEnd(dp(4));
+        toolbarRow.addView(DriverOrderCardActions.queue(this), queue);
+        toolbar.addView(toolbarRow, new LinearLayout.LayoutParams(-1, -2));
         screen.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
 
         scroll.setClipToPadding(false);
@@ -116,15 +120,6 @@ public final class DriverTripDetailsActivity extends DriverTripActivity {
         if ("Transbike".equalsIgnoreCase(service)) service="TransRide";
         else if ("TransPickup".equalsIgnoreCase(service)) service="TransSend";
         identity.addView(onBlue(service,17,true));
-        TextView number = text("#" + orderId(), 11, "#D5E8FF", false);
-        number.setSingleLine(true);
-        number.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        identity.setOnClickListener(v -> {
-            ClipboardManager clipboard = getSystemService(ClipboardManager.class);
-            if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("Nomor order", orderId()));
-        });
-        identity.setContentDescription(service + ". Salin nomor order " + orderId());
-        identity.addView(number);
         android.widget.ImageView serviceIcon=new android.widget.ImageView(this);
         serviceIcon.setImageResource(isPickupOrder()?R.drawable.ic_service_pickup:
                 isFoodOrder()?R.drawable.ic_service_food:

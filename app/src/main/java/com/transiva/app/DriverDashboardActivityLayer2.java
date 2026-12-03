@@ -84,11 +84,6 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
     }
 
     protected void buildOrderSections() {
-        android.widget.Button groupOrders = new android.widget.Button(this);
-        groupOrders.setAllCaps(false);
-        groupOrders.setText("Pesanan gabungan");
-        groupOrders.setOnClickListener(view -> startActivity(new Intent(this, FoodGroupDriverActivity.class)));
-        orderSections.addView(groupOrders, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         priorityOrderTitle = text("⚡ Order Prioritas", 16, "#0B3A78", true);
@@ -322,6 +317,11 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
     }
 
     @Override public void openTrip(DriverOrder order) {
+        String group = DriverOrderCardContent.groupId(order.raw);
+        if (!group.isEmpty()) {
+            DriverOrderCardActions.openGroup(this, group);
+            return;
+        }
         try {
             session.put("current_order_source", order.source);
             session.put("current_order_id", order.id);
@@ -542,7 +542,7 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
         int queuePosition = order.raw == null ? 0 : order.raw.optInt("queue_position", 0);
         String serviceLabel = aiServiceLabel(order);
         TextView countdown = ui.header(card, serviceIcon(serviceLabel) + "  " + serviceLabel,
-                order.id, order.remainingSeconds >= 0);
+                order.remainingSeconds >= 0);
         if (order.remainingSeconds >= 0) offerCountdownController.bindCountdown(offerCountdownController.key(order), countdown);
         if (queued) {
             add(card, text("Sudah diterima • antrean " + Math.max(1, queuePosition) + ". Selesaikan order aktif terlebih dahulu.",
@@ -663,19 +663,14 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
                 DriverOrder order = orders.get(index);
                 boolean current = order == selected;
                 String title = "Orderan " + (index + 1);
-                String id = order.id.startsWith("#") ? order.id : "#" + order.id;
-                android.text.SpannableString label = new android.text.SpannableString(title + "\n" + id);
-                label.setSpan(new android.text.style.RelativeSizeSpan(.76f), title.length() + 1, label.length(),
-                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                TextView tab = text("", 14, "#0B3A78", true);
-                tab.setText(label);
+                TextView tab = text(title, 14, "#0B3A78", true);
                 tab.setMinHeight(dp(48));
                 tab.setGravity(android.view.Gravity.CENTER);
                 tab.setIncludeFontPadding(false);
                 tab.setPadding(dp(4), dp(5), dp(4), dp(5));
                 tab.setSelected(current);
                 tab.setFocusable(true);
-                tab.setContentDescription(title + ", ID " + order.id);
+                tab.setContentDescription(title);
                 tab.setTextColor(current ? TripChrome.PEARL : TripChrome.ink(this));
                 if (current) tab.setBackground(TripChrome.control(this, TripChrome.BLUE, 0, 12, 0));
                 tab.setOnClickListener(v -> {
@@ -708,6 +703,11 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
         card.addView(header);
         addOrderPoint(card, summary.target, summary.address, "#128568");
         addBoostPreview(card, order.raw);
+        String group = DriverOrderCardContent.groupId(order.raw);
+        if (!group.isEmpty()) {
+            add(card, DriverOrderCardActions.group(this, group), 0, dp(8), 0, 0);
+            return orderCardLayout(card);
+        }
         if (isFoodOrder(order)) {
             String note = customerNote(order.raw);
             if (!note.isEmpty()) {

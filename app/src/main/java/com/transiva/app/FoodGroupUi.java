@@ -44,6 +44,9 @@ final class FoodGroupUi {
         TextView heading = text(title, 18, true);
         heading.setPadding(dp(3), dp(8), dp(12), dp(8));
         toolbar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams queue = new LinearLayout.LayoutParams(dp(44), dp(44));
+        queue.setMarginEnd(dp(8));
+        toolbar.addView(DriverOrderCardActions.queue(activity), queue);
         root.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
 
         scroll = new ScrollView(activity);

@@ -104,8 +104,9 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         tripSnapshotStore = new TripOrderSnapshotStore(this);
         orderSignal = new DriverOrderSyncSignal(this, () -> order, this::refreshTripRealtime);
         loadOrder();
-        if (order != null && orderId().startsWith("FG-")) {
-            startActivity(new Intent(this, FoodGroupDriverActivity.class).putExtra("group_trip_id", orderId()));
+        String group = DriverOrderCardContent.groupId(order);
+        if (!group.isEmpty()) {
+            DriverOrderCardActions.openGroup(this, group);
             finish();
             return;
         }
@@ -449,6 +450,10 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
             details.setOnClickListener(v -> showPremiumDetails());
             add(details, 0, 0, 0, dp(10));
         }
+        if (tripDetailsScreen()) {
+            String reference = DriverOrderCardContent.reference(order);
+            if (!reference.isEmpty()) add(DriverOrderCardActions.reference(this, reference), 0, dp(8), 0, dp(8));
+        }
         } finally {
             LinearLayout fresh=root;root=displayRoot;
             TripMapContent.apply(displayRoot,fresh,retainedMapCard,retainedMapSlot);
@@ -480,6 +485,9 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(14),0,0,0);
         col.addView(text(title, 21, "#0B3A78", true)); if(!sub.isEmpty())col.addView(text(sub, 12, "#64748B", false)); row.addView(col, new LinearLayout.LayoutParams(0,-2,1));
         TextView online = text("• Online", 13, "#059669", true); online.setGravity(Gravity.CENTER); online.setPadding(dp(12), dp(8), dp(12), dp(8)); online.setBackground(round("#DCFCE7", dp(22))); row.addView(online);
+        LinearLayout.LayoutParams queue = new LinearLayout.LayoutParams(dp(44), dp(44));
+        queue.setMarginStart(dp(6));
+        row.addView(DriverOrderCardActions.queue(this), queue);
         root.addView(row);
     }
     void showCustomerNote() {
@@ -497,8 +505,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         LinearLayout h = card(); h.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL); h.addView(top);
         LinearLayout left = new LinearLayout(this); left.setOrientation(LinearLayout.VERTICAL); top.addView(left, new LinearLayout.LayoutParams(0,-2,1));
-        left.addView(text(cleanServiceLabel() + " • " + vehicleLabel(), 14, "#64748B", true)); TextView id = text("#" + orderId(), 14, "#0B3A78", true); id.setSingleLine(true);id.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        id.setOnClickListener(v->{android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Order",orderId()));android.widget.Toast.makeText(this,"Nomor order disalin",android.widget.Toast.LENGTH_SHORT).show();}); left.addView(id);
+        left.addView(text(cleanServiceLabel() + " • " + vehicleLabel(), 14, "#64748B", true));
         statusBadge = text(statusLabel(status()), 12, "#FFFFFF", true); statusBadge.setGravity(Gravity.CENTER); statusBadge.setPadding(dp(12), dp(7), dp(12), dp(7)); statusBadge.setBackground(gradient("#086BFF", "#2EA2FF", dp(18))); top.addView(statusBadge);
         LinearLayout stats = new LinearLayout(this); stats.setOrientation(LinearLayout.HORIZONTAL); stats.setGravity(Gravity.CENTER); LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1,-2); sp.setMargins(0, dp(14),0,0); h.addView(stats, sp);
         mini(stats, "", "Total Bayar", rupiah(optDouble("price", "fare", "total"))); mini(stats, "", "Jarak Pesanan", one(optDouble("distance_km")) + " KM"); mini(stats, "", "Estimasi Awal", zero(optDouble("duration_minutes")) + " menit");

@@ -17,14 +17,13 @@ final class DriverOfferCardUi {
         return card;
     }
 
-    TextView header(LinearLayout card, String service, String id, boolean hasDeadline) {
+    TextView header(LinearLayout card, String service, boolean hasDeadline) {
         LinearLayout row = new LinearLayout(host);
         row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout title = column();
         TextView type = host.text(service, 19, "#0B3A78", true);
         type.setMaxLines(2);
         title.addView(type);
-        title.addView(host.text("#" + id, 11, "#64748B", false));
         row.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         TextView timer = host.text("Menghitung…", 12, "#B45309", true);
         timer.setGravity(Gravity.CENTER);
