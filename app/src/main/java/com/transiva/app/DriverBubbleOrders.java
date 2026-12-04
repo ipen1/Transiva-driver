@@ -76,6 +76,10 @@ public final class DriverBubbleOrders {
     }
 
     static void reconcile(Context context, JSONArray offers, long requestedAt) {
+        reconcile(context, offers, requestedAt, 0);
+    }
+
+    static void reconcile(Context context, JSONArray offers, long requestedAt, long serverNow) {
         SharedPreferences prefs = prefs(context);
         if (prefs == null || offers == null) return;
         long now = System.currentTimeMillis();
@@ -84,7 +88,10 @@ public final class DriverBubbleOrders {
             JSONObject row = offers.optJSONObject(i);
             if (row == null || row.optBoolean("queued")) continue;
             String key = key(row.optString("id"), row.optString("source"));
-            long remaining = remainingMillis(row, row.optLong("remaining_seconds"));
+            long epoch = row.optLong("offer_expires_epoch");
+            long remaining = serverNow > 0 && epoch > 0 && epoch < Long.MAX_VALUE / 1000
+                    ? Math.max(0, Math.min(MAX_OFFER_MS, epoch * 1000L - serverNow))
+                    : remainingMillis(row, row.optLong("remaining_seconds"));
             if (!key.isEmpty() && remaining > 0) live.put(key, now + remaining);
         }
         boolean changed = false;

@@ -345,6 +345,7 @@ final class DashboardMapPanel {
         int count = state != null && state.online
                 ? DriverBubbleOrders.count(host) + simpelRequests.keys().size() : 0;
         queueBadge.setText(count > 99 ? "99+" : String.valueOf(count));
+        queueBadge.setContentDescription(count + " tawaran aktif");
         queueBadge.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
     }
 
