@@ -45,7 +45,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
 
     private DriverUiScope scope;
     private LinearLayout rows;
-    private static final String[] SECTION_TITLES = {"Bisa diambil", "Sudah diambil", "Riwayat penawaran", "Order gabungan"};
+    private static final String[] SECTION_TITLES = {"Tawaran pesanan", "Sudah diterima", "Riwayat penawaran", "Order gabungan"};
     private final LinearLayout[] offerRows = new LinearLayout[SECTION_TITLES.length];
     private final TextView[] sectionTitles = new TextView[SECTION_TITLES.length];
     private TextView previousPage;
@@ -59,12 +59,12 @@ public final class DriverFloatingOrdersActivity extends Activity {
     private final java.util.Map<String, View> cards = new java.util.HashMap<>();
     private final java.util.Map<String, String> cardSnapshots = new java.util.HashMap<>();
     private final java.util.Set<String> expanded = new java.util.HashSet<>();
-    private ScrollView scroll;
     private JSONObject orders;
     private JSONArray contacts;
     private boolean busy, refreshPending, contactsBusy, contactsPending;
     private long offersRevision;
     private String acceptingKey = "";
+    private final java.util.Set<String> verifyingKeys = new java.util.HashSet<>();
     private boolean visible;
     private String contactSnapshot = "";
 
@@ -86,7 +86,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
         TextView title = text("Antrean order", 17, true);
         toolbar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
-        scroll = new ScrollView(this);
+        ScrollView scroll = new ScrollView(this);
         rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
         rows.setPadding(dp(10), dp(6), dp(10), dp(12));
@@ -138,13 +138,9 @@ public final class DriverFloatingOrdersActivity extends Activity {
         super.onDestroy();
     }
 
-    private JSONObject post(String endpoint, JSONObject payload) throws Exception {
-        return DriverMessageApi.post(new SessionManager(this), DriverApiConfig.BASE_URL + endpoint, payload, scope.owner);
-    }
-
     private void fetch() {
         if (!visible) return;
-        if (busy || !acceptingKey.isEmpty()) {
+        if (busy) {
             refreshPending = true;
             return;
         }
@@ -164,6 +160,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
                 if (!visible) return;
                 if (latest != null && revision == offersRevision && requestedPage == page) {
                     orders = latest;
+                    verifyingKeys.clear();
                     serverClockAt = latest.optLong("server_time_ms");
                     serverClockSeenAt = android.os.SystemClock.elapsedRealtime();
                     JSONArray groups = latest.optJSONArray("group_trips");
@@ -270,11 +267,10 @@ public final class DriverFloatingOrdersActivity extends Activity {
             }
         }
 
-        int offerCount = visibleOrders.size();
         previousPage.setVisibility(page > 0 ? View.VISIBLE : View.GONE);
         nextPage.setVisibility(orders != null && orders.optInt("history_page") == page
                 && orders.optBoolean("history_more") ? View.VISIBLE : View.GONE);
-        offerEmpty.setVisibility(offerCount == 0 ? View.VISIBLE : View.GONE);
+        offerEmpty.setVisibility(visibleOrders.isEmpty() ? View.VISIBLE : View.GONE);
         offerEmpty.setText(offers == null ? "Ketuk untuk muat antrean" : "Belum ada tawaran atau order dalam antrean.");
         offerEmpty.setClickable(offers == null);
         for (String key : new java.util.HashSet<>(cards.keySet())) {
@@ -302,9 +298,9 @@ public final class DriverFloatingOrdersActivity extends Activity {
             JSONArray display = new JSONArray();
             for (String field : CARD_FIELDS) display.put(order.opt(field));
             int section = !DriverOrderCardContent.groupId(order).isEmpty() ? 3
-                    : order.optBoolean("redacted") || "searching".equals(state) ? 2
+                    : order.optBoolean("redacted") ? 2
                     : "taken".equals(state) ? 1 : 0;
-            String fingerprint = state + ":" + reserve + ":" + acceptingKey.equals(key) + ":" + display;
+            String fingerprint = state + ":" + reserve + ":" + (acceptingKey.equals(key) || verifyingKeys.contains(key)) + ":" + display;
             View card = cards.get(key);
             if (!fingerprint.equals(cardSnapshots.get(key))) {
                 if (card != null) detach(card);
@@ -411,7 +407,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
         boolean groupInProgress = !group.isEmpty() && !"waiting_driver".equals(order.optString("state"));
         boolean taken = "taken".equals(state) || queued || groupInProgress;
         String status = queued ? (position > 0 ? "Antrean ke-" + position : "Dalam antrean")
-                : taken ? "Sudah diambil" : "available".equals(state) ? "Tawaran baru" : "Mencari driver";
+                : taken ? "Sudah diterima driver" : "available".equals(state) ? "Tawaran baru" : "Mencari driver";
         TextView chip = text(status, 11, true);
         chip.setTextColor(color);
         chip.setPadding(dp(6), dp(3), dp(6), dp(3));
@@ -420,7 +416,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
         card.addView(header);
 
         addIdentityPreview(card, "Pemesan", order.optString("customer_name"));
-        addIdentityPreview(card, queued ? "Diantrekan oleh" : "Diambil oleh", order.optString("accepted_driver_name"));
+        addIdentityPreview(card, queued ? "Diantrekan oleh" : "Driver", order.optString("accepted_driver_name"));
         if (order.optBoolean("redacted")) return card;
         addRoutePreview(card, "Jemput", DriverOrderCardContent.pickup(order));
         addRoutePreview(card, "Tujuan", DriverOrderCardContent.destination(order));
@@ -460,8 +456,8 @@ public final class DriverFloatingOrdersActivity extends Activity {
             label.setTextColor(color);
             label.setPadding(dp(6), dp(4), dp(5), dp(4));
             actions.addView(label);
-        } else if ("available".equals(state)) {
-            boolean submitting = acceptingKey.equals(key);
+        } else if ("available".equals(state) || "searching".equals(state)) {
+            boolean submitting = acceptingKey.equals(key) || verifyingKeys.contains(key);
             TextView action = text(submitting ? "Memastikan…" : reserve ? "Antrekan" : "Terima", 12, true);
             action.setEnabled(!submitting);
             action.setContentDescription(submitting ? "Memastikan pesanan" : reserve ? "Terima ke antrean" : "Terima order");
@@ -609,29 +605,38 @@ public final class DriverFloatingOrdersActivity extends Activity {
     }
 
     private void accept(JSONObject order) {
-        if (!acceptingKey.isEmpty()) return;
+        if (!acceptingKey.isEmpty() || verifyingKeys.contains(cardKey(order))) return;
         acceptingKey = cardKey(order);
         render();
-        main.removeCallbacks(refresh);
         boolean submitted=scope.execute(() -> {
             String message;
             JSONObject confirmed = null;
+            boolean uncertain = false;
             try {
-                JSONObject result = post("driver_accept_order_native.php", new JSONObject()
-                        .put("id", order.optInt("id")).put("source", order.optString("source"))
-                        .put("action_token", order.optString("offer_action_token")).put("reserve_floating", true));
+                JSONObject result = DriverMessageApi.postQueueAccept(
+                        DriverApiConfig.BASE_URL + "driver_accept_order_native.php", new JSONObject()
+                        .put("id", order.optLong("id")).put("source", order.optString("source"))
+                        .put("action_token", order.optString("offer_action_token")).put("reserve_floating", true)
+                        .put("refresh_floating_offer", true), scope.owner);
                 if (result.optBoolean("success")) {
                     confirmed = result;
                     scope.owner.runIfCurrent(() -> DriverBubbleOrders.resolve(this,
-                            order.optString("id"), order.optString("source")));
+                            order.optString("id"), order.optString("source"),
+                            result.optLong("offer_batch_no", order.optLong("batch_no"))));
                 }
                 message=result.optString("message","Muat ulang daftar order.");
             } catch (Exception error) {
-                message="Pesanan belum terkonfirmasi. Muat ulang dan coba lagi.";
+                uncertain = true;
+                message="Koneksi terlambat. Memeriksa status pesanan…";
             }
             String outcome=message;
             JSONObject accepted = confirmed;
+            boolean verify = uncertain;
             scope.post(() -> {
+                if (verify) {
+                    verifyingKeys.add(acceptingKey);
+                    offersRevision++;
+                }
                 acceptingKey = "";
                 if (accepted != null) applyAccepted(order, accepted);
                 else render();

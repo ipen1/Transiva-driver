@@ -38,7 +38,7 @@ final class DashboardMapPanel {
     private final FrameLayout page;
     private final FrameLayout controls;
     private final MapView mapView;
-    private final TextView status;
+    private final DriverMapStatusBar statusBar;
     private final DriverUiScope queueScope;
     private final DashboardSimpelRequests simpelRequests;
     private final TextView queueBadge;
@@ -93,13 +93,7 @@ final class DashboardMapPanel {
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(dp(13), 0, dp(3), 0);
         top.setElevation(dp(6));
-        top.addView(host.text("Transiva Driver", 17, "#0B3A78", true), new LinearLayout.LayoutParams(0, -2, 1));
-        status = host.text("Memuat status", 12, "#64748B", true);
-        status.setGravity(Gravity.CENTER);
-        status.setMinHeight(dp(48));
-        status.setPadding(dp(5), 0, dp(5), 0);
-        status.setOnClickListener(v -> showDetails());
-        top.addView(status);
+        statusBar = new DriverMapStatusBar(host, top);
         TextView menu = host.text("⋮", 24, "#0B3A78", true);
         menu.setContentDescription("Menu dashboard driver");
         menu.setGravity(Gravity.CENTER);
@@ -215,10 +209,7 @@ final class DashboardMapPanel {
         state = snapshot;
         updateQueueBadge();
         simpelRequests.setOnline(snapshot.online);
-        status.setText(snapshot.online ? "● Online" : "● Offline");
-        status.setTextColor(snapshot.online
-                ? (DriverThemeTokens.isDark(host) ? 0xFF86EFAC : 0xFF08774F)
-                : DriverThemeTokens.textSecondary(host));
+        statusBar.present(snapshot.online, snapshot.balance);
         boolean visible = host.orderSections.getVisibility() == View.VISIBLE || !simpelRequests.keys().isEmpty();
         boolean wasVisible = popup.getVisibility() == View.VISIBLE;
         popup.setVisibility(visible ? View.VISIBLE : View.GONE);
@@ -585,10 +576,13 @@ final class DashboardMapPanel {
                 .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP));
     }
 
+    void updateStatusEnabled() { statusBar.updateEnabled(); }
+
     void start() { mapView.onStart(); }
     void resume() {
         mapView.onResume();
         resumed = true;
+        statusBar.setResumed(true);
         queuePrefs = DriverBubbleOrders.prefs(host);
         if (queuePrefs != null) queuePrefs.registerOnSharedPreferenceChangeListener(queueListener);
         updateQueueBadge();
@@ -599,6 +593,7 @@ final class DashboardMapPanel {
     }
     void pause() {
         resumed = false;
+        statusBar.setResumed(false);
         if (queuePrefs != null) queuePrefs.unregisterOnSharedPreferenceChangeListener(queueListener);
         queuePrefs = null;
         simpelRequests.pause();
@@ -610,6 +605,7 @@ final class DashboardMapPanel {
     void lowMemory() { mapView.onLowMemory(); }
     void save(Bundle out) { Bundle mapState = new Bundle(); mapView.onSaveInstanceState(mapState); out.putBundle("dashboard_map", mapState); }
     void destroy() {
+        statusBar.setResumed(false);
         if (queuePrefs != null) queuePrefs.unregisterOnSharedPreferenceChangeListener(queueListener);
         queuePrefs = null;
         simpelRequests.pause();

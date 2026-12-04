@@ -150,6 +150,10 @@ public final class DriverMessageApi {
         return request("POST", endpoint, body, owner, 3500, 5000);
     }
 
+    static JSONObject postQueueAccept(String endpoint, JSONObject body, DriverSessionOwner owner) throws Exception {
+        return request("POST", endpoint, body, owner, 5000, 10000);
+    }
+
     private static JSONObject request(SessionManager session, String method, String endpoint,
                                       JSONObject body, DriverSessionOwner owner) throws Exception {
         return request(method, endpoint, body, owner, TIMEOUT_MS, TIMEOUT_MS);

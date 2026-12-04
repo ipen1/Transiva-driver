@@ -360,6 +360,11 @@ public class DriverDashboardActivity extends DriverDashboardActivityLayer2 {
         content.addView(row);
     }
 
+    @Override public void showActionLoading(String action, boolean visible) {
+        super.showActionLoading(action, visible);
+        if (mapPanel != null) mapPanel.updateStatusEnabled();
+    }
+
     protected void buildStatusAndEmergency() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);

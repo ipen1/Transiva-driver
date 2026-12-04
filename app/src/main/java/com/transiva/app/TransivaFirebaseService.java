@@ -300,8 +300,11 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
             String source = PushExpiryPolicy.value(data, "source");
             if (newOrder) {
                 orderId = first(PushExpiryPolicy.value(data, "order_db_id"), orderId);
+                long batch = 0;
+                try { batch = Long.parseLong(PushExpiryPolicy.value(data, "batch_no")); }
+                catch (NumberFormatException ignored) { }
                 if (!DriverBubbleOrders.offer(this, orderId, source,
-                        PushExpiryPolicy.remainingMillis(data, System.currentTimeMillis(), false))) return;
+                        PushExpiryPolicy.remainingMillis(data, System.currentTimeMillis(), false), batch)) return;
             }
             if (!DriverBubbleController.enabled(this) || !DriverBubbleController.canOverlay(this)) return;
 

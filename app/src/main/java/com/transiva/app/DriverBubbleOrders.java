@@ -16,6 +16,7 @@ import org.json.JSONObject;
 public final class DriverBubbleOrders {
     private static final long MAX_OFFER_MS = 300_000;
     private static final String SEEN = "observed|";
+    private static final String BATCH = "batch|";
     private static final String PREFS = "driver_bubble_offers_v1";
 
     private DriverBubbleOrders() {}
@@ -39,29 +40,40 @@ public final class DriverBubbleOrders {
     }
 
     static boolean offer(Context context, String id, String source, long remainingMs) {
+        return offer(context, id, source, remainingMs, 0);
+    }
+
+    static boolean offer(Context context, String id, String source, long remainingMs, long batch) {
         SharedPreferences prefs = prefs(context);
         String key = key(id, source);
         if (prefs == null || key.isEmpty() || remainingMs <= 0) return false;
         synchronized (prefs) {
             long now = System.currentTimeMillis();
             long previous = prefs.getLong(key, 0);
-            if (previous < 0 && -previous > now) return false;
+            long recorded = prefs.getLong(BATCH + key, 0);
+            if (batch > 0 && batch < recorded || previous < -now && (recorded == 0 || batch <= recorded)) return false;
             long end = now + Math.min(remainingMs, MAX_OFFER_MS);
-            prefs.edit().putLong(key, end).putLong(SEEN + key, now).apply();
+            prefs.edit().putLong(key, end).putLong(SEEN + key, now)
+                    .putLong(BATCH + key, Math.max(batch, recorded)).apply();
             if (previous != end) DriverBubbleOverlayService.refreshBadge();
             return true;
         }
     }
 
     public static void resolve(Context context, String id, String source) {
+        resolve(context, id, source, 0);
+    }
+
+    static void resolve(Context context, String id, String source, long batch) {
         SharedPreferences prefs = prefs(context);
         String key = key(id, source);
         if (prefs == null || key.isEmpty()) return;
         synchronized (prefs) {
             long now = System.currentTimeMillis();
-            if (prefs.getLong(key, 0) < -now) return;
-            // Suppress delayed pushes from the same offer after confirmed assignment or reservation.
-            prefs.edit().putLong(key, -(now + MAX_OFFER_MS)).remove(SEEN + key).apply();
+            long recorded = prefs.getLong(BATCH + key, 0);
+            if (batch > 0 && batch < recorded || prefs.getLong(key, 0) < -now && batch <= recorded) return;
+            prefs.edit().putLong(key, -(now + MAX_OFFER_MS)).putLong(SEEN + key, now)
+                    .putLong(BATCH + key, Math.max(batch, recorded)).apply();
             DriverBubbleOverlayService.refreshBadge();
         }
     }
@@ -70,8 +82,9 @@ public final class DriverBubbleOrders {
         if (!state.online) return;
         for (DriverOrder order : state.activeOrders) resolve(context, order.id, order.source);
         for (DriverOrder offer : state.offers) {
-            if (offer.raw.optBoolean("queued")) resolve(context, offer.id, offer.source);
-            else offer(context, offer.id, offer.source, remainingMillis(offer.raw, offer.remainingSeconds));
+            long batch = offer.raw.optLong("batch_no");
+            if (offer.raw.optBoolean("queued")) resolve(context, offer.id, offer.source, batch);
+            else offer(context, offer.id, offer.source, remainingMillis(offer.raw, offer.remainingSeconds), batch);
         }
     }
 
@@ -84,6 +97,7 @@ public final class DriverBubbleOrders {
         if (prefs == null || offers == null) return;
         long now = System.currentTimeMillis();
         Map<String, Long> live = new HashMap<>();
+        Map<String, Long> batches = new HashMap<>();
         for (int i = 0; i < offers.length(); i++) {
             JSONObject row = offers.optJSONObject(i);
             if (row == null || row.optBoolean("queued")) continue;
@@ -92,25 +106,33 @@ public final class DriverBubbleOrders {
             long remaining = serverNow > 0 && epoch > 0 && epoch < Long.MAX_VALUE / 1000
                     ? Math.max(0, Math.min(MAX_OFFER_MS, epoch * 1000L - serverNow))
                     : remainingMillis(row, row.optLong("remaining_seconds"));
-            if (!key.isEmpty() && remaining > 0) live.put(key, now + remaining);
+            long batch = row.optLong("batch_no");
+            if (!key.isEmpty() && remaining > 0 && batch >= batches.getOrDefault(key, 0L)) {
+                live.put(key, now + remaining);
+                batches.put(key, batch);
+            }
         }
         boolean changed = false;
         synchronized (prefs) {
             SharedPreferences.Editor editor = prefs.edit();
             for (Map.Entry<String, ?> item : prefs.getAll().entrySet()) {
                 String key = item.getKey();
-                if (key.startsWith(SEEN) || !(item.getValue() instanceof Long)
+                if (key.startsWith(SEEN) || key.startsWith(BATCH) || !(item.getValue() instanceof Long)
                         || (Long) item.getValue() <= 0 || live.containsKey(key)) continue;
                 // A push arriving after the request was sent may be newer than its snapshot.
                 if (prefs.getLong(SEEN + key, 0) >= requestedAt) continue;
-                editor.remove(key).remove(SEEN + key);
+                editor.remove(key).remove(SEEN + key).remove(BATCH + key);
                 changed = true;
             }
             for (Map.Entry<String, Long> entry : live.entrySet()) {
                 String key = entry.getKey();
                 long previous = prefs.getLong(key, 0);
-                if (previous < -now || prefs.getLong(SEEN + key, 0) >= requestedAt) continue;
-                editor.putLong(key, entry.getValue()).putLong(SEEN + key, requestedAt);
+                long batch = batches.get(key);
+                long recorded = prefs.getLong(BATCH + key, 0);
+                if (prefs.getLong(SEEN + key, 0) >= requestedAt || batch > 0 && batch < recorded) continue;
+                if (previous < -now && batch > 0 && recorded > 0 && batch <= recorded) continue;
+                editor.putLong(key, entry.getValue()).putLong(SEEN + key, requestedAt)
+                        .putLong(BATCH + key, Math.max(batch, recorded));
                 changed = true;
             }
             if (changed) editor.apply();
@@ -137,12 +159,12 @@ public final class DriverBubbleOrders {
             int count = 0;
             SharedPreferences.Editor expired = null;
             for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
-                if (entry.getKey().startsWith(SEEN) || !(entry.getValue() instanceof Long)) continue;
+                if (entry.getKey().startsWith(SEEN) || entry.getKey().startsWith(BATCH) || !(entry.getValue() instanceof Long)) continue;
                 long end = (Long) entry.getValue();
                 if (end > now) count++;
                 else if (Math.abs(end) <= now) {
                     if (expired == null) expired = prefs.edit();
-                    expired.remove(entry.getKey()).remove(SEEN + entry.getKey());
+                    expired.remove(entry.getKey()).remove(SEEN + entry.getKey()).remove(BATCH + entry.getKey());
                 }
             }
             if (expired != null) expired.apply();
