@@ -145,7 +145,7 @@ public final class DriverDashboardMapper {
 
 
     private static int normalizeOfferSeconds(JSONObject order) {
-        int seconds = readInt(order, "remaining_seconds", -1);
+        int seconds = readInt(order, "dashboard_remaining_seconds", readInt(order, "remaining_seconds", -1));
         if (seconds < 0) {
             // Fallback defensif untuk server lama: tawaran tetap 15 detik,
             // bukan tanpa countdown. Server final tetap menjadi sumber utama.
