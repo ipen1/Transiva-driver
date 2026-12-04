@@ -109,6 +109,23 @@ public class NoticeProbe{
   DriverBubbleOrders.reconcile(context,new JSONArray().put(new JSONObject().put("id","819").put("source","orders")
     .put("queued",true).put("remaining_seconds",20)),signalRequested+3);
   check(DriverBubbleOrders.count(context)==0,"confirmed queued orders do not count as unanswered offers");
+  check(DriverBubbleOrders.offer(context,"820","orders",20_000,4),"numbered offer creates a badge");
+  long beforeResolve=System.currentTimeMillis();
+  DriverBubbleOrders.resolve(context,"820","orders",4);
+  JSONObject sameBatch=new JSONObject().put("id","820").put("source","orders").put("remaining_seconds",20).put("batch_no",4);
+  long afterResolve=System.currentTimeMillis()+1;
+  DriverBubbleOrders.reconcile(context,new JSONArray().put(sameBatch),afterResolve);
+  check(DriverBubbleOrders.count(context)==0,"same batch stays resolved even in a later snapshot");
+  JSONObject nextBatch=new JSONObject(sameBatch.toString()).put("batch_no",5);
+  DriverBubbleOrders.reconcile(context,new JSONArray().put(nextBatch),beforeResolve);
+  check(DriverBubbleOrders.count(context)==0,"snapshot started before resolution cannot reopen the badge");
+  DriverBubbleOrders.reconcile(context,new JSONArray().put(nextBatch),afterResolve);
+  check(DriverBubbleOrders.count(context)==1,"later snapshot can advertise an explicitly newer batch");
+  check(!DriverBubbleOrders.offer(context,"820","orders",20_000,4),"old push cannot replace a newer batch");
+  DriverBubbleOrders.resolve(context,"820","orders",4);
+  check(DriverBubbleOrders.count(context)==1,"a delayed resolution cannot clear a newer batch");
+  DriverBubbleOrders.resolve(context,"820","orders",5);
+  check(DriverBubbleOrders.count(context)==0,"resolving the current batch clears the badge");
   Map<String,String> melani=Map.of("type","melani_reminder","target_session_hash","session-A","reminder_id","melani:rest:1:100");
   check(DriverFcmPolicy.dedupeKey("attempt-A",melani).equals(DriverFcmPolicy.dedupeKey("attempt-B",melani)),
     "Melani delivery retries share a session-scoped receipt");
