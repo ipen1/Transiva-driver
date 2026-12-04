@@ -112,13 +112,12 @@ public final class DriverBubbleOrders {
     }
 
     private static long remainingMillis(JSONObject row, long seconds) {
-        if (seconds <= 0) return 0;
         long epoch = row.optLong("offer_expires_epoch");
         if (epoch > 0 && epoch < Long.MAX_VALUE / 1000) {
             return Math.max(0, Math.min(MAX_OFFER_MS, epoch * 1000L - System.currentTimeMillis()));
         }
         String expiry = row.optString("offer_expired_at");
-        if (expiry.isEmpty()) return Math.min(300, seconds) * 1000L;
+        if (expiry.isEmpty()) return Math.max(0, Math.min(300, seconds)) * 1000L;
         return PushExpiryPolicy.remainingMillis(java.util.Collections.singletonMap("offer_expired_at", expiry),
                 System.currentTimeMillis(), false);
     }

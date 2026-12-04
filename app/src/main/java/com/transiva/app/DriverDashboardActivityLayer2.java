@@ -225,14 +225,15 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
             boolean hasFreshOffer = false;
             for (DriverOrder offer : state.offers) {
                 String freshKey = offerCountdownController.key(offer);
-                if (!seenOfferKeys.contains(freshKey)) hasFreshOffer = true;
+                if (offer.remainingSeconds > 0 && !offer.raw.optBoolean("queued")
+                        && !seenOfferKeys.contains(freshKey)) hasFreshOffer = true;
             }
             if (!firstOfferSnapshot && hasFreshOffer) playIncomingOrderEffect();
             for (DriverOrder offer : state.offers) {
                 String key = offerCountdownController.key(offer);
                 activeOfferKeys.add(key);
                 offerCountdownController.syncDeadline(offer);
-                if (offer.raw.optBoolean("queued") || (state.activeOrders != null
+                if (offer.remainingSeconds == 0 || offer.raw.optBoolean("queued") || (state.activeOrders != null
                         && state.activeOrders.size() >= ("pickup_orders".equals(offer.source) ? 1 : 2))) continue;
                 View card = orderCard(offer);
                 card.setTag(key);
@@ -245,18 +246,21 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
             seenOfferKeys.addAll(activeOfferKeys);
             firstOfferSnapshot = false;
         }
+        int dashboardOfferCount = 0;
+        for (DriverOrder offer : state.offers) {
+            if (offer.remainingSeconds != 0 && !offer.raw.optBoolean("queued")) dashboardOfferCount++;
+        }
         boolean hasPriorityOrder = (state.activeOrders != null && !state.activeOrders.isEmpty())
-                || (state.offers != null && !state.offers.isEmpty());
+                || dashboardOfferCount > 0;
         if (orderSections != null) {
             orderSections.setVisibility(hasPriorityOrder ? View.VISIBLE : View.GONE);
         }
         if (priorityOrderTitle != null) {
             int activeCount = state.activeOrders == null ? 0 : state.activeOrders.size();
-            int offerCount = state.offers == null ? 0 : state.offers.size();
             if (activeCount > 0) {
                 priorityOrderTitle.setText(activeCount + " order aktif");
-            } else if (offerCount > 0) {
-                priorityOrderTitle.setText("⚡ Tawaran Masuk" + (offerCount > 1 ? " • " + offerCount + " order" : ""));
+            } else if (dashboardOfferCount > 0) {
+                priorityOrderTitle.setText("⚡ Tawaran Masuk" + (dashboardOfferCount > 1 ? " • " + dashboardOfferCount + " order" : ""));
             } else {
                 priorityOrderTitle.setText("⚡ Order Prioritas");
             }
