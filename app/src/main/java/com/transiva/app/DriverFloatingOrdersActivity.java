@@ -243,8 +243,8 @@ public final class DriverFloatingOrdersActivity extends Activity {
         snapshot = current;
         int scrollY = scroll.getScrollY();
         rows.removeAllViews();
-        int total = visibleOffers.length() + groupIds.size();
-        heading(total == 0 ? "Order mengambang" : "Order mengambang · " + total, 0);
+        int offerCount = visibleOffers.length() + groupIds.size();
+        heading(offerCount == 0 ? "Order mengambang" : "Order mengambang · " + offerCount, 0);
         if (offers == null) listLink("Tawaran belum bisa dimuat", "Ketuk untuk coba lagi", false, this::fetchNow);
         else if (visibleOffers.length() == 0 && (groups == null || groups.length() == 0)) {
             rows.addView(muted("Belum ada tawaran atau order dalam antrean.", 14));
@@ -270,9 +270,9 @@ public final class DriverFloatingOrdersActivity extends Activity {
             JSONObject brief = item.optJSONObject("tiva_brief");
             if (brief != null) {
                 String title = brief.optString("title");
-                long total = brief.optLong("authorized_total");
+                long authorizedTotal = brief.optLong("authorized_total");
                 if (!title.isEmpty()) detail += "\n" + title;
-                if (total > 0) detail += " · " + money(total);
+                if (authorizedTotal > 0) detail += " · " + money(authorizedTotal);
                 String preview = brief.optString("detail").trim();
                 if (!preview.isEmpty()) detail += "\n" + preview;
             }
