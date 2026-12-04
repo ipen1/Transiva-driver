@@ -19,8 +19,8 @@ android {
         applicationId 'com.transiva.driver'
         minSdk 24
         targetSdk 36
-        versionCode 77
-        versionName '2.9.27'
+        versionCode 78
+        versionName '2.9.28'
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
