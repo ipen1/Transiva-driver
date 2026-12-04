@@ -146,20 +146,25 @@ public final class DriverMessageApi {
         }
     }
 
-    private static JSONObject request(
-            SessionManager session,
-            String method,
-            String endpoint,
-            JSONObject body,DriverSessionOwner owner
-    ) throws Exception {
+    static JSONObject postQueueSnapshot(String endpoint, JSONObject body, DriverSessionOwner owner) throws Exception {
+        return request("POST", endpoint, body, owner, 3500, 5000);
+    }
+
+    private static JSONObject request(SessionManager session, String method, String endpoint,
+                                      JSONObject body, DriverSessionOwner owner) throws Exception {
+        return request(method, endpoint, body, owner, TIMEOUT_MS, TIMEOUT_MS);
+    }
+
+    private static JSONObject request(String method, String endpoint, JSONObject body, DriverSessionOwner owner,
+                                      int connectTimeout, int readTimeout) throws Exception {
         owner.check();
         HttpURLConnection connection = null;
 
         try {
             connection = com.transiva.app.driver.data.DriverConnectionRepository.open(endpoint);
             connection.setRequestMethod(method);
-            connection.setConnectTimeout(TIMEOUT_MS);
-            connection.setReadTimeout(TIMEOUT_MS);
+            connection.setConnectTimeout(connectTimeout);
+            connection.setReadTimeout(readTimeout);
             connection.setUseCaches(false);
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("Cache-Control", "no-cache");

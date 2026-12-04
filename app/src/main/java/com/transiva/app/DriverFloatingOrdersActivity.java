@@ -2,6 +2,9 @@ package com.transiva.app;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -22,9 +25,31 @@ import org.json.JSONObject;
 public final class DriverFloatingOrdersActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable refresh = this::fetch;
+    private final Runnable refreshContacts = this::fetchContacts;
+    private final Runnable expiry = this::render;
+    private final Runnable signalRefresh = this::fetchNow;
+    private final BroadcastReceiver signals = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (DashboardOfferForeground.ACTION_SIMPEL_REQUEST.equals(intent.getAction())) {
+                requestContacts();
+            } else if (orderSignal(intent.getStringExtra("type"))) {
+                main.removeCallbacks(signalRefresh);
+                main.postDelayed(signalRefresh, 120L);
+            }
+        }
+    };
+    private static boolean orderSignal(String type) {
+        return type != null && (type.contains("order") || type.contains("offer")
+                || "trip_assigned".equals(type) || "food_group_trip".equals(type));
+    }
+
     private DriverUiScope scope;
     private LinearLayout rows;
-    private boolean busy;
+    private ScrollView scroll;
+    private JSONObject orders;
+    private JSONArray contacts;
+    private boolean busy, refreshPending, contactsBusy, contactsPending;
+    private long offersRevision;
     private boolean accepting;
     private boolean visible;
     private String snapshot = "";
@@ -44,13 +69,13 @@ public final class DriverFloatingOrdersActivity extends Activity {
         back.setBackground(ripple(Color.TRANSPARENT, 0, 12));
         back.setOnClickListener(v -> finish());
         toolbar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        TextView title = text("Antrean order", 20, true);
+        TextView title = text("Antrean order", 17, true);
         toolbar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
-        rows.setPadding(dp(16), dp(12), dp(16), dp(20));
+        rows.setPadding(dp(10), dp(6), dp(10), dp(12));
         rows.addView(text("Memuat antrean…", 14, false));
         scroll.addView(rows);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -61,12 +86,19 @@ public final class DriverFloatingOrdersActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         visible = true;
-        fetch();
+        IntentFilter filter = new IntentFilter(TransivaFirebaseService.ACTION_DRIVER_DATA_CHANGED);
+        filter.addAction(DashboardOfferForeground.ACTION_SIMPEL_REQUEST);
+        androidx.core.content.ContextCompat.registerReceiver(this, signals, filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+        render();
+        fetchNow();
+        requestContacts();
     }
 
     @Override protected void onStop() {
         visible = false;
-        main.removeCallbacks(refresh);
+        unregisterReceiver(signals);
+        main.removeCallbacksAndMessages(null);
         super.onStop();
     }
 
@@ -80,39 +112,91 @@ public final class DriverFloatingOrdersActivity extends Activity {
     }
 
     private void fetch() {
-        if (!visible || busy) return;
+        if (!visible) return;
+        if (busy || accepting) {
+            refreshPending = true;
+            return;
+        }
         busy = true;
+        refreshPending = false;
+        long revision = offersRevision;
         if (!scope.execute(() -> {
-            JSONObject offers = null;
-            JSONArray contacts = null;
             long requestedAt = System.currentTimeMillis();
-            try {
-                offers = post("driver_floating_orders.php", new JSONObject());
-            } catch (Exception ignored) { }
-            try {
-                contacts = post("transsend_contact.php", new JSONObject().put("action", "list")).optJSONArray("contacts");
-            } catch (Exception ignored) { }
-            JSONObject response = offers;
-            JSONArray requests = contacts;
+            JSONObject reply = queueSnapshot("driver_floating_orders.php", new JSONObject());
             scope.post(() -> {
                 busy = false;
                 if (!visible) return;
-                if (response != null && response.optBoolean("success")) {
-                    DriverBubbleOrders.reconcile(this, response.optJSONArray("offers"), requestedAt);
+                if (reply != null && revision == offersRevision) {
+                    orders = reply;
+                    DriverBubbleOrders.reconcile(this, reply.optJSONArray("offers"), requestedAt);
                 }
-                render(response, requests);
-                main.postDelayed(refresh, 3000);
+                render();
+                boolean again = refreshPending;
+                refreshPending = false;
+                main.removeCallbacks(refresh);
+                main.postDelayed(refresh, again ? 0L : 3000L);
             });
         })) {
             busy = false;
-            main.postDelayed(refresh, 3000);
+            main.postDelayed(refresh, 3000L);
         }
     }
 
-    private void render(JSONObject response, JSONArray contacts) {
-        JSONArray offers = response == null ? null : response.optJSONArray("offers");
-        int active = response == null ? 0 : response.optInt("active_count");
-        JSONArray groups = response == null ? null : response.optJSONArray("group_trips");
+    private JSONObject queueSnapshot(String endpoint, JSONObject payload) {
+        try {
+            JSONObject response = DriverMessageApi.postQueueSnapshot(
+                    DriverApiConfig.BASE_URL + endpoint, payload, scope.owner);
+            return response.optBoolean("success") ? response : null;
+        } catch (Exception unavailable) {
+            return null;
+        }
+    }
+
+    private void requestContacts() {
+        main.removeCallbacks(refreshContacts);
+        fetchContacts();
+    }
+
+    private void fetchContacts() {
+        if (!visible) return;
+        if (contactsBusy) {
+            contactsPending = true;
+            return;
+        }
+        contactsBusy = true;
+        contactsPending = false;
+        if (!scope.execute(() -> {
+            JSONArray latest = null;
+            try {
+                JSONObject reply = queueSnapshot("transsend_contact.php", new JSONObject().put("action", "list"));
+                if (reply != null) latest = reply.optJSONArray("contacts");
+            } catch (org.json.JSONException invalid) {
+                // The next snapshot can recover independently of the order list.
+            }
+            JSONArray received = latest;
+            scope.post(() -> {
+                contactsBusy = false;
+                if (!visible) return;
+                if (received != null) contacts = received;
+                render();
+                boolean again = contactsPending;
+                contactsPending = false;
+                main.postDelayed(refreshContacts, again ? 0L : 6000L);
+            });
+        })) {
+            contactsBusy = false;
+            main.postDelayed(refreshContacts, 6000L);
+        }
+    }
+
+    private void render() {
+        main.removeCallbacks(expiry);
+        if (!visible) return;
+        JSONArray offers = orders == null ? null : orders.optJSONArray("offers");
+        int active = orders == null ? 0 : orders.optInt("active_count");
+        JSONArray groups = orders == null ? null : orders.optJSONArray("group_trips");
+        long now = System.currentTimeMillis();
+        long nextExpiry = Long.MAX_VALUE;
         java.util.Set<String> groupIds = new java.util.HashSet<>();
         if (groups != null) for (int i = 0; i < groups.length(); i++) {
             String id = DriverOrderCardContent.groupId(groups.optJSONObject(i));
@@ -122,6 +206,12 @@ public final class DriverFloatingOrdersActivity extends Activity {
         if (offers != null) for (int i = 0; i < offers.length(); i++) {
             JSONObject order = offers.optJSONObject(i);
             if (order == null || groupIds.contains(DriverOrderCardContent.groupId(order))) continue;
+            long epoch = order.optLong("offer_expires_epoch");
+            String clock = order.optString("offer_expired_at");
+            long remaining = epoch > 0 ? epoch * 1000L - now : clock.isEmpty() ? Long.MAX_VALUE
+                    : PushExpiryPolicy.remainingMillis(java.util.Collections.singletonMap("offer_expired_at", clock), now, false);
+            if (remaining <= 0) continue;
+            nextExpiry = Math.min(nextExpiry, remaining);
             JSONObject display = new JSONObject();
             for (String field : new String[]{"id", "source", "order_type", "service_name", "queued",
                     "queue_position", "pickup_address", "delivery_address", "destination_address",
@@ -133,11 +223,28 @@ public final class DriverFloatingOrdersActivity extends Activity {
             }
             visibleOffers.put(display);
         }
-        String current = active + ":" + (offers == null ? "unavailable" : visibleOffers) + ":" + groups + ":" + contacts;
+        JSONArray liveContacts = contacts == null ? null : new JSONArray();
+        if (contacts != null) for (int i = 0; i < contacts.length(); i++) {
+            JSONObject contact = contacts.optJSONObject(i);
+            if (contact == null) continue;
+            boolean waiting = contact.optBoolean("waiting_driver");
+            if (!waiting && !"pending".equals(contact.optString("state"))) continue;
+            long expires = contact.optLong("expires_epoch");
+            if (!waiting && expires > 0) {
+                long remaining = expires * 1000L - now;
+                if (remaining <= 0) continue;
+                nextExpiry = Math.min(nextExpiry, remaining);
+            }
+            liveContacts.put(contact);
+        }
+        if (nextExpiry < Long.MAX_VALUE) main.postDelayed(expiry, nextExpiry + 10L);
+        String current = active + ":" + (offers == null ? "unavailable" : visibleOffers) + ":" + groups + ":" + liveContacts;
         if (current.equals(snapshot)) return;
         snapshot = current;
+        int scrollY = scroll.getScrollY();
         rows.removeAllViews();
-        heading("Order mengambang", 0);
+        int total = visibleOffers.length() + groupIds.size();
+        heading(total == 0 ? "Order mengambang" : "Order mengambang · " + total, 0);
         if (offers == null) listLink("Tawaran belum bisa dimuat", "Ketuk untuk coba lagi", false, this::fetchNow);
         else if (visibleOffers.length() == 0 && (groups == null || groups.length() == 0)) {
             rows.addView(muted("Belum ada tawaran atau order dalam antrean.", 14));
@@ -153,13 +260,11 @@ public final class DriverFloatingOrdersActivity extends Activity {
             if (group != null && !DriverOrderCardContent.groupId(group).isEmpty()) addOffer(group, false);
         }
 
-        heading("Trans Simpel & TransSend", 14);
+        heading("Trans Simpel & TransSend", 9);
         int pending = 0;
-        if (contacts != null) for (int i = 0; i < contacts.length(); i++) {
-            JSONObject item = contacts.optJSONObject(i);
-            if (item == null) continue;
+        if (liveContacts != null) for (int i = 0; i < liveContacts.length(); i++) {
+            JSONObject item = liveContacts.optJSONObject(i);
             boolean waiting = item.optBoolean("waiting_driver");
-            if (!waiting && !"pending".equals(item.optString("state"))) continue;
             String service = "trans_simpel".equals(item.optString("service")) ? "Trans Simpel" : "TransSend";
             String detail = CallPeerIdentity.first(item.optString("peer_name"), "Pelanggan");
             JSONObject brief = item.optJSONObject("tiva_brief");
@@ -176,10 +281,11 @@ public final class DriverFloatingOrdersActivity extends Activity {
                     .putExtra("focus_contact", item.optString("id"))));
             pending++;
         }
-        String requests = contacts == null ? "Permintaan belum bisa dimuat."
+        String requests = liveContacts == null ? "Memuat permintaan…"
                 : pending == 0 ? "Belum ada permintaan baru" : pending + " permintaan";
         listLink("Daftar permintaan", requests, false,
                 () -> startActivity(new Intent(this, DriverTransSendContactsActivity.class)));
+        scroll.post(() -> scroll.scrollTo(0, scrollY));
     }
 
     private void addOffer(JSONObject order, boolean reserve) {
@@ -190,18 +296,20 @@ public final class DriverFloatingOrdersActivity extends Activity {
         int color = serviceColor(content.service, dark);
         int tint = androidx.core.graphics.ColorUtils.blendARGB(DriverThemeTokens.surface(this), color, dark ? .12f : .065f);
         LinearLayout card = column();
-        card.setPadding(dp(13), dp(12), dp(13), dp(12));
+        card.setPadding(dp(10), dp(7), dp(10), dp(6));
         GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{tint, DriverThemeTokens.surface(this), DriverThemeTokens.surface(this)});
-        background.setCornerRadius(dp(18));
+        background.setCornerRadius(dp(14));
         background.setStroke(dp(1), androidx.core.graphics.ColorUtils.blendARGB(DriverThemeTokens.border(this), color, .22f));
         card.setBackground(background);
-        card.setElevation(dp(2));
+        card.setElevation(dp(1));
 
-        LinearLayout header = pair(255);
+        LinearLayout header = pair(178);
         int shine = androidx.core.graphics.ColorUtils.blendARGB(color, dark ? Color.WHITE : 0xff192645, .34f);
         LinearLayout serviceBlock = column();
-        serviceBlock.addView(new FloatingOrderServiceTitle(this, content.service, color, shine));
+        FloatingOrderServiceTitle name = new FloatingOrderServiceTitle(this, content.service, color, shine);
+        name.setTextSize(15);
+        serviceBlock.addView(name);
         header.addView(serviceBlock);
         int position = order.optInt("queue_position");
         boolean groupInProgress = !group.isEmpty() && !"waiting_driver".equals(order.optString("state"));
@@ -209,46 +317,43 @@ public final class DriverFloatingOrdersActivity extends Activity {
                 : groupInProgress ? "Dalam perjalanan" : "Tawaran baru";
         TextView chip = text(status, 11, true);
         chip.setTextColor(color);
-        chip.setPadding(dp(9), dp(5), dp(9), dp(5));
+        chip.setPadding(dp(6), dp(3), dp(6), dp(3));
         chip.setBackground(surface(tint, 0, 10));
         header.addView(chip);
         card.addView(header);
 
-        addPoint(card, "Jemput", DriverOrderCardContent.pickup(order), 0xff16ae99, true);
-        addPoint(card, "Tujuan", DriverOrderCardContent.destination(order), color, false);
-        addContent(card, content, true);
-        TextView details = DriverOrderCardActions.control(this, "Detail pesanan  ›");
-        details.setOnClickListener(v -> showDetails(order, content));
-        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
-        detailParams.topMargin = dp(8);
-        card.addView(details, detailParams);
-        View rule = new View(this);
-        rule.setBackgroundColor(DriverThemeTokens.divider(this));
-        LinearLayout.LayoutParams ruleParams = new LinearLayout.LayoutParams(-1, dp(1));
-        ruleParams.topMargin = dp(10);
-        ruleParams.bottomMargin = dp(8);
-        card.addView(rule, ruleParams);
-
-        LinearLayout footer = pair(258);
-        LinearLayout fare = column();
-        fare.addView(muted("Ongkir", 12));
-        fare.addView(text(money(order.optLong("price")), 22, true));
-        if (order.optLong("boost_amount") > 0) {
-            fare.addView(muted(money(order.optLong("boost_base")) + " → " + money(order.optLong("price")), 12));
+        addRoutePreview(card, "Jemput", DriverOrderCardContent.pickup(order));
+        addRoutePreview(card, "Tujuan", DriverOrderCardContent.destination(order));
+        String summary = CallPeerIdentity.first(content.lines.isEmpty() ? "" : content.lines.get(0), content.note);
+        if (!summary.isEmpty()) {
+            TextView preview = muted(summary.replaceAll("[\\r\\n]+", " · "), 11);
+            preview.setSingleLine(true);
+            preview.setEllipsize(TextUtils.TruncateAt.END);
+            card.addView(preview);
         }
-        footer.addView(fare);
+
+        LinearLayout footer = pair(245);
+        footer.addView(text(money(order.optLong("price")), 16, true));
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        TextView details = DriverOrderCardActions.control(this, "Detail");
+        details.setTextSize(12);
+        details.setPadding(dp(8), 0, dp(8), 0);
+        details.setOnClickListener(v -> showDetails(order, content));
+        actions.addView(details);
         if (!group.isEmpty()) {
-            footer.addView(DriverOrderCardActions.group(this, group));
-        } else if (queued) {
-            TextView waiting = muted("Menunggu slot perjalanan", 12);
-            waiting.setMaxWidth(dp(130));
-            footer.addView(waiting);
-        } else {
-            TextView action = text(reserve ? "Terima antrean" : "Terima order", 13, true);
+            TextView open = DriverOrderCardActions.control(this, "Buka grup");
+            open.setOnClickListener(v -> DriverOrderCardActions.openGroup(this, group));
+            LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
+            gap.setMarginStart(dp(4));
+            actions.addView(open, gap);
+        } else if (!queued) {
+            TextView action = text(reserve ? "Antrekan" : "Terima", 12, true);
+            action.setContentDescription(reserve ? "Terima ke antrean" : "Terima order");
             action.setTextColor(Color.WHITE);
             action.setGravity(Gravity.CENTER);
-            action.setPadding(dp(13), dp(8), dp(13), dp(8));
-            action.setMinHeight(dp(48));
+            action.setPadding(dp(9), 0, dp(9), 0);
+            action.setMinHeight(dp(44));
             action.setBackground(ripple(serviceColor(content.service, false), 0, 12));
             action.setAccessibilityDelegate(new View.AccessibilityDelegate() {
                 @Override public void onInitializeAccessibilityNodeInfo(View host,
@@ -258,39 +363,41 @@ public final class DriverFloatingOrdersActivity extends Activity {
                 }
             });
             action.setOnClickListener(v -> accept(order));
-            footer.addView(action);
+            LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
+            gap.setMarginStart(dp(4));
+            actions.addView(action, gap);
         }
+        footer.addView(actions);
         card.addView(footer);
         addCard(card);
     }
 
-    private void addContent(LinearLayout parent, DriverOrderCardContent content, boolean compact) {
+    private void addRoutePreview(LinearLayout card, String label, String address) {
+        TextView route = text(label + " · " + CallPeerIdentity.first(address, "Alamat belum tersedia"), 12, false);
+        route.setSingleLine(true);
+        route.setEllipsize(TextUtils.TruncateAt.END);
+        route.setPadding(0, dp(2), 0, 0);
+        card.addView(route);
+    }
+
+    private void addContent(LinearLayout parent, DriverOrderCardContent content) {
         if (content.lines.isEmpty() && content.note.isEmpty()) return;
         LinearLayout body = column();
         body.setPadding(dp(10), dp(8), dp(10), dp(8));
         body.setBackground(surface(DriverThemeTokens.surfaceAlt(this), 0, 12));
-        int limit = compact ? Math.min(3, content.lines.size()) : content.lines.size();
+        int limit = content.lines.size();
         if (limit > 0) {
             body.addView(muted(content.heading, 12));
             for (int i = 0; i < limit; i++) {
                 TextView line = text(content.lines.get(i), 14, false);
-                if (compact) {
-                    line.setMaxLines(2);
-                    line.setEllipsize(TextUtils.TruncateAt.END);
-                }
                 body.addView(line);
             }
-            if (limit < content.lines.size()) body.addView(muted("+" + (content.lines.size() - limit) + " lainnya", 12));
         }
         if (!content.note.isEmpty()) {
             TextView label = muted("Catatan pelanggan", 12);
             if (limit > 0) label.setPadding(0, dp(6), 0, 0);
             body.addView(label);
             TextView noteView = text(content.note, 14, false);
-            if (compact) {
-                noteView.setMaxLines(2);
-                noteView.setEllipsize(TextUtils.TruncateAt.END);
-            }
             body.addView(noteView);
         }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
@@ -304,9 +411,12 @@ public final class DriverFloatingOrdersActivity extends Activity {
         int color = serviceColor(content.service, DriverThemeTokens.isDark(this));
         addPoint(detail, "Jemput", DriverOrderCardContent.pickup(order), 0xff16ae99, true);
         addPoint(detail, "Tujuan", DriverOrderCardContent.destination(order), color, false);
-        addContent(detail, content, false);
+        addContent(detail, content);
         long price = order.optLong("price");
         if (price > 0) {
+            if (order.optLong("boost_amount") > 0) {
+                detail.addView(muted(money(order.optLong("boost_base")) + " → " + money(price), 12));
+            }
             TextView fare = text("Ongkir · " + money(price), 15, true);
             fare.setPadding(0, dp(11), 0, 0);
             detail.addView(fare);
@@ -367,15 +477,15 @@ public final class DriverFloatingOrdersActivity extends Activity {
     private void heading(String label, int top) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(top);
-        params.bottomMargin = dp(8);
+        params.bottomMargin = dp(5);
         rows.addView(text(label, 17, true), params);
     }
 
     private void listLink(String title, String detail, boolean service, Runnable open) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(56));
-        row.setPadding(dp(13), dp(9), dp(12), dp(9));
+        row.setMinimumHeight(dp(46));
+        row.setPadding(dp(10), dp(5), dp(10), dp(5));
         row.setBackground(ripple(DriverThemeTokens.surface(this), DriverThemeTokens.border(this), 13));
         LinearLayout copy = column();
         if (service) {
@@ -385,7 +495,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
                     androidx.core.graphics.ColorUtils.blendARGB(color, dark ? Color.WHITE : 0xff192645, .34f)));
         } else copy.addView(text(title, 15, true));
         TextView description = muted(detail, 12);
-        description.setMaxLines(4);
+        description.setMaxLines(2);
         description.setEllipsize(TextUtils.TruncateAt.END);
         copy.addView(description);
         row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
@@ -398,7 +508,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
 
     private void addCard(View card) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(8);
+        params.bottomMargin = dp(5);
         rows.addView(card, params);
     }
 
@@ -455,11 +565,13 @@ public final class DriverFloatingOrdersActivity extends Activity {
         main.removeCallbacks(refresh);
         boolean submitted=scope.execute(() -> {
             String message;
+            JSONObject confirmed = null;
             try {
                 JSONObject result = post("driver_accept_order_native.php", new JSONObject()
                         .put("id", order.optInt("id")).put("source", order.optString("source"))
                         .put("action_token", order.optString("offer_action_token")).put("reserve_floating", true));
                 if (result.optBoolean("success")) {
+                    confirmed = result;
                     scope.owner.runIfCurrent(() -> DriverBubbleOrders.resolve(this,
                             order.optString("id"), order.optString("source")));
                 }
@@ -468,16 +580,40 @@ public final class DriverFloatingOrdersActivity extends Activity {
                 message="Pesanan belum terkonfirmasi. Muat ulang dan coba lagi.";
             }
             String outcome=message;
+            JSONObject accepted = confirmed;
             scope.post(() -> {
                 accepting=false;
+                if (accepted != null) applyAccepted(order, accepted);
                 android.widget.Toast.makeText(this,outcome,android.widget.Toast.LENGTH_SHORT).show();
-                fetch();
+                fetchNow();
             });
         });
         if (!submitted) {
             accepting=false;
             fetch();
         }
+    }
+
+    private void applyAccepted(JSONObject selected, JSONObject result) {
+        offersRevision++;
+        JSONArray current = orders == null ? null : orders.optJSONArray("offers");
+        if (current == null) return;
+        for (int i = 0; i < current.length(); i++) {
+            JSONObject offer = current.optJSONObject(i);
+            if (offer == null || !selected.optString("source").equals(offer.optString("source"))
+                    || !selected.optString("id").equals(offer.optString("id"))) continue;
+            if (result.optBoolean("queued")) {
+                try {
+                    offer.put("queued", true).put("queue_position", result.optInt("queue_position"));
+                    offer.remove("offer_expires_epoch");
+                    offer.remove("offer_expired_at");
+                } catch (org.json.JSONException ignored) {
+                    current.remove(i);
+                }
+            } else current.remove(i);
+            break;
+        }
+        render();
     }
 
     private String money(long amount) {
