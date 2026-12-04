@@ -130,7 +130,8 @@ public final class DriverBubbleOrders {
                 long batch = batches.get(key);
                 long recorded = prefs.getLong(BATCH + key, 0);
                 if (prefs.getLong(SEEN + key, 0) >= requestedAt || batch > 0 && batch < recorded) continue;
-                if (previous < -now && batch > 0 && recorded > 0 && batch <= recorded) continue;
+                // Only an explicitly newer batch can reopen a resolved offer.
+                if (previous < -now && batch <= recorded) continue;
                 editor.putLong(key, entry.getValue()).putLong(SEEN + key, requestedAt)
                         .putLong(BATCH + key, Math.max(batch, recorded));
                 changed = true;
