@@ -19,9 +19,11 @@ final class FoodGroupUi {
     private final Activity activity;
     final LinearLayout root, content, footer;
     final ScrollView scroll;
+    final DriverTripQueueBadge queueBadge;
     private final int canvas, surface, ink, muted, border, accent, soft, blue;
     FoodGroupUi(Activity activity, String title, Runnable back) {
         this.activity = activity;
+        queueBadge = new DriverTripQueueBadge(activity);
         boolean dark = DriverThemeTokens.isDark(activity);
         canvas = dark ? 0xff101a2c : 0xffedf4fc;
         surface = dark ? 0xff19273c : 0xffffffff;
@@ -46,7 +48,7 @@ final class FoodGroupUi {
         toolbar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout.LayoutParams queue = new LinearLayout.LayoutParams(dp(44), dp(44));
         queue.setMarginEnd(dp(8));
-        toolbar.addView(DriverOrderCardActions.queue(activity), queue);
+        toolbar.addView(DriverOrderCardActions.queue(activity, queueBadge), queue);
         root.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
 
         scroll = new ScrollView(activity);

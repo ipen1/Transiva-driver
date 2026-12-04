@@ -33,12 +33,16 @@ final class DashboardOfferMonitor {
             main.post(() -> {
                 if (!active) return;
                 DriverOrderTelemetry.local(session.getContext(), "jaringan tersedia · " + DriverOrderTelemetry.deviceContext(session.getContext()));
-                host.refreshOrders();
+                if (host != null) host.refreshOrders();
                 main.removeCallbacks(tick);
                 main.post(tick);
             });
         }
     };
+
+    DashboardOfferMonitor(Context context, SessionManager session) {
+        this(context, session, null);
+    }
 
     DashboardOfferMonitor(Context context, SessionManager session, Host host) {
         connectivity = context.getSystemService(ConnectivityManager.class);
@@ -76,10 +80,12 @@ final class DashboardOfferMonitor {
         if (!active) return;
         main.removeCallbacks(tick);
         main.postDelayed(tick, WaveLoadGuard.jitter(4500L));
-        DriverDashboardState state = host.state();
-        if (inFlight != null || state == null || !state.online) return;
+        DriverDashboardState state = host == null ? null : host.state();
+        boolean online = host == null ? DriverBubbleController.driverOnline(session.getContext())
+                : state != null && state.online;
+        if (inFlight != null || !online) return;
         long now = android.os.SystemClock.elapsedRealtime();
-        boolean recoverFood = state.offers.isEmpty() && now >= nextFoodRecovery;
+        boolean recoverFood = state != null && state.offers.isEmpty() && now >= nextFoodRecovery;
         if (recoverFood) nextFoodRecovery = now + 15_000L;
         String endpoint = recoverFood ? "driver_order_signal.php?recover_food=1" : "driver_order_signal.php";
         DriverApiClient client = new DriverApiClient(session, true);
@@ -96,7 +102,7 @@ final class DashboardOfferMonitor {
                     main.post(() -> client.applyIfCurrent(() -> {
                         if (!active || inFlight != client) return;
                         DriverBubbleOrders.reconcile(session.getContext(), offers, requestedAt);
-                        compare(client, live);
+                        if (host != null) compare(client, live);
                     }));
                 }
             } catch (DriverApiClient.ApiException ignored) {

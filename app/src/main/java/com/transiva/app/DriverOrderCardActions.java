@@ -16,7 +16,7 @@ import android.widget.Toast;
 final class DriverOrderCardActions {
     private DriverOrderCardActions() {}
 
-    static ImageButton queue(Activity host) {
+    static android.view.View queue(Activity host, DriverTripQueueBadge badge) {
         ImageButton button = new ImageButton(host);
         button.setImageResource(R.drawable.ic_driver_order_queue);
         button.setImageTintList(ColorStateList.valueOf(DriverThemeTokens.accent(host)));
@@ -24,7 +24,7 @@ final class DriverOrderCardActions {
         button.setBackground(ripple(host));
         button.setContentDescription("Buka antrean order mengambang");
         button.setOnClickListener(v -> host.startActivity(new Intent(host, DriverFloatingOrdersActivity.class)));
-        return button;
+        return badge.attach(button);
     }
 
     static TextView group(Activity host, String id) {

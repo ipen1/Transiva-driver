@@ -59,8 +59,9 @@ public final class FoodGroupDriverActivity extends Activity {
         }
     }
 
-    @Override protected void onResume() { super.onResume(); visible = true; render(); refresh(true); }
+    @Override protected void onResume() { super.onResume(); ui.queueBadge.resume(); visible = true; render(); refresh(true); }
     @Override protected void onPause() {
+        ui.queueBadge.pause();
         visible = false;
         main.removeCallbacks(poll);
         if (locationRequest != null) {

@@ -19,7 +19,11 @@ public class TransivaDriverApplication extends Application implements Applicatio
     private boolean restoreBubbleOnStart = true;
 
     static boolean hasResumedActivity() { return currentActivity.get() != null; }
-    static boolean dashboardResumed() { return currentActivity.get() instanceof DriverDashboardActivity; }
+    static boolean offerMonitorResumed() {
+        Activity activity = currentActivity.get();
+        return activity instanceof DriverDashboardActivity || activity instanceof DriverTripActivity
+                || activity instanceof FoodGroupDriverActivity;
+    }
 
     public static Context getAppContext() {
         return appContext;

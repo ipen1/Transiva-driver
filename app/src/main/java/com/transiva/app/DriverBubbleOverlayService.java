@@ -93,7 +93,7 @@ public final class DriverBubbleOverlayService extends Service {
     }
 
     private void syncAvailableOffers(boolean hasOrders) {
-        if (!DriverBubbleController.eligible(this) || TransivaDriverApplication.dashboardResumed()) return;
+        if (!DriverBubbleController.eligible(this) || TransivaDriverApplication.offerMonitorResumed()) return;
         long elapsed = android.os.SystemClock.elapsedRealtime();
         if (syncingOffers || elapsed < nextOfferSync) return;
         SessionManager session = new SessionManager(this);

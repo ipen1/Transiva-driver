@@ -55,7 +55,7 @@ public final class DriverTripDetailsActivity extends DriverTripActivity {
         toolbarRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout.LayoutParams queue = new LinearLayout.LayoutParams(dp(44), dp(44));
         queue.setMarginEnd(dp(4));
-        toolbarRow.addView(DriverOrderCardActions.queue(this), queue);
+        toolbarRow.addView(DriverOrderCardActions.queue(this, queueBadge), queue);
         toolbar.addView(toolbarRow, new LinearLayout.LayoutParams(-1, -2));
         screen.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
 

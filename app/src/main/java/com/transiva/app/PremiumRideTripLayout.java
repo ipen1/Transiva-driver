@@ -79,7 +79,7 @@ final class PremiumRideTripLayout {
         });
         LinearLayout.LayoutParams queueParams = new LinearLayout.LayoutParams(dp(44), dp(44));
         queueParams.setMarginStart(dp(4));
-        toolbar.addView(DriverOrderCardActions.queue(host), queueParams);
+        toolbar.addView(DriverOrderCardActions.queue(host, host.queueBadge), queueParams);
         toolbar.addView(more, new LinearLayout.LayoutParams(dp(44), dp(48)));
         overlay.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
 

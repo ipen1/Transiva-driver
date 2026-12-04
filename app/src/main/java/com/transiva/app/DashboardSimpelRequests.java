@@ -136,6 +136,12 @@ final class DashboardSimpelRequests {
         reject.setEnabled(remaining > 0 && !busy);
     }
 
+    static boolean actionable(JSONObject request, long now) {
+        return request != null && "trans_simpel".equals(request.optString("service"))
+                && "pending".equals(request.optString("state")) && !request.optString("id").isEmpty()
+                && request.optLong("expires_epoch") > now;
+    }
+
     private static long seconds(JSONObject request) {
         return request.optLong("expires_epoch") - System.currentTimeMillis() / 1000L;
     }
@@ -194,12 +200,10 @@ final class DashboardSimpelRequests {
         busy = false;
         if (online && contacts != null) {
             pending.clear();
+            long now = System.currentTimeMillis() / 1000L;
             for (int i = 0; i < contacts.length(); i++) {
                 JSONObject entry = contacts.optJSONObject(i);
-                if (entry == null || !"trans_simpel".equals(entry.optString("service"))
-                        || !"pending".equals(entry.optString("state")) || seconds(entry) <= 0) continue;
-                String id = entry.optString("id");
-                if (!id.isEmpty()) pending.put(KEY_PREFIX + id, entry);
+                if (actionable(entry, now)) pending.put(KEY_PREFIX + entry.optString("id"), entry);
             }
             if (!contains(KEY_PREFIX + preferredId) && !refreshAgain) preferredId = "";
             onChanged.run();
