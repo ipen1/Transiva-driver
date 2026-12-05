@@ -56,6 +56,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
     private JSONArray groupSnapshot;
     private LinearLayout contactRows;
     private TextView offerEmpty;
+    private View emptyTile;
     private final java.util.Map<String, View> cards = new java.util.HashMap<>();
     private final java.util.Map<String, String> cardSnapshots = new java.util.HashMap<>();
     private final java.util.Set<String> expanded = new java.util.HashSet<>();
@@ -89,11 +90,20 @@ public final class DriverFloatingOrdersActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
-        rows.setPadding(dp(10), dp(6), dp(10), dp(12));
+        rows.setPadding(dp(14),dp(10),dp(14),dp(12));
         heading("Order mengambang", 0);
-        offerEmpty = muted("Memuat antrean…", 14);
-        offerEmpty.setOnClickListener(v -> fetchNow());
-        rows.addView(offerEmpty);
+        LinearLayout empty=new LinearLayout(this);
+        empty.setGravity(Gravity.CENTER_VERTICAL);
+        empty.setPadding(dp(9),dp(7),dp(9),dp(7));
+        empty.setMinimumHeight(dp(48));
+        empty.setBackground(ripple(DriverThemeTokens.surface(this),DriverThemeTokens.border(this),13));
+        empty.addView(icon(R.drawable.ic_map_layers,DriverThemeTokens.textMuted(this)),
+                new LinearLayout.LayoutParams(dp(36),dp(36)));
+        offerEmpty=muted("Memuat antrean…",13);
+        empty.addView(offerEmpty,new LinearLayout.LayoutParams(0,-2,1));
+        empty.setOnClickListener(v -> fetchNow());
+        emptyTile=empty;
+        rows.addView(empty);
         for (int i = 0; i < SECTION_TITLES.length; i++) {
             sectionTitles[i] = heading(SECTION_TITLES[i], 6);
             offerRows[i] = column();
@@ -270,9 +280,9 @@ public final class DriverFloatingOrdersActivity extends Activity {
         previousPage.setVisibility(page > 0 ? View.VISIBLE : View.GONE);
         nextPage.setVisibility(orders != null && orders.optInt("history_page") == page
                 && orders.optBoolean("history_more") ? View.VISIBLE : View.GONE);
-        offerEmpty.setVisibility(visibleOrders.isEmpty() ? View.VISIBLE : View.GONE);
+        emptyTile.setVisibility(visibleOrders.isEmpty() ? View.VISIBLE : View.GONE);
         offerEmpty.setText(offers == null ? "Ketuk untuk muat antrean" : "Belum ada tawaran atau order dalam antrean.");
-        offerEmpty.setClickable(offers == null);
+        emptyTile.setClickable(offers == null);
         for (String key : new java.util.HashSet<>(cards.keySet())) {
             if (visibleOrders.containsKey(key)) continue;
             detach(cards.remove(key));
@@ -344,24 +354,22 @@ public final class DriverFloatingOrdersActivity extends Activity {
             JSONObject item = liveContacts.optJSONObject(i);
             boolean waiting = item.optBoolean("waiting_driver");
             String service = "trans_simpel".equals(item.optString("service")) ? "Trans Simpel" : "TransSend";
-            String detail = CallPeerIdentity.first(item.optString("peer_name"), "Pelanggan");
-            JSONObject brief = item.optJSONObject("tiva_brief");
-            if (brief != null) {
-                String title = brief.optString("title");
-                long authorizedTotal = brief.optLong("authorized_total");
-                if (!title.isEmpty()) detail += "\n" + title;
-                if (authorizedTotal > 0) detail += " · " + money(authorizedTotal);
-                String preview = brief.optString("detail").trim();
-                if (!preview.isEmpty()) detail += "\n" + preview;
+            String details=CallPeerIdentity.first(item.optString("peer_name"),"Pelanggan");
+            JSONObject brief=item.optJSONObject("tiva_brief");
+            long fare=0;
+            if (brief!=null) {
+                String title=brief.optString("title");
+                if (!title.isEmpty()) details+=" · "+title;
+                fare=brief.optLong("authorized_total");
             }
-            if (waiting) detail += "\nMenunggu slot perjalanan";
-            listLink(service, detail, true, () -> startActivity(new Intent(this, DriverTransSendContactsActivity.class)
-                    .putExtra("focus_contact", item.optString("id"))));
+            if (waiting) details+="\nMenunggu slot perjalanan";
+            listLink(service,details,true,fare,() -> startActivity(new Intent(this,DriverTransSendContactsActivity.class)
+                    .putExtra("focus_contact",item.optString("id"))));
             pending++;
         }
         String requests = liveContacts == null ? "Memuat permintaan…"
                 : pending == 0 ? "Belum ada permintaan baru" : pending + " permintaan";
-        listLink("Daftar permintaan", requests, false,
+        listLink("Daftar permintaan", requests, false, 0,
                 () -> startActivity(new Intent(this, DriverTransSendContactsActivity.class)));
     }
 
@@ -535,29 +543,52 @@ public final class DriverFloatingOrdersActivity extends Activity {
         return title;
     }
 
-    private void listLink(String title, String detail, boolean service, Runnable open) {
+    private void listLink(String title, String detail, boolean service, long fare, Runnable open) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(46));
         row.setPadding(dp(10), dp(5), dp(10), dp(5));
         row.setBackground(ripple(DriverThemeTokens.surface(this), DriverThemeTokens.border(this), 13));
+        boolean dark=DriverThemeTokens.isDark(this);
+        int accent=service ? serviceColor(title,dark) : DriverThemeTokens.accent(this);
+        android.widget.ImageView emblem=icon(service && "Trans Simpel".equals(title)
+                ? R.drawable.ic_simpel_scooter : R.drawable.ic_simpel_requests,accent);
+        emblem.setBackground(surface(service ? (dark ? 0xff282039 : 0xfff2ebfc) : DriverThemeTokens.surfaceAlt(this),0,9));
+        LinearLayout.LayoutParams emblemSize=new LinearLayout.LayoutParams(dp(36),dp(36));
+        emblemSize.setMarginEnd(dp(9));
+        row.addView(emblem,emblemSize);
         LinearLayout copy = column();
         if (service) {
-            boolean dark = DriverThemeTokens.isDark(this);
-            int color = serviceColor(title, dark);
+            int color = accent;
             copy.addView(new FloatingOrderServiceTitle(this, title, color,
                     androidx.core.graphics.ColorUtils.blendARGB(color, dark ? Color.WHITE : 0xff192645, .34f)));
         } else copy.addView(text(title, 15, true));
         TextView description = muted(detail, 12);
         description.setMaxLines(2);
         description.setEllipsize(TextUtils.TruncateAt.END);
+        if (!service && !detail.startsWith("Belum") && !detail.startsWith("Memuat")) description.setTextColor(accent);
         copy.addView(description);
         row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+        if (fare>0) {
+            TextView price=text(money(fare),13,true);
+            price.setTextColor(dark ? 0xffffcd80 : 0xff865013);
+            price.setPadding(dp(7),0,dp(6),0);
+            row.addView(price);
+        }
         TextView chevron = text("›", 22, true);
         chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(chevron);
         row.setOnClickListener(v -> open.run());
         contactRows.addView(row, cardLayout());
+    }
+
+    private android.widget.ImageView icon(int resource,int tint) {
+        android.widget.ImageView view=new android.widget.ImageView(this);
+        view.setImageResource(resource);
+        view.setColorFilter(tint);
+        view.setPadding(dp(8),dp(8),dp(8),dp(8));
+        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return view;
     }
 
     private LinearLayout.LayoutParams cardLayout() {

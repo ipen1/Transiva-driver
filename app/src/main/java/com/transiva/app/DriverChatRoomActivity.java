@@ -54,7 +54,7 @@ import java.util.Date;
 import java.util.Locale;
 public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
     private TransSimpelRoutePanel simpelPanel;
-    private LinearLayout chatRoot;
+    private LinearLayout chatRoot,chatHeader;
     private View routeAnchor;
     private boolean chatResumed;
 
@@ -130,6 +130,7 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
 
     private void attachRoutePanel() {
         if (simpelPanel==null || routeAnchor==null) return;
+        if (chatHeader!=null) chatChrome.styleSimpelBar(chatHeader);
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
         params.topMargin=dp(5);
         chatRoot.addView(simpelPanel.view(),chatRoot.indexOfChild(routeAnchor)+1,params);
@@ -195,6 +196,7 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
         page.addView(root, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout header = new LinearLayout(this);
+        chatHeader=header;
         chatChrome.styleBar(header);
         chatChrome.addHeaderAction(header, "back", "Kembali").setOnClickListener(v -> finish());
 

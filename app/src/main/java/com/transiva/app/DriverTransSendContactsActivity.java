@@ -1,9 +1,7 @@
 package com.transiva.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
@@ -39,25 +37,42 @@ public final class DriverTransSendContactsActivity extends Activity {
         scope = new DriverUiScope(this);
         session = new SessionManager(this);
         if (!scope.alive()) { finish(); return; }
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), dp(12), dp(16), dp(16));
-        content.setBackgroundColor(Color.parseColor("#F3F8FF"));
-        scroll.addView(content);
-        TextView heading=label("Permintaan Trans Simpel",22);
-        heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        content.addView(heading);
-        state = label("Memuat permintaan…", 14);
-        content.addView(state);
-        LinearLayout actions = new LinearLayout(this);
-        addAction(actions,"‹ Kembali",this::finish,false);
-        addAction(actions,"Perbarui",this::refresh,false);
-        content.addView(actions);
-        rows = new LinearLayout(this);
+        DriverSystemBars.setStatusBarColor(this,DriverThemeTokens.background(this));
+        LinearLayout root=new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(DriverThemeTokens.background(this));
+        LinearLayout toolbar=new LinearLayout(this);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back=label("‹",30);
+        back.setContentDescription("Kembali");
+        back.setGravity(Gravity.CENTER);
+        back.setOnClickListener(v -> finish());
+        toolbar.addView(back,new LinearLayout.LayoutParams(dp(48),dp(52)));
+
+        LinearLayout titles=new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        TextView heading=label("Permintaan Trans Simpel",17);
+        heading.setTypeface(null,Typeface.BOLD);
+        titles.addView(heading);
+        state=label("Memuat permintaan…",12);
+        state.setTextColor(DriverThemeTokens.textSecondary(this));
+        titles.addView(state);
+        toolbar.addView(titles,new LinearLayout.LayoutParams(0,-2,1));
+        ImageView reload=emblem(R.drawable.ic_simpel_refresh,DriverThemeTokens.textPrimary(this));
+        reload.setContentDescription("Perbarui");
+        reload.setOnClickListener(v -> refresh());
+        LinearLayout.LayoutParams reloadSize=new LinearLayout.LayoutParams(dp(44),dp(44));
+        reloadSize.setMarginEnd(dp(14));
+        toolbar.addView(reload,reloadSize);
+        root.addView(toolbar,new LinearLayout.LayoutParams(-1,-2));
+
+        ScrollView scroll=new ScrollView(this);
+        rows=new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
-        content.addView(rows);
-        setContentView(scroll);
+        rows.setPadding(dp(14),dp(7),dp(14),dp(14));
+        scroll.addView(rows);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        setContentView(root);
         DriverAppSettings.apply(this);
     }
 
@@ -146,7 +161,7 @@ public final class DriverTransSendContactsActivity extends Activity {
             LinearLayout card=new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(dp(12),dp(11),dp(12),dp(8));
-            card.setBackground(surface(0xFFFFFFFF,0xFFD8E5F3,16));
+            card.setBackground(surface(DriverThemeTokens.surface(this),DriverThemeTokens.border(this),15));
             LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(-1,-2);
             cardParams.topMargin=dp(8);
             rows.addView(card,cardParams);
@@ -155,9 +170,9 @@ public final class DriverTransSendContactsActivity extends Activity {
             identity.setGravity(Gravity.CENTER_VERTICAL);
             card.addView(identity);
             FrameLayout avatar=new FrameLayout(this);
-            avatar.setBackground(surface(0xFFE7F0FF,0xFFE7F0FF,23));
+            avatar.setBackground(surface(DriverThemeTokens.surfaceAlt(this),0,21));
             avatar.setClipToOutline(true);
-            identity.addView(avatar,new LinearLayout.LayoutParams(dp(46),dp(46)));
+            identity.addView(avatar,new LinearLayout.LayoutParams(dp(42),dp(42)));
             TextView initial=label(name.isEmpty()?"C":name.substring(0,name.offsetByCodePoints(0,1)).toUpperCase(Locale.ROOT),18);
             initial.setGravity(Gravity.CENTER);
             avatar.addView(initial,new FrameLayout.LayoutParams(-1,-1));
@@ -184,22 +199,47 @@ public final class DriverTransSendContactsActivity extends Activity {
                 format.setMaximumFractionDigits(2);
                 rating="★ "+format.format(entry.optDouble("peer_rating"))+" ("+reviews+")";
             }
-            details.addView(label(rating,12));
-            TextView status=label(accepted?"Chat aktif":"Menunggu jawaban",12);
-            status.setTextColor(accepted?0xFF096749:0xFF164C9C);
-            details.addView(status);
+            boolean dark=DriverThemeTokens.isDark(this);
+            TextView score=label(rating,12);
+            if (reviews>0) score.setTextColor(dark ? 0xffffcd7a : 0xff865013);
+            details.addView(score);
+            TextView status=label(accepted?"Chat aktif":"Menunggu jawaban",11);
+            status.setGravity(Gravity.CENTER);
+            status.setPadding(dp(7),dp(5),dp(7),dp(5));
+            status.setTextColor(accepted ? (dark ? 0xffa0efd0 : 0xff096749) : (dark ? 0xffffd087 : 0xff774613));
+            status.setBackground(surface(accepted ? (dark ? 0xff153c32 : 0xffe3f5ee)
+                    : (dark ? 0xff41301b : 0xffffefda),0,12));
+            identity.addView(status,new LinearLayout.LayoutParams(-2,-2));
 
             JSONObject brief=entry.optJSONObject("tiva_brief");
             if (brief!=null) {
-                String detail=brief.optString("detail");
-                TextView request=label("Tiva AI · "+brief.optString("title")+(detail.isEmpty()?"":"\n"+detail),13);
-                request.setPadding(0,dp(8),0,0);
-                request.setMaxLines(3);
+                LinearLayout detailRow=new LinearLayout(this);
+                detailRow.setGravity(Gravity.CENTER_VERTICAL);
+                detailRow.setMinimumHeight(dp(48));
+                detailRow.setPadding(dp(5),dp(3),dp(8),dp(3));
+                detailRow.setBackground(surface(DriverThemeTokens.surfaceAlt(this),0,10));
+                ImageView serviceIcon=emblem("Trans Simpel".equals(service)
+                        ? R.drawable.ic_simpel_scooter : R.drawable.ic_simpel_requests,DriverThemeTokens.accent(this));
+                detailRow.addView(serviceIcon,new LinearLayout.LayoutParams(dp(34),dp(34)));
+                LinearLayout copy=new LinearLayout(this);
+                copy.setOrientation(LinearLayout.VERTICAL);
+                copy.setPadding(dp(7),0,dp(5),0);
+                TextView request=label(brief.optString("title",service),14);
+                request.setTypeface(null,Typeface.BOLD);
+                request.setMaxLines(2);
                 request.setEllipsize(TextUtils.TruncateAt.END);
-                card.addView(request);
-                LinearLayout history=new LinearLayout(this);
-                card.addView(history);
-                addAction(history,"Detail pesanan",()->TivaSimpelBrief.show(this,brief,null),false);
+                copy.addView(request);
+                TextView via=label("Tiva AI",11);
+                via.setTextColor(DriverThemeTokens.textSecondary(this));
+                copy.addView(via);
+                detailRow.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+                TextView detail=label("Detail pesanan  ›",12);
+                detail.setTextColor(DriverThemeTokens.accent(this));
+                detailRow.addView(detail);
+                detailRow.setOnClickListener(v -> TivaSimpelBrief.show(this,brief,null));
+                LinearLayout.LayoutParams detailSize=new LinearLayout.LayoutParams(-1,-2);
+                detailSize.topMargin=dp(10);
+                card.addView(detailRow,detailSize);
             }
             LinearLayout actions=new LinearLayout(this);
             actions.setGravity(Gravity.END);
@@ -209,7 +249,7 @@ public final class DriverTransSendContactsActivity extends Activity {
             } else {
                 String id=entry.optString("id");
                 addAction(actions,"Tolak",()->request("reject",id),false);
-                addAction(actions,"Terima",()->new AlertDialog.Builder(this)
+                addAction(actions,"✓  Terima",()->PremiumDialogs.builder(this)
                         .setTitle("Terima permintaan "+service+"?")
                         .setMessage("Jika customer memesan saat Anda tersedia, pesanan langsung masuk ke pesanan aktif.")
                         .setNegativeButton("Kembali",null)
@@ -257,15 +297,24 @@ public final class DriverTransSendContactsActivity extends Activity {
         TextView label = new TextView(this);
         label.setText(value);
         label.setTextSize(size);
-        label.setTextColor(Color.parseColor("#103769"));
+        label.setTextColor(DriverThemeTokens.textPrimary(this));
         return label;
+    }
+
+    private ImageView emblem(int resource,int color) {
+        ImageView image=new ImageView(this);
+        image.setImageResource(resource);
+        image.setColorFilter(color);
+        image.setPadding(dp(8),dp(8),dp(8),dp(8));
+        image.setBackground(surface(DriverThemeTokens.surfaceAlt(this),0,10));
+        return image;
     }
 
     private GradientDrawable surface(int fill,int stroke,int radius) {
         GradientDrawable background=new GradientDrawable();
         background.setColor(fill);
         background.setCornerRadius(dp(radius));
-        background.setStroke(dp(1),stroke);
+        if (stroke!=0) background.setStroke(dp(1),stroke);
         return background;
     }
 
@@ -274,13 +323,18 @@ public final class DriverTransSendContactsActivity extends Activity {
         button.setAllCaps(false);
         button.setText(label);
         button.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        button.setTextColor(primary?0xFFFFFFFF:0xFF164C9C);
-        int fill=primary?0xFF075DCF:0xFFEAF2FE;
+        boolean dark=DriverThemeTokens.isDark(this);
+        button.setTextColor(primary ? 0xffffffff : dark ? 0xffffa89e : 0xff9a302a);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        int fill=primary?0xff0963c5:DriverThemeTokens.surfaceAlt(this);
         button.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x33087ADF),surface(fill,fill,11),null));
+                android.content.res.ColorStateList.valueOf(0x33087ADF),
+                surface(fill,primary ? 0 : DriverThemeTokens.border(this),10),null));
         button.setOnClickListener(v->click.run());
-        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-2,dp(44));
-        params.setMargins(dp(6),dp(6),0,0);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,dp(46),1);
+        params.setMarginStart(row.getChildCount()>0 ? dp(8) : 0);
+        params.topMargin=dp(9);
         row.addView(button,params);
     }
 }

@@ -56,6 +56,12 @@ final class ChatRoomChrome {
         bar.setBackground(surface(0xff006bf0, 0xff072758, 14, 0));
     }
 
+    void styleSimpelBar(LinearLayout bar) {
+        bar.setPadding(dp(3),dp(2),dp(3),dp(2));
+        bar.setBackground(dark ? surface(0xff142235,0xff0c1727,13,0xff294562)
+                : surface(0xff1265ce,0xff0c3e84,13,0));
+    }
+
     Button addHeaderAction(LinearLayout header, String icon, String description) {
         Action button = new Action(icon, description, 0xffffffff);
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30ffffff),

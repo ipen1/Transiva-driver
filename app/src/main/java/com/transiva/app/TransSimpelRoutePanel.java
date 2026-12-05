@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -126,13 +127,13 @@ final class TransSimpelRoutePanel {
         TextView title=routeTitle;
         title.setText("Atur rute");
         title.setTextColor(DriverThemeTokens.textPrimary(activity));
-        title.setTextSize(15);
+        title.setTextSize(14);
         title.setMaxLines(3);
         title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         routeGrip = button("Tutup detail  ↑", () -> setExpanded(!expanded));
         routeGrip.setTextSize(12);
         routeGrip.setPadding(dp(8),0,dp(8),0);
-        routeGrip.setMinHeight(dp(48));
+        routeGrip.setMinHeight(dp(44));
         heading.addView(routeGrip,new LinearLayout.LayoutParams(-2,-2));
         LinearLayout.LayoutParams titleSize=new LinearLayout.LayoutParams(0,-2,1);
         titleSize.setMarginStart(dp(8));
@@ -166,7 +167,11 @@ final class TransSimpelRoutePanel {
             mapBoundsKey = "";
             paintMap();
         });
-        routeTools.addView(fitRoute, new LinearLayout.LayoutParams(0,-2,1));
+        routeTools.addView(fitRoute,new LinearLayout.LayoutParams(0,-2,1));
+        for (Button tool : new Button[]{briefButton,mapToggle,fitRoute}) {
+            styleInline(tool,false);
+            tool.setTextSize(12);
+        }
         tripAction=button("Perbarui status",this::advanceTrip);
         style(tripAction,"#0A57B6","#FFFFFF");
         tripAction.setTextSize(11);
@@ -325,7 +330,11 @@ final class TransSimpelRoutePanel {
         mapView=map;
         map.onCreate(null);
         int height=Math.max(112,Math.min(165,activity.getResources().getConfiguration().screenHeightDp/4));
-        view.addView(map,1,new LinearLayout.LayoutParams(-1,dp(height)));
+        map.setBackground(surface(DriverThemeTokens.surfaceAlt(activity),DriverThemeTokens.border(activity)));
+        map.setClipToOutline(true);
+        LinearLayout.LayoutParams mapSize=new LinearLayout.LayoutParams(-1,dp(height));
+        mapSize.bottomMargin=dp(6);
+        view.addView(map,1,mapSize);
         map.onStart();
         if(active)map.onResume();
         map.getMapAsync(google->{
@@ -520,13 +529,12 @@ final class TransSimpelRoutePanel {
     private TextView addressLine(String title,String icon,String key) {
         TextView line=new TextView(activity);
         line.setTextColor(DriverThemeTokens.textSecondary(activity));
-        line.setTextSize(13);
+        line.setTextSize(12);
         line.setMaxLines(2);
         line.setEllipsize(TextUtils.TruncateAt.END);
         line.setGravity(android.view.Gravity.CENTER_VERTICAL);
         line.setMinHeight(dp(44));
-        line.setBackground(surface(DriverThemeTokens.surfaceAlt(activity),DriverThemeTokens.border(activity)));
-        line.setPadding(dp(6),dp(4),dp(4),dp(4));
+        line.setPadding(dp(7),dp(4),dp(4),dp(4));
         line.setOnClickListener(v->{
             if (route!=null && canEditPoint("pickup".equals(key)?PICKUP:"stop".equals(key)?STOP:DELIVERY)
                     && !("pickup".equals(key) && "food".equals(kind()))) {
@@ -539,27 +547,52 @@ final class TransSimpelRoutePanel {
         });
         line.setTag(icon+"  "+title);
         LinearLayout card = new LinearLayout(activity);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(surface(DriverThemeTokens.surfaceAlt(activity), DriverThemeTokens.border(activity)));
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(surface(DriverThemeTokens.surface(activity),DriverThemeTokens.border(activity)));
         LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
         cardParams.bottomMargin = dp(5);
         view.addView(card, cardParams);
-        card.addView(line, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(line,new LinearLayout.LayoutParams(0,-2,1));
         if (!"stop".equals(key)) {
-            LinearLayout actions = new LinearLayout(activity);
-            actions.setPadding(dp(5), 0, dp(5), dp(3));
-            Button correct = button("Perbaiki lokasi", () -> openPicker("pickup".equals(key) ? PICKUP : DELIVERY));
-            Button navigation = button("Navigasi", () -> navigate(key));
-            style(navigation, "#0A57B6", "#FFFFFF");
-            correct.setContentDescription("Perbaiki lokasi " + title.toLowerCase(Locale.ROOT));
-            navigation.setContentDescription("Navigasi ke " + title.toLowerCase(Locale.ROOT));
-            actions.addView(correct, new LinearLayout.LayoutParams(0, -2, 1));
-            actions.addView(navigation, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout actions=new LinearLayout(activity);
+            actions.setGravity(Gravity.CENTER_VERTICAL);
+            actions.setPadding(0,dp(3),dp(4),dp(3));
+            Button correct=button("Perbaiki",() -> openPicker("pickup".equals(key) ? PICKUP : DELIVERY));
+            Button navigation=button("Navigasi",() -> navigate(key));
+            addPointIcon(correct,R.drawable.ic_trip_correct_location);
+            addPointIcon(navigation,R.drawable.ic_food_navigation);
+            styleInline(correct,false);
+            styleInline(navigation,false);
+            correct.setContentDescription("Perbaiki lokasi "+title.toLowerCase(Locale.ROOT));
+            navigation.setContentDescription("Navigasi ke "+title.toLowerCase(Locale.ROOT));
+            actions.addView(correct,new LinearLayout.LayoutParams(-2,-2));
+            LinearLayout.LayoutParams navSize=new LinearLayout.LayoutParams(-2,-2);
+            navSize.setMarginStart(dp(4));
+            actions.addView(navigation,navSize);
             actions.setVisibility(View.GONE);
-            card.addView(actions, new LinearLayout.LayoutParams(-1, -2));
-            pointActions.put(key, actions);
+            card.addView(actions,new LinearLayout.LayoutParams(-2,-2));
+            pointActions.put(key,actions);
         }
         return line;
+    }
+
+    private void addPointIcon(Button button,int resource) {
+        android.graphics.drawable.Drawable icon=activity.getDrawable(resource).mutate();
+        icon.setBounds(0,0,dp(16),dp(16));
+        button.setCompoundDrawables(null,icon,null,null);
+        button.setCompoundDrawablePadding(dp(2));
+    }
+
+    private void styleInline(Button button,boolean primary) {
+        int ink=primary ? Color.WHITE : DriverThemeTokens.textPrimary(activity);
+        int fill=primary ? 0xff0a5fc8 : DriverThemeTokens.surfaceAlt(activity);
+        button.setTextColor(ink);
+        button.setTextSize(11);
+        button.setMinHeight(dp(44));
+        button.setPadding(dp(6),dp(4),dp(6),dp(4));
+        button.setCompoundDrawableTintList(ColorStateList.valueOf(ink));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x335697e8),
+                surface(fill,primary ? fill : DriverThemeTokens.border(activity)),null));
     }
 
     private void navigate(String key) {
@@ -672,6 +705,7 @@ final class TransSimpelRoutePanel {
         addStop.setText(editable && hasStop ? "Ubah titik singgah" : "+ Tambah persinggahan");
         addStop.setEnabled(!busy);
         showAddress(deliveryAddress,"delivery");
+        boolean towardDropoff="picked_up".equals(phase) || "on_delivery".equals(phase) || "arrived_delivery".equals(phase);
         for (String point : new String[]{"pickup", "delivery"}) {
             LinearLayout actions = pointActions.get(point);
             JSONObject place = route.optJSONObject(point);
@@ -680,6 +714,7 @@ final class TransSimpelRoutePanel {
             View correct = actions.getChildAt(0);
             correct.setEnabled(!busy && canEditPoint("pickup".equals(point) ? PICKUP : DELIVERY));
             correct.setAlpha(correct.isEnabled() ? 1f : .55f);
+            styleInline((Button)actions.getChildAt(1),(towardDropoff ? "delivery" : "pickup").equals(point));
         }
         summary.setText(amount>0?(food?"Total makanan + ongkir":ordered?"Total":"Estimasi")+"  Rp "
                 +NumberFormat.getIntegerInstance(new Locale("id","ID")).format(amount)+paymentLabel():"");
