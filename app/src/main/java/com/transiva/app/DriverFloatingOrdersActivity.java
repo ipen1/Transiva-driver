@@ -227,7 +227,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
     }
 
     private static final String[] CARD_FIELDS = {
-            "id", "source", "order_type", "service_name", "queued", "queue_position", "floating_state",
+            "id", "source", "order_type", "service_name", "queued", "queue_position", "queue_room_id", "floating_state",
             "pickup_address", "delivery_address", "destination_address", "customer_name", "accepted_driver_name",
             "price", "boost_amount", "boost_base", "order_id", "order_reference",
             "group_trip_id", "state", "note", "customer_note", "order_note", "item_name", "item_category",
@@ -300,11 +300,12 @@ public final class DriverFloatingOrdersActivity extends Activity {
             int section = !DriverOrderCardContent.groupId(order).isEmpty() ? 3
                     : order.optBoolean("redacted") ? 2
                     : "taken".equals(state) ? 1 : 0;
-            String fingerprint = state + ":" + reserve + ":" + (acceptingKey.equals(key) || verifyingKeys.contains(key)) + ":" + display;
+            boolean secondTrip = active == 1 && !reserve;
+            String fingerprint = state + ":" + reserve + ":" + secondTrip + ":" + (acceptingKey.equals(key) || verifyingKeys.contains(key)) + ":" + display;
             View card = cards.get(key);
             if (!fingerprint.equals(cardSnapshots.get(key))) {
                 if (card != null) detach(card);
-                card = offerCard(order, key, state, reserve);
+                card = offerCard(order, key, state, reserve, secondTrip);
                 cards.put(key, card);
                 cardSnapshots.put(key, fingerprint);
             }
@@ -380,7 +381,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
         }
     }
 
-    private View offerCard(JSONObject order, String key, String state, boolean reserve) {
+    private View offerCard(JSONObject order, String key, String state, boolean reserve, boolean secondTrip) {
         boolean queued = order.optBoolean("queued");
         boolean dark = DriverThemeTokens.isDark(this);
         String group = DriverOrderCardContent.groupId(order);
@@ -452,15 +453,23 @@ public final class DriverFloatingOrdersActivity extends Activity {
             gap.setMarginStart(dp(4));
             actions.addView(open, gap);
         } else if (taken) {
-            TextView label = text("Sudah diambil", 11, true);
-            label.setTextColor(color);
-            label.setPadding(dp(6), dp(4), dp(5), dp(4));
+            TextView label = queued && !order.optString("queue_room_id").isEmpty()
+                    ? DriverOrderCardActions.control(this, "Chat") : text("Sudah diambil", 11, true);
+            if (queued && !order.optString("queue_room_id").isEmpty()) {
+                label.setOnClickListener(v -> startActivity(new Intent(this, DriverChatRoomActivity.class)
+                        .putExtra("order_id", CallPeerIdentity.first(order.optString("order_reference"), order.optString("order_id")))
+                        .putExtra("order_db_id", order.optString("id")).putExtra("order_source", order.optString("source"))
+                        .putExtra("room_id", order.optString("queue_room_id")).putExtra("order_status", "floating_queued")
+                        .putExtra("order_type", content.service).putExtra("participant_name", order.optString("customer_name"))));
+            }
             actions.addView(label);
         } else if ("available".equals(state) || "searching".equals(state)) {
             boolean submitting = acceptingKey.equals(key) || verifyingKeys.contains(key);
             TextView action = text(submitting ? "Memastikan…" : reserve ? "Antrekan" : "Terima", 12, true);
             action.setEnabled(!submitting);
-            action.setContentDescription(submitting ? "Memastikan pesanan" : reserve ? "Terima ke antrean" : "Terima order");
+            action.setContentDescription(submitting ? "Memastikan pesanan" : reserve ? "Terima ke antrean"
+                    : secondTrip ? "Terima, jadikan orderan kedua" : "Terima order");
+            if (secondTrip && !submitting) card.addView(muted("Jadikan orderan kedua", 11));
             action.setTextColor(Color.WHITE);
             action.setGravity(Gravity.CENTER);
             action.setPadding(dp(9), 0, dp(9), 0);
@@ -664,10 +673,15 @@ public final class DriverFloatingOrdersActivity extends Activity {
                 offer.put("floating_state", "taken")
                         .put("queued", result.optBoolean("queued"))
                         .put("queue_position", result.optInt("queue_position"))
+                        .put("queue_room_id", result.optString("queue_room_id"))
                         .put("accepted_driver_name", CallPeerIdentity.first(session.getName(), session.getUsername()));
                 offer.remove("offer_action_token");
                 if (!result.optBoolean("queued") && result.has("active_count")) {
                     orders.put("active_count", result.optInt("active_count"));
+                    if (session.get("current_order_id").isEmpty()) {
+                        session.put("current_order_source", offer.optString("source"));
+                        session.put("current_order_id", offer.optString("id"));
+                    }
                 }
             } catch (org.json.JSONException invalid) {
                 // The next authoritative snapshot restores the card state.

@@ -17,6 +17,7 @@ final class DriverMapStatusBar {
     private final DriverDashboardActivity host;
     private final TextView status;
     private final TextView balance;
+    private final android.widget.ImageView walletIcon;
     private final TextView warning;
     private ValueAnimator pulse;
     private boolean resumed;
@@ -33,7 +34,12 @@ final class DriverMapStatusBar {
 
         LinearLayout wallet = new LinearLayout(host);
         wallet.setGravity(Gravity.CENTER);
-        wallet.setPadding(dp(7), 0, dp(7), 0);
+        wallet.setPadding(dp(8), 0, dp(8), 0);
+        walletIcon = new android.widget.ImageView(host);
+        walletIcon.setImageResource(R.drawable.ic_dashboard_wallet);
+        android.widget.LinearLayout.LayoutParams walletIconSize = new android.widget.LinearLayout.LayoutParams(dp(17), dp(17));
+        walletIconSize.setMarginEnd(dp(5));
+        wallet.addView(walletIcon, walletIconSize);
         balance = host.text("—", 12, "#64748B", true);
         balance.setSingleLine(true);
         wallet.addView(balance);
@@ -44,7 +50,7 @@ final class DriverMapStatusBar {
         icon.setMarginStart(dp(4));
         wallet.addView(warning, icon);
         warning.setVisibility(android.view.View.GONE);
-        LinearLayout.LayoutParams walletSize = new LinearLayout.LayoutParams(-2, dp(33));
+        LinearLayout.LayoutParams walletSize = new LinearLayout.LayoutParams(-2, dp(28));
         walletSize.setMarginEnd(dp(6));
         row.addView(wallet, walletSize);
 
@@ -57,15 +63,16 @@ final class DriverMapStatusBar {
         status.setOnClickListener(view -> {
             if (ready && host.onlineSwitch.isEnabled()) host.onlineSwitch.performClick();
         });
-        row.addView(status, new LinearLayout.LayoutParams(-2, dp(48)));
+        row.addView(status, new LinearLayout.LayoutParams(-2, dp(44)));
     }
 
     void present(boolean online, long amount) {
         ready = true;
         int color = online ? 0xff095cb9 : 0xffb42330;
-        status.setText(online ? "Online" : "Offline");
+        status.setText(online ? "● Online" : "● Offline");
         status.setContentDescription(online ? "Online. Ketuk untuk offline" : "Offline. Ketuk untuk online");
-        status.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44ffffff), pill(color, color), null));
+        status.setBackground(new android.graphics.drawable.InsetDrawable(
+                new RippleDrawable(ColorStateList.valueOf(0x44ffffff), pill(color, color), null), 0, dp(8), 0, dp(8)));
         updateEnabled();
 
         critical = amount <= 5000;
@@ -78,7 +85,8 @@ final class DriverMapStatusBar {
         balance.setText(amountText);
         balance.setTextColor(ink);
         balance.setContentDescription("Saldo " + amountText + (critical ? ", saldo kritis" : ""));
-        ((LinearLayout) balance.getParent()).setBackground(pill(fill, ink));
+        walletIcon.setImageTintList(ColorStateList.valueOf(ink));
+        ((LinearLayout) balance.getParent()).setBackground(DriverNavigationUi.roundRect(fill, dp(15)));
         warning.setVisibility(critical ? android.view.View.VISIBLE : android.view.View.GONE);
         updatePulse();
     }

@@ -30,7 +30,7 @@ public final class DriverMessageStatus {
     public static boolean canSend(String rawStatus) {
         String status = normalize(rawStatus);
 
-        return status.equals("merchant_accepted")
+        return status.equals("floating_queued") || status.equals("merchant_accepted")
                 || status.equals("driver_accepted")
                 || status.equals("accepted")
                 || status.equals("assigned")
@@ -65,6 +65,7 @@ public final class DriverMessageStatus {
         String status = normalize(rawStatus);
         String type = normalize(serviceType);
 
+        if (status.equals("floating_queued")) return "Dalam antrean";
         if (status.equals("pending")) {
             return type.contains("food")
                     ? "Menunggu Merchant"

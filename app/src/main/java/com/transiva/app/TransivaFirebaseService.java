@@ -400,6 +400,9 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
                 data
         );
 
+        boolean queueOnly = (newIncomingOrder || simpelRequest) && DashboardOfferForeground.hasActiveOrder(this, data);
+        if (queueOnly) intent = new Intent(this, DriverFloatingOrdersActivity.class);
+
         if (newIncomingOrder && data != null) {
             intent.putExtra("order_db_id", first(data.get("order_db_id"), ""));
             intent.putExtra("dashboard_offer_token", first(data.get("action_token"), ""));
@@ -504,7 +507,7 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
         // For operationally urgent pushes, briefly wake the display so the
         // heads-up notification can be noticed. Full-screen UI remains reserved
         // for genuine incoming calls, matching modern Android restrictions.
-        wakeScreenForPriority(type, false);
+        if (!queueOnly) wakeScreenForPriority(type, false);
 
         if (
                 Build.VERSION.SDK_INT >= 33

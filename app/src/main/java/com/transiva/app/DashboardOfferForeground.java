@@ -33,8 +33,13 @@ final class DashboardOfferForeground {
                 .putExtra("from_fcm", true).putExtra(SIMPEL_REQUEST, contactId);
     }
 
+    static boolean hasActiveOrder(Context context, Map<String, String> data) {
+        return (data != null && "1".equals(data.get("single_order_sound")))
+                || !clean(new SessionManager(context).get("current_order_id")).isEmpty();
+    }
+
     static void maybeOpen(Context context, String orderId, Map<String, String> data) {
-        if (data == null || orderId.isEmpty() || PushExpiryPolicy.expiredOrder(data, System.currentTimeMillis())) return;
+        if (hasActiveOrder(context, data) || data == null || orderId.isEmpty() || PushExpiryPolicy.expiredOrder(data, System.currentTimeMillis())) return;
         String token = clean(data.get("action_token"));
         String offeredDriver = clean(data.get("offered_driver"));
         if (token.isEmpty() && offeredDriver.isEmpty()) return;
@@ -47,7 +52,7 @@ final class DashboardOfferForeground {
     }
 
     static void maybeOpenSimpel(Context context, String contactId) {
-        if (mayOpen(context, "")) openDashboard(context, simpelIntent(context, contactId));
+        if (!hasActiveOrder(context, null) && mayOpen(context, "")) openDashboard(context, simpelIntent(context, contactId));
     }
 
     private static boolean mayOpen(Context context, String offeredDriver) {

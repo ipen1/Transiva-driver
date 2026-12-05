@@ -113,6 +113,22 @@ final class TransivaMapLayers {
         }
     }
 
+    static void useDashboardStyle(FrameLayout host, int top) {
+        dashboardButton(host, BUTTON, R.drawable.ic_map_layers, top);
+        dashboardButton(host, GLOBAL_CHAT, R.drawable.ic_food_chat, top + dp(host.getContext(), 54));
+    }
+
+    private static void dashboardButton(FrameLayout host, String tag, int icon, int top) {
+        View view = host.findViewWithTag(tag);
+        if (!(view instanceof ImageButton)) return;
+        Context context = host.getContext();
+        DriverDashboardControls.style(context, (ImageButton) view, icon);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(context, 46), dp(context, 46), Gravity.TOP | Gravity.END);
+        params.setMarginEnd(dp(context, 12));
+        params.topMargin = top;
+        view.setLayoutParams(params);
+    }
+
     static void moveBelowHeader(FrameLayout host, int top) {
         View button = host.findViewWithTag(BUTTON);
         int end = dp(host.getContext(), 10);

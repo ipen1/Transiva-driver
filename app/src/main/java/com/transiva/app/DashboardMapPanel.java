@@ -94,24 +94,20 @@ final class DashboardMapPanel {
         top.setPadding(dp(13), 0, dp(3), 0);
         top.setElevation(dp(6));
         statusBar = new DriverMapStatusBar(host, top);
-        TextView menu = host.text("⋮", 24, "#0B3A78", true);
-        menu.setContentDescription("Menu dashboard driver");
-        menu.setGravity(Gravity.CENTER);
+        android.widget.ImageButton menu = DriverDashboardControls.icon(host, R.drawable.ic_dashboard_more, "Menu dashboard driver");
+        menu.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        menu.setElevation(0f);
         menu.setOnClickListener(v -> showDetails());
-        top.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(48)));
+        top.addView(menu, new LinearLayout.LayoutParams(dp(38), dp(44)));
         FrameLayout.LayoutParams topParams = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
-        topParams.setMargins(dp(10), dp(9), dp(10), 0);
+        topParams.setMargins(dp(12), dp(10), dp(12), 0);
         controls.addView(top, topParams);
 
-        TextView queue=host.text("≡",27,"#0B3A78",true);
-        queue.setContentDescription("Buka antrean order");
-        queue.setGravity(Gravity.CENTER);
-        queue.setBackground(host.round("#FFFFFF",dp(25)));
-        queue.setElevation(dp(5));
+        android.widget.ImageButton queue = DriverDashboardControls.icon(host, R.drawable.ic_driver_order_queue, "Buka antrean order");
         queue.setOnClickListener(v->host.startActivity(new Intent(host, DriverFloatingOrdersActivity.class)));
-        FrameLayout.LayoutParams queueParams=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.START);
+        FrameLayout.LayoutParams queueParams=new FrameLayout.LayoutParams(dp(46),dp(46),Gravity.TOP|Gravity.START);
         queueParams.setMarginStart(dp(12));
-        queueParams.topMargin=dp(65);
+        queueParams.topMargin=dp(66);
         controls.addView(queue,queueParams);
 
         queueBadge=host.text("",11,"#FFFFFF",true);
@@ -160,13 +156,9 @@ final class DashboardMapPanel {
             }
         });
 
-        TextView locate = host.text("◎", 23, "#0B3A78", true);
-        locate.setContentDescription("Pusatkan ke lokasi saya");
-        locate.setGravity(Gravity.CENTER);
-        locate.setElevation(dp(5));
-        locate.setBackground(host.round("#FFFFFF", dp(25)));
+        android.widget.ImageButton locate = DriverDashboardControls.icon(host, R.drawable.ic_dashboard_recenter, "Pusatkan ke lokasi saya");
         locate.setOnClickListener(v -> centerDriver(true));
-        FrameLayout.LayoutParams locateParams = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.BOTTOM | Gravity.END);
+        FrameLayout.LayoutParams locateParams = new FrameLayout.LayoutParams(dp(46), dp(46), Gravity.BOTTOM | Gravity.END);
         locateParams.rightMargin = dp(12);
         locateParams.bottomMargin = dp(25);
         controls.addView(locate, locateParams);
@@ -188,7 +180,7 @@ final class DashboardMapPanel {
         map = value;
         TransivaMapLayers.install(controls, value);
         TransivaMapLayers.installGlobalChat(controls, host, false);
-        TransivaMapLayers.moveBelowHeader(controls, dp(68));
+        TransivaMapLayers.useDashboardStyle(controls, dp(66));
         map.getUiSettings().setMapToolbarEnabled(false);
         map.getUiSettings().setMyLocationButtonEnabled(false);
         map.setOnMarkerClickListener(marker -> {
@@ -249,7 +241,8 @@ final class DashboardMapPanel {
         updateQueueBadge();
         Map<String, DriverOrder> live = new LinkedHashMap<>();
         String preferred = "";
-        if (state.online && state.offers != null) for (DriverOrder order : state.offers) {
+        boolean onTrip = state.activeOrders != null && !state.activeOrders.isEmpty();
+        if (state.online && !onTrip && state.offers != null) for (DriverOrder order : state.offers) {
             if (order.raw == null || order.raw.optBoolean("queued")
                     || (state.activeOrders != null && state.activeOrders.size() >= ("pickup_orders".equals(order.source) ? 1 : 2))) continue;
             String key = host.offerCountdownController.key(order);
@@ -263,7 +256,7 @@ final class DashboardMapPanel {
         }
         if (!preferred.isEmpty()) { requestedId = ""; requestedToken = ""; }
         java.util.List<String> nextKeys = new java.util.ArrayList<>(live.keySet());
-        if (state.online && (state.activeOrders == null || state.activeOrders.size() < 2)) {
+        if (state.online && !onTrip) {
             String contactFocus = simpelRequests.preferredKey();
             if (preferred.isEmpty()) preferred = contactFocus;
             nextKeys.addAll(simpelRequests.keys());

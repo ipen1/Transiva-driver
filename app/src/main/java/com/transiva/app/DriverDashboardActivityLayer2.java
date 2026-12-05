@@ -228,13 +228,13 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
                 if (offer.remainingSeconds > 0 && !offer.raw.optBoolean("queued")
                         && !seenOfferKeys.contains(freshKey)) hasFreshOffer = true;
             }
-            if (!firstOfferSnapshot && hasFreshOffer) playIncomingOrderEffect();
+            boolean onTrip = state.activeOrders != null && !state.activeOrders.isEmpty();
+            if (!onTrip && !firstOfferSnapshot && hasFreshOffer) playIncomingOrderEffect();
             for (DriverOrder offer : state.offers) {
                 String key = offerCountdownController.key(offer);
                 activeOfferKeys.add(key);
                 offerCountdownController.syncDeadline(offer);
-                if (offer.remainingSeconds == 0 || offer.raw.optBoolean("queued") || (state.activeOrders != null
-                        && state.activeOrders.size() >= ("pickup_orders".equals(offer.source) ? 1 : 2))) continue;
+                if (onTrip || offer.remainingSeconds == 0 || offer.raw.optBoolean("queued")) continue;
                 View card = orderCard(offer);
                 card.setTag(key);
                 offerBox.addView(card);
