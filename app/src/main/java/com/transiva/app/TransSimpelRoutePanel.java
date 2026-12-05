@@ -84,6 +84,8 @@ final class TransSimpelRoutePanel {
     private org.json.JSONArray mapPath;
     private String mapRouteKey="";
 
+    private final DriverTripQueueBadge queueBadge;
+
     TransSimpelRoutePanel(Activity activity, String id, String linkedOrder, String linkedSource) {
         this.activity = activity;
         dark = DriverThemeTokens.isDark(activity);
@@ -127,10 +129,19 @@ final class TransSimpelRoutePanel {
         title.setTextSize(15);
         title.setMaxLines(3);
         title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         routeGrip = button("Tutup detail  ↑", () -> setExpanded(!expanded));
+        routeGrip.setTextSize(12);
+        routeGrip.setPadding(dp(8),0,dp(8),0);
         routeGrip.setMinHeight(dp(48));
-        heading.addView(routeGrip, new LinearLayout.LayoutParams(-2, -2));
+        heading.addView(routeGrip,new LinearLayout.LayoutParams(-2,-2));
+        LinearLayout.LayoutParams titleSize=new LinearLayout.LayoutParams(0,-2,1);
+        titleSize.setMarginStart(dp(8));
+        titleSize.setMarginEnd(dp(6));
+        heading.addView(title,titleSize);
+
+        queueBadge=new DriverTripQueueBadge(activity);
+        heading.addView(DriverOrderCardActions.queue(activity,queueBadge),
+                new LinearLayout.LayoutParams(dp(48),dp(48)));
         installExpandGesture(routeGrip);
         installExpandGesture(title);
         routeTools = new LinearLayout(activity);
@@ -269,12 +280,14 @@ final class TransSimpelRoutePanel {
 
     void resume() {
         active=true;
+        queueBadge.resume();
         if (mapView!=null) mapView.onResume();
         if (route!=null) render(route);
         refresh();
     }
 
     void pause() {
+        queueBadge.pause();
         tripLocation.stop();
         lastFix=null;
         if (active && mapView!=null) mapView.onPause();

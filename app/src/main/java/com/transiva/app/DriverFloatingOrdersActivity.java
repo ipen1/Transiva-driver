@@ -227,7 +227,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
     }
 
     private static final String[] CARD_FIELDS = {
-            "id", "source", "order_type", "service_name", "queued", "queue_position", "queue_room_id", "floating_state",
+            "id", "source", "order_type", "service_name", "queued", "queue_position", "queue_wait_position", "queue_room_id", "floating_state",
             "pickup_address", "delivery_address", "destination_address", "customer_name", "accepted_driver_name",
             "price", "boost_amount", "boost_base", "order_id", "order_reference",
             "group_trip_id", "state", "note", "customer_note", "order_note", "item_name", "item_category",
@@ -404,10 +404,10 @@ public final class DriverFloatingOrdersActivity extends Activity {
         name.setTextSize(15);
         serviceBlock.addView(name);
         header.addView(serviceBlock);
-        int position = order.optInt("queue_position");
+        int position = order.optInt("queue_wait_position");
         boolean groupInProgress = !group.isEmpty() && !"waiting_driver".equals(order.optString("state"));
         boolean taken = "taken".equals(state) || queued || groupInProgress;
-        String status = queued ? (position > 0 ? "Antrean ke-" + position : "Dalam antrean")
+        String status = queued ? (position > 0 ? "Urutan tunggu " + position : "Dalam antrean")
                 : taken ? "Sudah diterima driver" : "available".equals(state) ? "Tawaran baru" : "Mencari driver";
         TextView chip = text(status, 11, true);
         chip.setTextColor(color);
@@ -673,6 +673,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
                 offer.put("floating_state", "taken")
                         .put("queued", result.optBoolean("queued"))
                         .put("queue_position", result.optInt("queue_position"))
+                        .put("queue_wait_position", result.optInt("queue_wait_position"))
                         .put("queue_room_id", result.optString("queue_room_id"))
                         .put("accepted_driver_name", CallPeerIdentity.first(session.getName(), session.getUsername()));
                 offer.remove("offer_action_token");
