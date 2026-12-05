@@ -30,7 +30,7 @@ final class TransSimpelRoutePanel {
     private static final int STOP = 683;
     private final Activity activity;
     private final String id, linkedOrder, linkedSource;
-    private final LinearLayout shell;
+    private final LinearLayout panel;
     private final SmartWaitingSwitch waitingSwitch;
     private final SmartWaitingTextView waitingText;
     private final Button routeGrip;
@@ -43,7 +43,7 @@ final class TransSimpelRoutePanel {
     private final Runnable poll = this::refresh;
     private final LinearLayout view;
     private final android.widget.ScrollView routeScroll;
-    private final LinearLayout fareRow;
+    private final LinearLayout tripFooter;
     private final Button tripAction, cancelFood;
     private boolean cancellingFood;
     private final TripLocationController tripLocation;
@@ -104,17 +104,20 @@ final class TransSimpelRoutePanel {
         session = new SessionManager(activity);
         view = new LinearLayout(activity);
         view.setOrientation(LinearLayout.VERTICAL);
-        view.setPadding(dp(9),dp(4),dp(9),dp(5));
-        shell=new LinearLayout(activity);
+        view.setPadding(dp(6),0,dp(6),dp(4));
+        panel=new LinearLayout(activity);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setVisibility(View.GONE);
+        LinearLayout shell=new LinearLayout(activity);
         shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setPadding(dp(7),dp(3),dp(7),dp(4));
+        shell.setPadding(dp(2),dp(4),dp(2),dp(2));
         shell.setBackground(surface(DriverThemeTokens.surface(activity),DriverThemeTokens.border(activity)));
-        shell.setVisibility(View.GONE);
+        panel.addView(shell,new LinearLayout.LayoutParams(-1,-2));
         routeScroll=new android.widget.ScrollView(activity) {
             @Override protected void onMeasure(int widthSpec,int heightSpec) {
                 int available=availablePanelHeight>0?availablePanelHeight
                         : dp(activity.getResources().getConfiguration().screenHeightDp);
-                int cap=Math.max(dp(48),Math.round(available*.56f));
+                int cap=Math.max(dp(48),Math.round(available*.48f));
                 if (MeasureSpec.getMode(heightSpec)!=MeasureSpec.UNSPECIFIED) cap=Math.min(cap,MeasureSpec.getSize(heightSpec));
                 super.onMeasure(widthSpec,MeasureSpec.makeMeasureSpec(cap,MeasureSpec.AT_MOST));
             }
@@ -122,18 +125,25 @@ final class TransSimpelRoutePanel {
         routeScroll.setFillViewport(false);
         routeScroll.addView(view,new android.widget.ScrollView.LayoutParams(-1,-2));
         LinearLayout heading=new LinearLayout(activity);
-        heading.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.setPadding(dp(6),0,dp(4),0);
         routeTitle=new TextView(activity);
         TextView title=routeTitle;
         title.setText("Atur rute");
         title.setTextColor(DriverThemeTokens.textPrimary(activity));
         title.setTextSize(14);
-        title.setMaxLines(3);
+        title.setMaxLines(2);
+        title.setEllipsize(TextUtils.TruncateAt.END);
         title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        routeGrip = button("Tutup detail  ↑", () -> setExpanded(!expanded));
+        routeGrip=button("Tutup detail  ⌃",() -> setExpanded(!expanded));
         routeGrip.setTextSize(12);
-        routeGrip.setPadding(dp(8),0,dp(8),0);
+        routeGrip.setPadding(dp(9),0,dp(9),0);
         routeGrip.setMinHeight(dp(44));
+        routeGrip.setElevation(0);
+        routeGrip.setStateListAnimator(null);
+        routeGrip.setTextColor(DriverThemeTokens.textPrimary(activity));
+        routeGrip.setBackground(new android.graphics.drawable.InsetDrawable(
+                ripple(DriverThemeTokens.surfaceAlt(activity),0),0,dp(7),0,dp(7)));
         heading.addView(routeGrip,new LinearLayout.LayoutParams(-2,-2));
         LinearLayout.LayoutParams titleSize=new LinearLayout.LayoutParams(0,-2,1);
         titleSize.setMarginStart(dp(8));
@@ -141,18 +151,17 @@ final class TransSimpelRoutePanel {
         heading.addView(title,titleSize);
 
         queueBadge=new DriverTripQueueBadge(activity);
-        heading.addView(DriverOrderCardActions.queue(activity,queueBadge),
+        heading.addView(DriverOrderCardActions.queue(activity,queueBadge,true),
                 new LinearLayout.LayoutParams(dp(48),dp(48)));
         installExpandGesture(routeGrip);
         installExpandGesture(title);
         routeTools = new LinearLayout(activity);
-        routeTools.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        routeTools.setGravity(Gravity.CENTER_VERTICAL);
+        flatDividers(routeTools,13);
         clearStop = button("Hapus", this::removeStop);
         style(clearStop,"#F3F6FA","#41556C");
         briefButton=button("Tiva AI  ›",()->TivaSimpelBrief.show(activity,tivaBrief,route));
-        style(briefButton,"#EFE8FF","#502B93");
         briefButton.setContentDescription("Buka ringkasan pesanan");
-        briefButton.setPadding(dp(10),0,dp(10),0);
         briefButton.setVisibility(View.GONE);
         routeTools.addView(briefButton,new LinearLayout.LayoutParams(0,-2,1));
         mapToggle=button("Sembunyikan peta",()->{
@@ -169,37 +178,42 @@ final class TransSimpelRoutePanel {
         });
         routeTools.addView(fitRoute,new LinearLayout.LayoutParams(0,-2,1));
         for (Button tool : new Button[]{briefButton,mapToggle,fitRoute}) {
-            styleInline(tool,false);
+            styleFlat(tool);
             tool.setTextSize(12);
+            tool.setMaxLines(2);
         }
         tripAction=button("Perbarui status",this::advanceTrip);
-        style(tripAction,"#0A57B6","#FFFFFF");
-        tripAction.setTextSize(11);
+        styleNavigation(tripAction,true);
+        tripAction.setMaxLines(2);
+        tripAction.setMaxWidth(dp(174));
         tripAction.setVisibility(View.GONE);
         shell.addView(heading,new LinearLayout.LayoutParams(-1,-2));
         view.addView(routeTools,new LinearLayout.LayoutParams(-1,-2));
         shell.addView(routeScroll,new LinearLayout.LayoutParams(-1,-2));
 
-        pickupAddress = addressLine("Jemput","●","pickup");
-        stopAddress = addressLine("Singgah","◆","stop");
+        pickupAddress = addressLine("Jemput","pickup");
+        stopAddress = addressLine("Singgah","stop");
         activeStops = new LinearLayout(activity);
         activeStops.setOrientation(LinearLayout.VERTICAL);
         view.addView(activeStops, new LinearLayout.LayoutParams(-1,-2));
-        deliveryAddress = addressLine("Antar","⚑","delivery");
+        deliveryAddress = addressLine("Antar","delivery");
         addStop = button("+ Tambah persinggahan", () -> openPicker(STOP));
         view.addView(addStop, new LinearLayout.LayoutParams(-1,-2));
-        View divider=new View(activity);
-        divider.setBackgroundColor(DriverThemeTokens.divider(activity));
-        view.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
-        fareRow=new LinearLayout(activity);
-        fareRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        view.addView(fareRow,new LinearLayout.LayoutParams(-1,-2));
-        summary = new TextView(activity);
+        tripFooter=new LinearLayout(activity);
+        tripFooter.setGravity(Gravity.CENTER_VERTICAL);
+        tripFooter.setPadding(dp(8),0,dp(4),0);
+        tripFooter.setVisibility(View.GONE);
+        LinearLayout.LayoutParams footerSize=new LinearLayout.LayoutParams(-1,-2);
+        footerSize.topMargin=dp(3);
+        panel.addView(tripFooter,footerSize);
+        summary=new TextView(activity);
         summary.setTextColor(DriverThemeTokens.textPrimary(activity));
-        summary.setTextSize(13);
+        summary.setTextSize(12);
         summary.setMaxLines(2);
-        summary.setPadding(dp(4),dp(8),dp(4),dp(8));
-        fareRow.addView(summary,new LinearLayout.LayoutParams(-1,-2));
+        summary.setEllipsize(TextUtils.TruncateAt.END);
+        summary.setPadding(0,dp(3),dp(5),dp(3));
+        tripFooter.addView(summary,new LinearLayout.LayoutParams(0,-2,1));
+        tripFooter.addView(tripAction,new LinearLayout.LayoutParams(-2,-2));
         summary.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         summary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         purchaseHint=new TextView(activity);
@@ -218,7 +232,6 @@ final class TransSimpelRoutePanel {
         waitingSwitch=new SmartWaitingSwitch(activity,()->TripArrivalLocation.verified(lastFix));
         waitingSwitch.setOnClickListener(v->requestWaiting());
         view.addView(waitingText.tripDetailRow(waitingSwitch),new LinearLayout.LayoutParams(-1,-2));
-        view.addView(tripAction, new LinearLayout.LayoutParams(-1, -2));
         cancelFood=button("Lepaskan pesanan makanan",this::releaseFoodOrder);
         cancelFood.setVisibility(View.GONE);
         view.addView(cancelFood,new LinearLayout.LayoutParams(-1,-2));
@@ -261,7 +274,7 @@ final class TransSimpelRoutePanel {
     private void setExpanded(boolean value) {
         expanded = value;
         routeScroll.setVisibility(value ? View.VISIBLE : View.GONE);
-        routeGrip.setText(value ? "Tutup detail  ↑" : "Buka detail  ↓");
+        routeGrip.setText(value ? "Tutup detail  ⌃" : "Buka detail  ⌄");
         if (route != null) render(route);
         if (value) refresh();
     }
@@ -272,12 +285,16 @@ final class TransSimpelRoutePanel {
         return "";
     }
 
-    View view() { return shell; }
+    View view() { return panel; }
 
     void fitOnResize(View parent) {
         parent.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             if (availablePanelHeight!=b-t) {
                 availablePanelHeight=b-t;
+                if (mapView!=null && mapView.getLayoutParams().height!=mapHeight()) {
+                    mapView.getLayoutParams().height=mapHeight();
+                    mapView.requestLayout();
+                }
                 routeScroll.requestLayout();
             }
         });
@@ -312,6 +329,12 @@ final class TransSimpelRoutePanel {
         routeScroll.requestLayout();
     }
 
+    private int mapHeight() {
+        int height=availablePanelHeight>0 ? availablePanelHeight
+                : dp(activity.getResources().getConfiguration().screenHeightDp);
+        return Math.max(dp(100),Math.min(dp(188),Math.round(height*.25f)));
+    }
+
     private void showMap() {
         if(mapView!=null){ paintMap(); return; }
         com.google.android.gms.maps.MapView map=new com.google.android.gms.maps.MapView(activity) {
@@ -329,11 +352,11 @@ final class TransSimpelRoutePanel {
         };
         mapView=map;
         map.onCreate(null);
-        int height=Math.max(112,Math.min(165,activity.getResources().getConfiguration().screenHeightDp/4));
+        int height=mapHeight();
         map.setBackground(surface(DriverThemeTokens.surfaceAlt(activity),DriverThemeTokens.border(activity)));
         map.setClipToOutline(true);
-        LinearLayout.LayoutParams mapSize=new LinearLayout.LayoutParams(-1,dp(height));
-        mapSize.bottomMargin=dp(6);
+        LinearLayout.LayoutParams mapSize=new LinearLayout.LayoutParams(-1,height);
+        mapSize.bottomMargin=dp(3);
         view.addView(map,1,mapSize);
         map.onStart();
         if(active)map.onResume();
@@ -341,7 +364,8 @@ final class TransSimpelRoutePanel {
             DriverGoogleMapStyle.apply(activity, google);
             if(mapView!=map || activity.isFinishing() || activity.isDestroyed())return;
             googleMap=google;
-            TransivaMapLayers.install(map, google);
+            TransivaMapLayers.install(map,google);
+            TransivaMapLayers.useTripStyle(map);
             google.getUiSettings().setAllGesturesEnabled(true);
             google.getUiSettings().setCompassEnabled(true);
             google.setOnCameraMoveStartedListener(reason -> {
@@ -493,7 +517,7 @@ final class TransSimpelRoutePanel {
         GradientDrawable bg=new GradientDrawable();
         bg.setColor(fill);
         bg.setCornerRadius(dp(12));
-        bg.setStroke(dp(1),stroke);
+        if (stroke!=0) bg.setStroke(dp(1),stroke);
         return bg;
     }
 
@@ -526,15 +550,15 @@ final class TransSimpelRoutePanel {
         }
     }
 
-    private TextView addressLine(String title,String icon,String key) {
+    private TextView addressLine(String title,String key) {
         TextView line=new TextView(activity);
         line.setTextColor(DriverThemeTokens.textSecondary(activity));
         line.setTextSize(12);
         line.setMaxLines(2);
         line.setEllipsize(TextUtils.TruncateAt.END);
         line.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        line.setMinHeight(dp(44));
-        line.setPadding(dp(7),dp(4),dp(4),dp(4));
+        line.setMinHeight(dp(46));
+        line.setPadding(dp(3),dp(3),dp(4),dp(3));
         line.setOnClickListener(v->{
             if (route!=null && canEditPoint("pickup".equals(key)?PICKUP:"stop".equals(key)?STOP:DELIVERY)
                     && !("pickup".equals(key) && "food".equals(kind()))) {
@@ -545,54 +569,129 @@ final class TransSimpelRoutePanel {
                 .setTitle(title).setMessage(route==null?"Belum diatur":address(key))
                 .setPositiveButton("Tutup",null).show();
         });
-        line.setTag(icon+"  "+title);
-        LinearLayout card = new LinearLayout(activity);
+        line.setTag(title);
+        LinearLayout card=new LinearLayout(activity);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(surface(DriverThemeTokens.surface(activity),DriverThemeTokens.border(activity)));
-        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
-        cardParams.bottomMargin = dp(5);
-        view.addView(card, cardParams);
+        card.setPadding(0,0,dp(2),0);
+        view.addView(card,new LinearLayout.LayoutParams(-1,-2));
+        card.addView(routeMarker(key),new LinearLayout.LayoutParams(dp(22),dp(46)));
         card.addView(line,new LinearLayout.LayoutParams(0,-2,1));
         if (!"stop".equals(key)) {
             LinearLayout actions=new LinearLayout(activity);
             actions.setGravity(Gravity.CENTER_VERTICAL);
-            actions.setPadding(0,dp(3),dp(4),dp(3));
+            flatDividers(actions,10);
             Button correct=button("Perbaiki",() -> openPicker("pickup".equals(key) ? PICKUP : DELIVERY));
             Button navigation=button("Navigasi",() -> navigate(key));
-            addPointIcon(correct,R.drawable.ic_trip_correct_location);
-            addPointIcon(navigation,R.drawable.ic_food_navigation);
-            styleInline(correct,false);
-            styleInline(navigation,false);
+            addPointIcon(correct,R.drawable.ic_trip_correct_location,false);
+            addPointIcon(navigation,R.drawable.ic_food_navigation,true);
+            styleFlat(correct);
+            styleNavigation(navigation,false);
             correct.setContentDescription("Perbaiki lokasi "+title.toLowerCase(Locale.ROOT));
             navigation.setContentDescription("Navigasi ke "+title.toLowerCase(Locale.ROOT));
             actions.addView(correct,new LinearLayout.LayoutParams(-2,-2));
             LinearLayout.LayoutParams navSize=new LinearLayout.LayoutParams(-2,-2);
-            navSize.setMarginStart(dp(4));
+            navSize.setMarginStart(dp(6));
             actions.addView(navigation,navSize);
             actions.setVisibility(View.GONE);
             card.addView(actions,new LinearLayout.LayoutParams(-2,-2));
             pointActions.put(key,actions);
         }
+        if ("pickup".equals(key)) {
+            View separator=new View(activity);
+            separator.setBackgroundColor(DriverThemeTokens.divider(activity));
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,dp(1));
+            size.setMarginStart(dp(25));
+            view.addView(separator,size);
+        }
         return line;
     }
 
-    private void addPointIcon(Button button,int resource) {
-        android.graphics.drawable.Drawable icon=activity.getDrawable(resource).mutate();
-        icon.setBounds(0,0,dp(16),dp(16));
-        button.setCompoundDrawables(null,icon,null,null);
-        button.setCompoundDrawablePadding(dp(2));
+    private View routeMarker(String key) {
+        return new View(activity) {
+            private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.PathEffect dashes=new android.graphics.DashPathEffect(new float[]{dp(2),dp(2)},0);
+
+            @Override protected void onDraw(android.graphics.Canvas canvas) {
+                super.onDraw(canvas);
+                float x=getWidth()/2f, y=getHeight()/2f;
+                boolean pickup="pickup".equals(key), delivery="delivery".equals(key);
+                if (pickup || delivery) {
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    paint.setStrokeWidth(dp(1));
+                    paint.setColor(DriverThemeTokens.textMuted(activity));
+                    paint.setPathEffect(dashes);
+                    canvas.drawLine(x,pickup ? y+dp(6) : 0,x,pickup ? getHeight() : y-dp(6),paint);
+                    paint.setPathEffect(null);
+                }
+                paint.setColor(pointAccent(key));
+                paint.setStyle(android.graphics.Paint.Style.FILL);
+                canvas.drawCircle(x,y,dp(delivery ? 4 : 5),paint);
+                if (delivery) {
+                    android.graphics.Path pin=new android.graphics.Path();
+                    pin.moveTo(x-dp(3),y+dp(2));
+                    pin.lineTo(x,y+dp(6));
+                    pin.lineTo(x+dp(3),y+dp(2));
+                    pin.close();
+                    canvas.drawPath(pin,paint);
+                    paint.setColor(DriverThemeTokens.surface(activity));
+                    canvas.drawCircle(x,y,dp(2),paint);
+                }
+            }
+        };
     }
 
-    private void styleInline(Button button,boolean primary) {
+    private int pointAccent(String key) {
+        if ("pickup".equals(key)) return dark ? 0xff83e5bc : 0xff086548;
+        if ("delivery".equals(key)) return dark ? 0xffffabb8 : 0xffa52232;
+        return dark ? 0xffffd087 : 0xff824a00;
+    }
+
+    private void flatDividers(LinearLayout row,int inset) {
+        GradientDrawable line=new GradientDrawable();
+        line.setColor(DriverThemeTokens.divider(activity));
+        line.setSize(dp(1),dp(1));
+        row.setDividerDrawable(line);
+        row.setDividerPadding(dp(inset));
+        row.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
+    }
+
+    private void addPointIcon(Button button,int resource,boolean besideText) {
+        android.graphics.drawable.Drawable icon=activity.getDrawable(resource).mutate();
+        icon.setBounds(0,0,dp(16),dp(16));
+        if (besideText) button.setCompoundDrawablesRelative(icon,null,null,null);
+        else button.setCompoundDrawables(null,icon,null,null);
+        button.setCompoundDrawablePadding(dp(besideText ? 4 : 1));
+    }
+
+    private void styleFlat(Button button) {
+        int ink=DriverThemeTokens.textPrimary(activity);
+        button.setStateListAnimator(null);
+        button.setElevation(0);
+        button.setTextColor(ink);
+        button.setTypeface(null,Typeface.NORMAL);
+        button.setTextSize(11);
+        button.setMinHeight(dp(44));
+        button.setPadding(dp(6),dp(3),dp(6),dp(3));
+        button.setCompoundDrawableTintList(ColorStateList.valueOf(ink));
+        button.setBackground(ripple(Color.TRANSPARENT,0));
+    }
+
+    private void styleNavigation(Button button,boolean primary) {
         int ink=primary ? Color.WHITE : DriverThemeTokens.textPrimary(activity);
-        int fill=primary ? 0xff0a5fc8 : DriverThemeTokens.surfaceAlt(activity);
+        button.setStateListAnimator(null);
+        button.setElevation(0);
         button.setTextColor(ink);
         button.setTextSize(11);
         button.setMinHeight(dp(44));
-        button.setPadding(dp(6),dp(4),dp(6),dp(4));
+        button.setPadding(dp(8),dp(5),dp(8),dp(5));
         button.setCompoundDrawableTintList(ColorStateList.valueOf(ink));
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x335697e8),
-                surface(fill,primary ? fill : DriverThemeTokens.border(activity)),null));
+        button.setBackground(new android.graphics.drawable.InsetDrawable(
+                ripple(primary ? 0xff0964ce : Color.TRANSPARENT,
+                        primary ? 0 : DriverThemeTokens.border(activity)),0,dp(5),0,dp(5)));
+    }
+
+    private RippleDrawable ripple(int fill,int stroke) {
+        return new RippleDrawable(ColorStateList.valueOf(0x335697e8),surface(fill,stroke),surface(Color.WHITE,0));
     }
 
     private void navigate(String key) {
@@ -625,11 +724,12 @@ final class TransSimpelRoutePanel {
     private void showAddress(TextView line,String key) {
         String title=(String)line.getTag();
         String place=address(key);
-        android.text.SpannableString display=new android.text.SpannableString(title+"\n    "+place+"  ›");
+        String[] parts=place.split(",",3);
+        String preview=parts.length==3 && !parts[1].trim().isEmpty()
+                ? parts[0].trim()+", "+parts[1].trim() : place;
+        android.text.SpannableString display=new android.text.SpannableString(title+"\n"+preview);
         display.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),0,title.length(),0);
-        int accent="pickup".equals(key)?(dark?0xFF83E5BC:0xFF086548):
-                "delivery".equals(key)?(dark?0xFFFFABB8:0xFFA52232):(dark?0xFFFFD087:0xFF824A00);
-        display.setSpan(new android.text.style.ForegroundColorSpan(accent),0,title.length(),0);
+        display.setSpan(new android.text.style.ForegroundColorSpan(pointAccent(key)),0,title.length(),0);
         line.setText(display);
         line.setContentDescription(title+". "+place+". Ketuk untuk melihat alamat lengkap.");
     }
@@ -665,14 +765,18 @@ final class TransSimpelRoutePanel {
         cancelFood.setEnabled(!busy && !cancellingFood);
         tripAction.setText(stepLabel());
         boolean waiting="waiting_driver".equals(state);
-        shell.setVisibility(editable || ordered || waiting ? View.VISIBLE : View.GONE);
+        panel.setVisibility(editable || ordered || waiting ? View.VISIBLE : View.GONE);
         String phase=route.optString("order_status");
         String caption="arrived_pickup".equals(phase)?"Tiba di jemput":
                 "on_delivery".equals(phase)||"picked_up".equals(phase)?"Menuju antar":
                 "arrived_delivery".equals(phase) && route.optInt("customer_received")==0?"Menunggu konfirmasi customer":
                 "arrived_delivery".equals(phase)?"Tiba di tujuan":
                 "finished".equals(phase)||"completed".equals(phase)?"Selesai":"Menuju jemput";
-        routeTitle.setText(ordered?caption:waiting?"Pesanan dalam antrean":"Rute Trans Simpel");
+        if (ordered) {
+            android.text.SpannableString phaseTitle=new android.text.SpannableString("●  "+caption);
+            phaseTitle.setSpan(new android.text.style.ForegroundColorSpan(DriverThemeTokens.accent(activity)),0,1,0);
+            routeTitle.setText(phaseTitle);
+        } else routeTitle.setText(waiting ? "Pesanan dalam antrean" : "Rute Trans Simpel");
         boolean canShowMap=ordered && route.optJSONObject("pickup")!=null && route.optJSONObject("delivery")!=null;
         mapToggle.setVisibility(canShowMap?View.VISIBLE:View.GONE);
         fitRoute.setVisibility(canShowMap && mapExpanded ? View.VISIBLE : View.GONE);
@@ -714,7 +818,7 @@ final class TransSimpelRoutePanel {
             View correct = actions.getChildAt(0);
             correct.setEnabled(!busy && canEditPoint("pickup".equals(point) ? PICKUP : DELIVERY));
             correct.setAlpha(correct.isEnabled() ? 1f : .55f);
-            styleInline((Button)actions.getChildAt(1),(towardDropoff ? "delivery" : "pickup").equals(point));
+            styleNavigation((Button)actions.getChildAt(1),(towardDropoff ? "delivery" : "pickup").equals(point));
         }
         summary.setText(amount>0?(food?"Total makanan + ongkir":ordered?"Total":"Estimasi")+"  Rp "
                 +NumberFormat.getIntegerInstance(new Locale("id","ID")).format(amount)+paymentLabel():"");
@@ -733,10 +837,28 @@ final class TransSimpelRoutePanel {
         JSONObject proposal=route.optJSONObject("location_proposal");
         if (proposal!=null) summary.append("\nSinggah menunggu persetujuan customer");
         if (waiting) summary.setText("Pesanan antre sampai perjalanan aktif selesai.");
-        summary.setVisibility(waiting || amount>0?View.VISIBLE:View.GONE);
+        if (amount>0 && !waiting) {
+            String captionText=summary.getText().toString();
+            int currency=captionText.indexOf("Rp ");
+            if (currency>=0) {
+                int end=currency+3;
+                while (end<captionText.length() && (Character.isDigit(captionText.charAt(end))
+                        || captionText.charAt(end)=='.')) end++;
+                android.text.SpannableString value=new android.text.SpannableString(captionText);
+                value.setSpan(new android.text.style.ForegroundColorSpan(dark ? 0xffffcf80 : 0xff80511b),currency,end,0);
+                summary.setText(value);
+            }
+        }
+        summary.setVisibility(waiting || amount>0 ? View.VISIBLE : View.INVISIBLE);
+        updateFooter();
         boolean both=route.optJSONObject("pickup")!=null && route.optJSONObject("delivery")!=null;
         quoteRetry.setVisibility(editable && both && amount==0 && quotedRevision==revision ? View.VISIBLE : View.GONE);
         quoteRetry.setEnabled(!busy);
+    }
+
+    private void updateFooter() {
+        tripFooter.setVisibility(summary.getVisibility()==View.VISIBLE || tripAction.getVisibility()==View.VISIBLE
+                ? View.VISIBLE : View.GONE);
     }
 
     private void renderStops(boolean assigned) {
@@ -860,6 +982,7 @@ final class TransSimpelRoutePanel {
         if ("quote".equals(action)) {
             summary.setVisibility(View.VISIBLE);
             summary.setText("Menghitung ongkir…");
+            updateFooter();
         }
         if (!submit(() -> {
             try {
@@ -886,7 +1009,7 @@ final class TransSimpelRoutePanel {
         if (activity.isFinishing() || activity.isDestroyed()) return;
         if (reply!=null && !reply.optBoolean("available",true)) {
             available=false;
-            shell.setVisibility(View.GONE);
+            panel.setVisibility(View.GONE);
             return;
         }
         boolean briefChanged=false;

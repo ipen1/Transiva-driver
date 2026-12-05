@@ -17,11 +17,19 @@ final class DriverOrderCardActions {
     private DriverOrderCardActions() {}
 
     static android.view.View queue(Activity host, DriverTripQueueBadge badge) {
+        return queue(host,badge,false);
+    }
+
+    static android.view.View queue(Activity host, DriverTripQueueBadge badge, boolean compact) {
         ImageButton button = new ImageButton(host);
         button.setImageResource(R.drawable.ic_driver_order_queue);
         button.setImageTintList(ColorStateList.valueOf(DriverThemeTokens.accent(host)));
         button.setScaleType(android.widget.ImageView.ScaleType.CENTER);
-        button.setBackground(ripple(host));
+        if (compact) {
+            button.setImageTintList(ColorStateList.valueOf(DriverThemeTokens.textPrimary(host)));
+            button.setBackground(TripChrome.control(host,DriverThemeTokens.surface(host),
+                    DriverThemeTokens.border(host),11,4));
+        } else button.setBackground(ripple(host));
         button.setContentDescription("Buka antrean order mengambang");
         button.setOnClickListener(v -> host.startActivity(new Intent(host, DriverFloatingOrdersActivity.class)));
         return badge.attach(button);

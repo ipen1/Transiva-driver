@@ -131,11 +131,19 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
     private void attachRoutePanel() {
         if (simpelPanel==null || routeAnchor==null) return;
         if (chatHeader!=null) chatChrome.styleSimpelBar(chatHeader);
+        chatRoot.setPadding(dp(8),dp(5),dp(8),dp(6));
+        if (statusText!=null) statusText.setMaxLines(1);
+        if (inputCard!=null) compactSimpelComposer();
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
         params.topMargin=dp(5);
         chatRoot.addView(simpelPanel.view(),chatRoot.indexOfChild(routeAnchor)+1,params);
         simpelPanel.fitOnResize(chatRoot);
         DriverAppSettings.applyToView(this,simpelPanel.view());
+    }
+
+    private void compactSimpelComposer() {
+        inputCard.setPadding(dp(1),dp(3),dp(1),dp(3));
+        inputCard.setBackground(null);
     }
 
     protected void readIntent() {
@@ -247,6 +255,7 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
 
         inputCard = new LinearLayout(this);
         chatChrome.styleComposer(inputCard);
+        if (simpelPanel!=null) compactSimpelComposer();
         chatChrome.addAttachment(inputCard).setOnClickListener(v -> showAttachmentMenu());
 
         input = new EditText(this);
