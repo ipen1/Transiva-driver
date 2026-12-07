@@ -2,11 +2,7 @@ package com.transiva.app;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Color;
 import android.graphics.Typeface;
-import android.content.res.ColorStateList;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.text.TextUtils;
 import android.os.Bundle;
 import android.os.Handler;
@@ -20,75 +16,67 @@ import android.widget.Toast;
 
 import org.json.JSONObject;
 
-import java.text.NumberFormat;
-import java.util.Locale;
 
 /** Shared route state is owned by the server. Only the customer can submit the order. */
 final class TransSimpelRoutePanel {
-    private static final int PICKUP = 681;
-    private static final int DELIVERY = 682;
-    private static final int STOP = 683;
-    private final Activity activity;
+    static final int PICKUP = 681;
+    static final int DELIVERY = 682;
+    static final int STOP = 683;
+    final Activity activity;
+    final TransSimpelRouteWidgets widgets;
+    private final TransSimpelRoutePresentation presentation = new TransSimpelRoutePresentation(this);
     private final String id, linkedOrder, linkedSource;
-    private final LinearLayout panel;
-    private final SmartWaitingSwitch waitingSwitch;
-    private final SmartWaitingTextView waitingText;
+    final LinearLayout panel;
+    final SmartWaitingSwitch waitingSwitch;
+    final SmartWaitingTextView waitingText;
     private final Button routeGrip;
     private final LinearLayout routeTools;
-    private final java.util.Map<String, LinearLayout> pointActions = new java.util.HashMap<>();
-    private boolean expanded = true;
+    final java.util.Map<String, LinearLayout> pointActions = new java.util.HashMap<>();
+    boolean expanded = true;
     private int availablePanelHeight;
-    private final boolean dark;
+    final boolean dark;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable poll = this::refresh;
     private final LinearLayout view;
     private final android.widget.ScrollView routeScroll;
-    private final LinearLayout tripFooter;
-    private final Button tripAction, cancelFood;
-    private boolean cancellingFood;
-    private final TripLocationController tripLocation;
+    final LinearLayout tripFooter;
+    final Button tripAction, cancelFood;
+    boolean cancellingFood;
+    final TripLocationController tripLocation;
     private android.location.Location lastFix;
-    private final Button clearStop;
-    private final Button addStop;
-    private final Button fitRoute;
-    private final LinearLayout activeStops;
-    private boolean mapExplored;
-    private final Button quoteRetry;
-    private final Button briefButton;
-    private final TextView purchaseHint;
-    private JSONObject tivaBrief;
-    private final TextView pickupAddress;
-    private final TextView stopAddress;
-    private final TextView deliveryAddress;
-    private final TextView summary;
+    final Button clearStop;
+    final Button addStop;
+    final Button fitRoute;
+    final LinearLayout activeStops;
+    final Button quoteRetry;
+    final Button briefButton;
+    final TextView purchaseHint;
+    JSONObject tivaBrief;
+    final TextView pickupAddress;
+    final TextView stopAddress;
+    final TextView deliveryAddress;
+    final TextView summary;
     private final DriverUiScope network;
     private final SessionManager session;
     private JSONObject route;
     private JSONObject previous;
     private int pickerRevision = -1;
-    private int quotedRevision = -1;
-    private boolean active;
-    private boolean busy;
+    int quotedRevision = -1;
+    boolean active;
+    boolean busy;
     private boolean readingRoute;
     private boolean available=true;
 
-    private final TextView routeTitle;
-    private final Button mapToggle;
-    private com.google.android.gms.maps.MapView mapView;
-    private com.google.android.gms.maps.GoogleMap googleMap;
-    private boolean mapExpanded=true;
-    private String mapBoundsKey="";
-    private com.google.android.gms.maps.model.Marker vehicleMarker;
-    private final java.util.Map<String,com.google.android.gms.maps.model.BitmapDescriptor> vehicleIcons=new java.util.HashMap<>();
-    private final java.util.ArrayList<com.google.android.gms.maps.model.Marker> mapMarkers=new java.util.ArrayList<>();
-    private com.google.android.gms.maps.model.Polyline mapLine;
-    private org.json.JSONArray mapPath;
-    private String mapRouteKey="";
+    final TextView routeTitle;
+    final Button mapToggle;
+    boolean mapExpanded=true;
+    final TransSimpelRouteMap routeMap;
 
     private final DriverTripQueueBadge queueBadge;
 
     TransSimpelRoutePanel(Activity activity, String id, String linkedOrder, String linkedSource) {
         this.activity = activity;
+        widgets = new TransSimpelRouteWidgets(activity);
         dark = DriverThemeTokens.isDark(activity);
         tripLocation=new TripLocationController(activity,new TripLocationController.Callback() {
             @Override public void onLocation(android.location.Location fix) {
@@ -111,7 +99,7 @@ final class TransSimpelRoutePanel {
         LinearLayout shell=new LinearLayout(activity);
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setPadding(dp(2),dp(4),dp(2),dp(2));
-        shell.setBackground(surface(DriverThemeTokens.surface(activity),DriverThemeTokens.border(activity)));
+        shell.setBackground(widgets.surface(DriverThemeTokens.surface(activity),DriverThemeTokens.border(activity)));
         panel.addView(shell,new LinearLayout.LayoutParams(-1,-2));
         routeScroll=new android.widget.ScrollView(activity) {
             @Override protected void onMeasure(int widthSpec,int heightSpec) {
@@ -135,7 +123,7 @@ final class TransSimpelRoutePanel {
         title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        routeGrip=button("Tutup detail  ⌃",() -> setExpanded(!expanded));
+        routeGrip=widgets.button("Tutup detail  ⌃",() -> setExpanded(!expanded));
         routeGrip.setTextSize(12);
         routeGrip.setPadding(dp(9),0,dp(9),0);
         routeGrip.setMinHeight(dp(44));
@@ -143,7 +131,7 @@ final class TransSimpelRoutePanel {
         routeGrip.setStateListAnimator(null);
         routeGrip.setTextColor(DriverThemeTokens.textPrimary(activity));
         routeGrip.setBackground(new android.graphics.drawable.InsetDrawable(
-                ripple(DriverThemeTokens.surfaceAlt(activity),0),0,dp(7),0,dp(7)));
+                widgets.ripple(DriverThemeTokens.surfaceAlt(activity),0),0,dp(7),0,dp(7)));
         heading.addView(routeGrip,new LinearLayout.LayoutParams(-2,-2));
         LinearLayout.LayoutParams titleSize=new LinearLayout.LayoutParams(0,-2,1);
         titleSize.setMarginStart(dp(8));
@@ -153,37 +141,34 @@ final class TransSimpelRoutePanel {
         queueBadge=new DriverTripQueueBadge(activity);
         heading.addView(DriverOrderCardActions.queue(activity,queueBadge,true),
                 new LinearLayout.LayoutParams(dp(48),dp(48)));
-        installExpandGesture(routeGrip);
-        installExpandGesture(title);
+        widgets.installExpandGesture(routeGrip, this::setExpanded, () -> expanded);
+        widgets.installExpandGesture(title, this::setExpanded, () -> expanded);
         routeTools = new LinearLayout(activity);
         routeTools.setGravity(Gravity.CENTER_VERTICAL);
-        flatDividers(routeTools,13);
-        clearStop = button("Hapus", this::removeStop);
-        style(clearStop,"#F3F6FA","#41556C");
-        briefButton=button("Tiva AI  ›",()->TivaSimpelBrief.show(activity,tivaBrief,route));
+        widgets.flatDividers(routeTools,13);
+        clearStop = widgets.button("Hapus", this::removeStop);
+        widgets.style(clearStop,"#F3F6FA","#41556C");
+        briefButton=widgets.button("Tiva AI  ›",()->TivaSimpelBrief.show(activity,tivaBrief,route));
         briefButton.setContentDescription("Buka ringkasan pesanan");
         briefButton.setVisibility(View.GONE);
         routeTools.addView(briefButton,new LinearLayout.LayoutParams(0,-2,1));
-        mapToggle=button("Sembunyikan peta",()->{
+        mapToggle=widgets.button("Sembunyikan peta",()->{
             mapExpanded=!mapExpanded;
             if(route!=null)render(route);
             if(mapExpanded)refresh();
         });
         mapToggle.setVisibility(View.GONE);
         routeTools.addView(mapToggle,new LinearLayout.LayoutParams(0,-2,1));
-        fitRoute = button("Lihat rute", () -> {
-            mapExplored = false;
-            mapBoundsKey = "";
-            paintMap();
-        });
+        routeMap = new TransSimpelRouteMap(activity, view, routeScroll);
+        fitRoute = widgets.button("Lihat rute", routeMap::fit);
         routeTools.addView(fitRoute,new LinearLayout.LayoutParams(0,-2,1));
         for (Button tool : new Button[]{briefButton,mapToggle,fitRoute}) {
-            styleFlat(tool);
+            widgets.styleFlat(tool);
             tool.setTextSize(12);
             tool.setMaxLines(2);
         }
-        tripAction=button("Perbarui status",this::advanceTrip);
-        styleNavigation(tripAction,true);
+        tripAction=widgets.button("Perbarui status",this::advanceTrip);
+        widgets.styleNavigation(tripAction,true);
         tripAction.setMaxLines(2);
         tripAction.setMaxWidth(dp(174));
         tripAction.setVisibility(View.GONE);
@@ -191,13 +176,19 @@ final class TransSimpelRoutePanel {
         view.addView(routeTools,new LinearLayout.LayoutParams(-1,-2));
         shell.addView(routeScroll,new LinearLayout.LayoutParams(-1,-2));
 
-        pickupAddress = addressLine("Jemput","pickup");
-        stopAddress = addressLine("Singgah","stop");
+        pickupAddress = widgets.addressLine("Jemput","pickup",view,pointActions,
+                () -> route != null && canEditPoint(PICKUP), () -> openPicker(PICKUP),
+                () -> navigate("pickup"), () -> route == null ? "Belum diatur" : address("pickup"));
+        stopAddress = widgets.addressLine("Singgah","stop",view,pointActions,
+                () -> route != null && canEditPoint(STOP), () -> openPicker(STOP),
+                () -> navigate("stop"), () -> route == null ? "Belum diatur" : address("stop"));
         activeStops = new LinearLayout(activity);
         activeStops.setOrientation(LinearLayout.VERTICAL);
         view.addView(activeStops, new LinearLayout.LayoutParams(-1,-2));
-        deliveryAddress = addressLine("Antar","delivery");
-        addStop = button("+ Tambah persinggahan", () -> openPicker(STOP));
+        deliveryAddress = widgets.addressLine("Antar","delivery",view,pointActions,
+                () -> route != null && canEditPoint(DELIVERY), () -> openPicker(DELIVERY),
+                () -> navigate("delivery"), () -> route == null ? "Belum diatur" : address("delivery"));
+        addStop = widgets.button("+ Tambah persinggahan", () -> openPicker(STOP));
         view.addView(addStop, new LinearLayout.LayoutParams(-1,-2));
         tripFooter=new LinearLayout(activity);
         tripFooter.setGravity(Gravity.CENTER_VERTICAL);
@@ -222,7 +213,7 @@ final class TransSimpelRoutePanel {
         purchaseHint.setVisibility(View.GONE);
         view.addView(purchaseHint);
         view.addView(clearStop,new LinearLayout.LayoutParams(-2,dp(44)));
-        quoteRetry = button("Hitung Ulang Ongkir", () -> {
+        quoteRetry = widgets.button("Hitung Ulang Ongkir", () -> {
             quotedRevision = -1;
             calculateIfReady();
         });
@@ -232,43 +223,10 @@ final class TransSimpelRoutePanel {
         waitingSwitch=new SmartWaitingSwitch(activity,()->TripArrivalLocation.verified(lastFix));
         waitingSwitch.setOnClickListener(v->requestWaiting());
         view.addView(waitingText.tripDetailRow(waitingSwitch),new LinearLayout.LayoutParams(-1,-2));
-        cancelFood=button("Lepaskan pesanan makanan",this::releaseFoodOrder);
+        cancelFood=widgets.button("Lepaskan pesanan makanan",this::releaseFoodOrder);
         cancelFood.setVisibility(View.GONE);
         view.addView(cancelFood,new LinearLayout.LayoutParams(-1,-2));
         waitingText.useProgressColors();
-    }
-
-    private void installExpandGesture(View handle) {
-        handle.setOnClickListener(v -> setExpanded(!expanded));
-        handle.setOnTouchListener(new View.OnTouchListener() {
-            private float startX, startY;
-            private boolean handled;
-            @Override public boolean onTouch(View v, android.view.MotionEvent event) {
-                switch (event.getActionMasked()) {
-                    case android.view.MotionEvent.ACTION_DOWN:
-                        startX = event.getRawX();
-                        startY = event.getRawY();
-                        handled = false;
-                        return true;
-                    case android.view.MotionEvent.ACTION_MOVE:
-                        float delta = event.getRawY() - startY;
-                        if (!handled && Math.abs(delta) >= dp(28)
-                                && Math.abs(delta) > Math.abs(event.getRawX() - startX)) {
-                            handled = true;
-                            setExpanded(delta > 0);
-                        }
-                        return true;
-                    case android.view.MotionEvent.ACTION_UP:
-                        if (!handled && Math.abs(event.getRawX() - startX) < dp(20)
-                                && Math.abs(event.getRawY() - startY) < dp(20)) v.performClick();
-                        return true;
-                    case android.view.MotionEvent.ACTION_CANCEL:
-                        return true;
-                    default:
-                        return false;
-                }
-            }
-        });
     }
 
     private void setExpanded(boolean value) {
@@ -291,10 +249,7 @@ final class TransSimpelRoutePanel {
         parent.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             if (availablePanelHeight!=b-t) {
                 availablePanelHeight=b-t;
-                if (mapView!=null && mapView.getLayoutParams().height!=mapHeight()) {
-                    mapView.getLayoutParams().height=mapHeight();
-                    mapView.requestLayout();
-                }
+                routeMap.resize(availablePanelHeight);
                 routeScroll.requestLayout();
             }
         });
@@ -303,7 +258,7 @@ final class TransSimpelRoutePanel {
     void resume() {
         active=true;
         queueBadge.resume();
-        if (mapView!=null) mapView.onResume();
+        routeMap.resume();
         if (route!=null) render(route);
         refresh();
     }
@@ -312,171 +267,12 @@ final class TransSimpelRoutePanel {
         queueBadge.pause();
         tripLocation.stop();
         lastFix=null;
-        if (active && mapView!=null) mapView.onPause();
+        routeMap.pause();
         active=false;
         main.removeCallbacks(poll);
     }
 
-    void close() { pause(); removeMap(); network.close(); }
-
-    private void removeMap() {
-        if(mapView==null)return;
-        if(active)mapView.onPause();
-        mapView.onStop();mapView.onDestroy();
-        view.removeView(mapView);
-        mapExplored=false;
-        mapView=null;googleMap=null;mapBoundsKey="";mapRouteKey="";mapPath=null;mapMarkers.clear();vehicleMarker=null;vehicleIcons.clear();mapLine=null;
-        routeScroll.requestLayout();
-    }
-
-    private int mapHeight() {
-        int height=availablePanelHeight>0 ? availablePanelHeight
-                : dp(activity.getResources().getConfiguration().screenHeightDp);
-        return Math.max(dp(100),Math.min(dp(188),Math.round(height*.25f)));
-    }
-
-    private void showMap() {
-        if(mapView!=null){ paintMap(); return; }
-        com.google.android.gms.maps.MapView map=new com.google.android.gms.maps.MapView(activity) {
-            @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
-                int action = event.getActionMasked();
-                if (getParent()!=null) {
-                    if (action == android.view.MotionEvent.ACTION_DOWN) {
-                        getParent().requestDisallowInterceptTouchEvent(true);
-                    } else if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
-                        getParent().requestDisallowInterceptTouchEvent(false);
-                    }
-                }
-                return super.dispatchTouchEvent(event);
-            }
-        };
-        mapView=map;
-        map.onCreate(null);
-        int height=mapHeight();
-        map.setBackground(surface(DriverThemeTokens.surfaceAlt(activity),DriverThemeTokens.border(activity)));
-        map.setClipToOutline(true);
-        LinearLayout.LayoutParams mapSize=new LinearLayout.LayoutParams(-1,height);
-        mapSize.bottomMargin=dp(3);
-        view.addView(map,1,mapSize);
-        map.onStart();
-        if(active)map.onResume();
-        map.getMapAsync(google->{
-            DriverGoogleMapStyle.apply(activity, google);
-            if(mapView!=map || activity.isFinishing() || activity.isDestroyed())return;
-            googleMap=google;
-            TransivaMapLayers.install(map,google);
-            TransivaMapLayers.useTripStyle(map);
-            google.getUiSettings().setAllGesturesEnabled(true);
-            google.getUiSettings().setCompassEnabled(true);
-            google.setOnCameraMoveStartedListener(reason -> {
-                if (reason == com.google.android.gms.maps.GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) {
-                    mapExplored = true;
-                }
-            });
-            google.getUiSettings().setMapToolbarEnabled(false);
-            paintMap();
-        });
-    }
-
-    private void paintMap() {
-        if(googleMap==null || route==null)return;
-        com.google.android.gms.maps.model.LatLngBounds.Builder bounds=new com.google.android.gms.maps.model.LatLngBounds.Builder();
-        StringBuilder key=new StringBuilder();
-        for(com.google.android.gms.maps.model.Marker marker:mapMarkers)if(marker!=null)marker.remove();
-        mapMarkers.clear();
-        String[] names={"pickup","delivery"};
-        float[] colors={120f,0f};
-        for(int index=0;index<names.length;index++){
-            JSONObject point=route.optJSONObject(names[index]);
-            if(point==null)continue;
-            double lat=point.optDouble("lat"),lng=point.optDouble("lng");
-            if(!Double.isFinite(lat)||!Double.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)continue;
-            com.google.android.gms.maps.model.LatLng position=new com.google.android.gms.maps.model.LatLng(lat,lng);
-            bounds.include(position);
-            key.append(position);
-            mapMarkers.add(googleMap.addMarker(new com.google.android.gms.maps.model.MarkerOptions().position(position)
-                    .title(index==0?"Jemput":"Antar")
-                    .icon(com.google.android.gms.maps.model.BitmapDescriptorFactory.defaultMarker(colors[index]))));
-        }
-        updateVehicleMarker(bounds,key);
-        if (mapMarkers.isEmpty() && vehicleMarker==null) return;
-        JSONObject ecosystem=route.optJSONObject("ecosystem");
-        org.json.JSONArray stops=ecosystem==null?null:ecosystem.optJSONArray("waypoints");
-        StringBuilder stopKey=new StringBuilder();
-        for (int index=0;stops!=null && index<stops.length();index++) {
-            JSONObject waypoint=stops.optJSONObject(index);
-            if (waypoint==null) continue;
-            double lat=waypoint.optDouble("latitude"),lng=waypoint.optDouble("longitude");
-            if (!NavigationTargetPolicy.valid(lat,lng)) continue;
-            com.google.android.gms.maps.model.LatLng position=new com.google.android.gms.maps.model.LatLng(lat,lng);
-            stopKey.append(position);
-            bounds.include(position);
-            mapMarkers.add(googleMap.addMarker(new com.google.android.gms.maps.model.MarkerOptions()
-                    .position(position).title("Singgah "+waypoint.optInt("sequence",index+1))
-                    .icon(com.google.android.gms.maps.model.BitmapDescriptorFactory.defaultMarker(35f))));
-        }
-        key.append(stopKey);
-        String routeKey=String.valueOf(route.optJSONObject("pickup"))+"|"
-                +String.valueOf(route.optJSONObject("delivery"))+"|"+stopKey;
-        if (!routeKey.equals(mapRouteKey)) { mapRouteKey=routeKey;mapPath=null; }
-        if (route.has("map_points")) mapPath=route.optJSONArray("map_points");
-        org.json.JSONArray path=mapPath;
-        java.util.ArrayList<com.google.android.gms.maps.model.LatLng> polyline=new java.util.ArrayList<>();
-        if(path!=null)for(int index=0;index<path.length();index++){
-            org.json.JSONArray point=path.optJSONArray(index);
-            if(point!=null && Double.isFinite(point.optDouble(0)) && Double.isFinite(point.optDouble(1))) {
-                com.google.android.gms.maps.model.LatLng position=new com.google.android.gms.maps.model.LatLng(point.optDouble(0),point.optDouble(1));
-                polyline.add(position);bounds.include(position);
-            }
-        }
-        if(mapLine!=null)mapLine.remove();
-        mapLine=polyline.size()>1?googleMap.addPolyline(new com.google.android.gms.maps.model.PolylineOptions()
-                .addAll(polyline).color(0xff0865e8).width(dp(5))):null;
-        String signature=key.toString();
-        if(!mapExplored && !signature.equals(mapBoundsKey)){
-            mapBoundsKey=signature;
-            com.google.android.gms.maps.model.LatLngBounds area=bounds.build();
-            com.google.android.gms.maps.MapView root=mapView;
-            root.post(()->{
-                if(mapView!=root||mapExplored||root.getWidth()<=0||root.getHeight()<=0)return;
-                try{ googleMap.moveCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngBounds(area,root.getWidth(),root.getHeight(),dp(20))); }
-                catch (IllegalStateException ignored) { }
-            });
-        }
-    }
-
-    private void updateVehicleMarker(com.google.android.gms.maps.model.LatLngBounds.Builder bounds,StringBuilder key) {
-        JSONObject driver=route.optJSONObject("driver_position");
-        double lat=driver==null?Double.NaN:driver.optDouble("lat");
-        double lng=driver==null?Double.NaN:driver.optDouble("lng");
-        if (!NavigationTargetPolicy.valid(lat,lng)) {
-            if (vehicleMarker!=null) vehicleMarker.remove();
-            vehicleMarker=null;
-            return;
-        }
-        com.google.android.gms.maps.model.LatLng position=new com.google.android.gms.maps.model.LatLng(lat,lng);
-        bounds.include(position);
-        key.append("|driver");
-        String vehicle="car".equalsIgnoreCase(driver.optString("vehicle"))?"car":"bike";
-        com.google.android.gms.maps.model.BitmapDescriptor icon=vehicleIcons.get(vehicle);
-        if (icon==null) {
-            int drawable="car".equals(vehicle)?R.drawable.map_car_top:R.drawable.map_motor_top;
-            android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeResource(activity.getResources(),drawable);
-            icon=com.google.android.gms.maps.model.BitmapDescriptorFactory.fromBitmap(
-                    android.graphics.Bitmap.createScaledBitmap(bitmap,dp(40),dp(40),true));
-            vehicleIcons.put(vehicle,icon);
-        }
-        float bearing=(float)driver.optDouble("bearing",vehicleMarker==null?0:vehicleMarker.getRotation());
-        if (vehicleMarker==null) {
-            vehicleMarker=googleMap.addMarker(new com.google.android.gms.maps.model.MarkerOptions()
-                    .position(position).icon(icon).anchor(.5f,.5f).flat(true).zIndex(10)
-                    .rotation(bearing).title("Posisi driver"));
-        } else {
-            vehicleMarker.setPosition(position);
-            vehicleMarker.setRotation(bearing);
-            vehicleMarker.setIcon(icon);
-        }
-    }
+    void close() { pause(); routeMap.removeMap(); network.close(); }
 
     void restore(Bundle state) {
         if (state == null) return;
@@ -495,44 +291,7 @@ final class TransSimpelRoutePanel {
         if (previous != null) out.putString("simpel_picker_previous",previous.toString());
     }
 
-    private Button button(String title,Runnable click) {
-        Button b = new Button(activity);
-        b.setAllCaps(false);
-        b.setText(title);
-        b.setMinWidth(0);
-        b.setMinimumWidth(0);
-        b.setPadding(dp(5),0,dp(5),0);
-        b.setTextSize(13);
-        b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        style(b,"#EAF1FF","#17457C");
-        b.setOnClickListener(v -> click.run());
-        return b;
-    }
-
-    private int dp(int value) {
-        return Math.round(activity.getResources().getDisplayMetrics().density * value);
-    }
-
-    private GradientDrawable surface(int fill,int stroke) {
-        GradientDrawable bg=new GradientDrawable();
-        bg.setColor(fill);
-        bg.setCornerRadius(dp(12));
-        if (stroke!=0) bg.setStroke(dp(1),stroke);
-        return bg;
-    }
-
-    private void style(Button button,String fill,String text) {
-        boolean primary="#FFFFFF".equals(text);
-        boolean tiva="#502B93".equals(text);
-        int background=primary?0xFF0A57B6:dark?(tiva?0xFF302947:0xFF203A56):Color.parseColor(fill);
-        int foreground=primary?Color.WHITE:dark?(tiva?0xFFE3D4FF:0xFFE2F0FF):Color.parseColor(text);
-        button.setMinHeight(dp(46));
-        button.setTextColor(new ColorStateList(new int[][]{
-                new int[]{-android.R.attr.state_enabled},new int[]{}},
-                new int[]{primary?0xFFD6E5FB:DriverThemeTokens.textSecondary(activity),foreground}));
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x332379DB),
-                surface(background,background),null));
-    }
+    private int dp(int value) { return widgets.dp(value); }
 
     private static String field(int which) {
         return which==PICKUP?"pickup":which==STOP?"stop":"delivery";
@@ -548,150 +307,6 @@ final class TransSimpelRoutePanel {
         } catch (org.json.JSONException error) {
             notice("Singgah belum dapat dihapus.");
         }
-    }
-
-    private TextView addressLine(String title,String key) {
-        TextView line=new TextView(activity);
-        line.setTextColor(DriverThemeTokens.textSecondary(activity));
-        line.setTextSize(12);
-        line.setMaxLines(2);
-        line.setEllipsize(TextUtils.TruncateAt.END);
-        line.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        line.setMinHeight(dp(46));
-        line.setPadding(dp(3),dp(3),dp(4),dp(3));
-        line.setOnClickListener(v->{
-            if (route!=null && canEditPoint("pickup".equals(key)?PICKUP:"stop".equals(key)?STOP:DELIVERY)
-                    && !("pickup".equals(key) && "food".equals(kind()))) {
-                openPicker("pickup".equals(key)?PICKUP:"stop".equals(key)?STOP:DELIVERY);
-                return;
-            }
-            PremiumDialogs.builder(activity)
-                .setTitle(title).setMessage(route==null?"Belum diatur":address(key))
-                .setPositiveButton("Tutup",null).show();
-        });
-        line.setTag(title);
-        LinearLayout card=new LinearLayout(activity);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(0,0,dp(2),0);
-        view.addView(card,new LinearLayout.LayoutParams(-1,-2));
-        card.addView(routeMarker(key),new LinearLayout.LayoutParams(dp(22),dp(46)));
-        card.addView(line,new LinearLayout.LayoutParams(0,-2,1));
-        if (!"stop".equals(key)) {
-            LinearLayout actions=new LinearLayout(activity);
-            actions.setGravity(Gravity.CENTER_VERTICAL);
-            flatDividers(actions,10);
-            Button correct=button("Perbaiki",() -> openPicker("pickup".equals(key) ? PICKUP : DELIVERY));
-            Button navigation=button("Navigasi",() -> navigate(key));
-            addPointIcon(correct,R.drawable.ic_trip_correct_location,false);
-            addPointIcon(navigation,R.drawable.ic_food_navigation,true);
-            styleFlat(correct);
-            styleNavigation(navigation,false);
-            correct.setContentDescription("Perbaiki lokasi "+title.toLowerCase(Locale.ROOT));
-            navigation.setContentDescription("Navigasi ke "+title.toLowerCase(Locale.ROOT));
-            actions.addView(correct,new LinearLayout.LayoutParams(-2,-2));
-            LinearLayout.LayoutParams navSize=new LinearLayout.LayoutParams(-2,-2);
-            navSize.setMarginStart(dp(6));
-            actions.addView(navigation,navSize);
-            actions.setVisibility(View.GONE);
-            card.addView(actions,new LinearLayout.LayoutParams(-2,-2));
-            pointActions.put(key,actions);
-        }
-        if ("pickup".equals(key)) {
-            View separator=new View(activity);
-            separator.setBackgroundColor(DriverThemeTokens.divider(activity));
-            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,dp(1));
-            size.setMarginStart(dp(25));
-            view.addView(separator,size);
-        }
-        return line;
-    }
-
-    private View routeMarker(String key) {
-        return new View(activity) {
-            private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            private final android.graphics.PathEffect dashes=new android.graphics.DashPathEffect(new float[]{dp(2),dp(2)},0);
-
-            @Override protected void onDraw(android.graphics.Canvas canvas) {
-                super.onDraw(canvas);
-                float x=getWidth()/2f, y=getHeight()/2f;
-                boolean pickup="pickup".equals(key), delivery="delivery".equals(key);
-                if (pickup || delivery) {
-                    paint.setStyle(android.graphics.Paint.Style.STROKE);
-                    paint.setStrokeWidth(dp(1));
-                    paint.setColor(DriverThemeTokens.textMuted(activity));
-                    paint.setPathEffect(dashes);
-                    canvas.drawLine(x,pickup ? y+dp(6) : 0,x,pickup ? getHeight() : y-dp(6),paint);
-                    paint.setPathEffect(null);
-                }
-                paint.setColor(pointAccent(key));
-                paint.setStyle(android.graphics.Paint.Style.FILL);
-                canvas.drawCircle(x,y,dp(delivery ? 4 : 5),paint);
-                if (delivery) {
-                    android.graphics.Path pin=new android.graphics.Path();
-                    pin.moveTo(x-dp(3),y+dp(2));
-                    pin.lineTo(x,y+dp(6));
-                    pin.lineTo(x+dp(3),y+dp(2));
-                    pin.close();
-                    canvas.drawPath(pin,paint);
-                    paint.setColor(DriverThemeTokens.surface(activity));
-                    canvas.drawCircle(x,y,dp(2),paint);
-                }
-            }
-        };
-    }
-
-    private int pointAccent(String key) {
-        if ("pickup".equals(key)) return dark ? 0xff83e5bc : 0xff086548;
-        if ("delivery".equals(key)) return dark ? 0xffffabb8 : 0xffa52232;
-        return dark ? 0xffffd087 : 0xff824a00;
-    }
-
-    private void flatDividers(LinearLayout row,int inset) {
-        GradientDrawable line=new GradientDrawable();
-        line.setColor(DriverThemeTokens.divider(activity));
-        line.setSize(dp(1),dp(1));
-        row.setDividerDrawable(line);
-        row.setDividerPadding(dp(inset));
-        row.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
-    }
-
-    private void addPointIcon(Button button,int resource,boolean besideText) {
-        android.graphics.drawable.Drawable icon=activity.getDrawable(resource).mutate();
-        icon.setBounds(0,0,dp(16),dp(16));
-        if (besideText) button.setCompoundDrawablesRelative(icon,null,null,null);
-        else button.setCompoundDrawables(null,icon,null,null);
-        button.setCompoundDrawablePadding(dp(besideText ? 4 : 1));
-    }
-
-    private void styleFlat(Button button) {
-        int ink=DriverThemeTokens.textPrimary(activity);
-        button.setStateListAnimator(null);
-        button.setElevation(0);
-        button.setTextColor(ink);
-        button.setTypeface(null,Typeface.NORMAL);
-        button.setTextSize(11);
-        button.setMinHeight(dp(44));
-        button.setPadding(dp(6),dp(3),dp(6),dp(3));
-        button.setCompoundDrawableTintList(ColorStateList.valueOf(ink));
-        button.setBackground(ripple(Color.TRANSPARENT,0));
-    }
-
-    private void styleNavigation(Button button,boolean primary) {
-        int ink=primary ? Color.WHITE : DriverThemeTokens.textPrimary(activity);
-        button.setStateListAnimator(null);
-        button.setElevation(0);
-        button.setTextColor(ink);
-        button.setTextSize(11);
-        button.setMinHeight(dp(44));
-        button.setPadding(dp(8),dp(5),dp(8),dp(5));
-        button.setCompoundDrawableTintList(ColorStateList.valueOf(ink));
-        button.setBackground(new android.graphics.drawable.InsetDrawable(
-                ripple(primary ? 0xff0964ce : Color.TRANSPARENT,
-                        primary ? 0 : DriverThemeTokens.border(activity)),0,dp(5),0,dp(5)));
-    }
-
-    private RippleDrawable ripple(int fill,int stroke) {
-        return new RippleDrawable(ColorStateList.valueOf(0x335697e8),surface(fill,stroke),surface(Color.WHITE,0));
     }
 
     private void navigate(String key) {
@@ -721,22 +336,9 @@ final class TransSimpelRoutePanel {
         }
     }
 
-    private void showAddress(TextView line,String key) {
-        String title=(String)line.getTag();
-        String place=address(key);
-        String[] parts=place.split(",",3);
-        String preview=parts.length==3 && !parts[1].trim().isEmpty()
-                ? parts[0].trim()+", "+parts[1].trim() : place;
-        android.text.SpannableString display=new android.text.SpannableString(title+"\n"+preview);
-        display.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),0,title.length(),0);
-        display.setSpan(new android.text.style.ForegroundColorSpan(pointAccent(key)),0,title.length(),0);
-        line.setText(display);
-        line.setContentDescription(title+". "+place+". Ketuk untuk melihat alamat lengkap.");
-    }
-
     private void refresh() {
         if (active && !busy && available) {
-            try { send("get",new JSONObject().put("map_live",expanded && mapExpanded).put("map",expanded && mapExpanded && (mapPath==null || mapPath.length()<2))); }
+            try { send("get",new JSONObject().put("map_live",expanded && mapExpanded).put("map",expanded && mapExpanded && routeMap.needsPath())); }
             catch (org.json.JSONException ignored) { }
         }
     }
@@ -746,147 +348,15 @@ final class TransSimpelRoutePanel {
         if (route!=null && revision<route.optInt("revision")) return;
         if (route!=null && !route.isNull("total") && update.isNull("total")) quotedRevision=-1;
         route=update;
-        String state=route.optString("state");
-        boolean editable="accepted".equals(state);
-        boolean ordered="ordered".equals(state);
-        boolean assigned=ordered && route.optBoolean("driver_has_order") && !tripEnded();
-        if (assigned && active) tripLocation.start();
-        else tripLocation.stop();
-        JSONObject waitingState=assigned?route.optJSONObject("smart_waiting"):null;
-        waitingSwitch.bind(waitingState);
-        waitingText.bind(waitingState);
-        tripAction.setVisibility(assigned && !nextStep().isEmpty()?View.VISIBLE:View.GONE);
-        JSONObject cancel=route.optJSONObject("food_cancel_request");
-        boolean awaitingCancellation=cancel!=null && "pending".equals(cancel.optString("state"));
-        tripAction.setEnabled(!busy && !cancellingFood);
-        cancelFood.setVisibility(assigned && route.optBoolean("food_can_cancel")
-                && !route.optString("assignment_version").isEmpty()
-                && DriverOrderCancellationPolicy.canCancel(route.optString("order_status"))?View.VISIBLE:View.GONE);
-        cancelFood.setEnabled(!busy && !cancellingFood);
-        tripAction.setText(stepLabel());
-        boolean waiting="waiting_driver".equals(state);
-        panel.setVisibility(editable || ordered || waiting ? View.VISIBLE : View.GONE);
-        String phase=route.optString("order_status");
-        String caption="arrived_pickup".equals(phase)?"Tiba di jemput":
-                "on_delivery".equals(phase)||"picked_up".equals(phase)?"Menuju antar":
-                "arrived_delivery".equals(phase) && route.optInt("customer_received")==0?"Menunggu konfirmasi customer":
-                "arrived_delivery".equals(phase)?"Tiba di tujuan":
-                "finished".equals(phase)||"completed".equals(phase)?"Selesai":"Menuju jemput";
-        if (ordered) {
-            android.text.SpannableString phaseTitle=new android.text.SpannableString("●  "+caption);
-            phaseTitle.setSpan(new android.text.style.ForegroundColorSpan(DriverThemeTokens.accent(activity)),0,1,0);
-            routeTitle.setText(phaseTitle);
-        } else routeTitle.setText(waiting ? "Pesanan dalam antrean" : "Rute Trans Simpel");
-        boolean canShowMap=ordered && route.optJSONObject("pickup")!=null && route.optJSONObject("delivery")!=null;
-        mapToggle.setVisibility(canShowMap?View.VISIBLE:View.GONE);
-        fitRoute.setVisibility(canShowMap && mapExpanded ? View.VISIBLE : View.GONE);
-        mapToggle.setText(mapExpanded?"Tutup peta":"Buka peta");
-        if (canShowMap && expanded && mapExpanded) showMap();
-        else removeMap();
-        briefButton.setVisibility(tivaBrief!=null || (route!=null && "ordered".equals(route.optString("state"))) ? View.VISIBLE : View.GONE);
-        briefButton.setText("shop".equals(kind())?"Belanja":"food".equals(kind())?"Menu":"Detail");
-        if (awaitingCancellation) routeTitle.append("\nPembatalan sedang diperiksa toko");
-        if ("food".equals(kind()) && !route.optString("merchant_status").isEmpty()) {
-            String merchant=route.optString("merchant_status");
-            if ("ready".equals(merchant)) routeTitle.append("\nPesanan siap diambil");
-            if ("preparing".equals(merchant) || "merchant_accepted".equals(merchant)) {
-                String ready=route.optString("estimated_ready_at");
-                routeTitle.append(ready.length()>=16?"\nEstimasi siap "+ready.substring(11,16):"\nToko menyiapkan pesanan");
-            }
-        }
-        boolean food="food".equals(kind());
-        boolean send="send".equals(kind());
-        boolean hasStop=route.optJSONObject("stop")!=null;
-        clearStop.setVisibility(editable && hasStop && canEditPoint(STOP)?View.VISIBLE:View.GONE);
-        clearStop.setEnabled(!busy);
-        clearStop.setContentDescription("Hapus titik singgah");
-        long amount=route.optLong("total",0);
-        showAddress(pickupAddress,"pickup");
-        showAddress(stopAddress,"stop");
-        ((View)stopAddress.getParent()).setVisibility(hasStop && !ordered ? View.VISIBLE : View.GONE);
-        renderStops(assigned);
-        addStop.setVisibility((editable || assigned) && canEditPoint(STOP) ? View.VISIBLE : View.GONE);
-        addStop.setText(editable && hasStop ? "Ubah titik singgah" : "+ Tambah persinggahan");
-        addStop.setEnabled(!busy);
-        showAddress(deliveryAddress,"delivery");
-        boolean towardDropoff="picked_up".equals(phase) || "on_delivery".equals(phase) || "arrived_delivery".equals(phase);
-        for (String point : new String[]{"pickup", "delivery"}) {
-            LinearLayout actions = pointActions.get(point);
-            JSONObject place = route.optJSONObject(point);
-            boolean valid = place != null && NavigationTargetPolicy.valid(place.optDouble("lat"), place.optDouble("lng"));
-            actions.setVisibility(assigned && valid ? View.VISIBLE : View.GONE);
-            View correct = actions.getChildAt(0);
-            correct.setEnabled(!busy && canEditPoint("pickup".equals(point) ? PICKUP : DELIVERY));
-            correct.setAlpha(correct.isEnabled() ? 1f : .55f);
-            styleNavigation((Button)actions.getChildAt(1),(towardDropoff ? "delivery" : "pickup").equals(point));
-        }
-        summary.setText(amount>0?(food?"Total makanan + ongkir":ordered?"Total":"Estimasi")+"  Rp "
-                +NumberFormat.getIntegerInstance(new Locale("id","ID")).format(amount)+paymentLabel():"");
-        boolean assistedPurchase=tivaBrief!=null
-                && "shop".equals(kind());
-        purchaseHint.setVisibility(assistedPurchase?View.VISIBLE:View.GONE);
-        if (assistedPurchase) {
-            purchaseHint.setMaxLines(4);
-            purchaseHint.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            purchaseHint.setText(DriverTripInstruction.text("Daftar belanja", tivaBrief.optString("detail")));
-            purchaseHint.setOnClickListener(v->TivaSimpelBrief.show(activity,tivaBrief,route));
-        }
-        if (amount>0 && assistedPurchase) {
-            summary.setText("Ongkir  Rp "+NumberFormat.getIntegerInstance(new Locale("id","ID")).format(amount)+paymentLabel());
-        }
-        JSONObject proposal=route.optJSONObject("location_proposal");
-        if (proposal!=null) summary.append("\nSinggah menunggu persetujuan customer");
-        if (waiting) summary.setText("Pesanan antre sampai perjalanan aktif selesai.");
-        if (amount>0 && !waiting) {
-            String captionText=summary.getText().toString();
-            int currency=captionText.indexOf("Rp ");
-            if (currency>=0) {
-                int end=currency+3;
-                while (end<captionText.length() && (Character.isDigit(captionText.charAt(end))
-                        || captionText.charAt(end)=='.')) end++;
-                android.text.SpannableString value=new android.text.SpannableString(captionText);
-                value.setSpan(new android.text.style.ForegroundColorSpan(dark ? 0xffffcf80 : 0xff80511b),currency,end,0);
-                summary.setText(value);
-            }
-        }
-        summary.setVisibility(waiting || amount>0 ? View.VISIBLE : View.INVISIBLE);
-        updateFooter();
-        boolean both=route.optJSONObject("pickup")!=null && route.optJSONObject("delivery")!=null;
-        quoteRetry.setVisibility(editable && both && amount==0 && quotedRevision==revision ? View.VISIBLE : View.GONE);
-        quoteRetry.setEnabled(!busy);
+        presentation.render(route, revision);
     }
 
-    private void updateFooter() {
-        tripFooter.setVisibility(summary.getVisibility()==View.VISIBLE || tripAction.getVisibility()==View.VISIBLE
-                ? View.VISIBLE : View.GONE);
-    }
-
-    private void renderStops(boolean assigned) {
-        activeStops.removeAllViews();
-        JSONObject ecosystem = route.optJSONObject("ecosystem");
-        org.json.JSONArray stops = ecosystem == null ? null : ecosystem.optJSONArray("waypoints");
-        for (int i = 0; stops != null && i < stops.length(); i++) {
-            JSONObject point = stops.optJSONObject(i);
-            if (point == null) continue;
-            int sequence = point.optInt("sequence", i + 1);
-            String status = point.optString("status");
-            String title = "Singgah " + sequence + ("arrived".equals(status) ? " · Tiba" : "");
-            Button row = button(title + "\n" + point.optString("address"), () -> {
-                if (assigned && !NavigationExternalController.open(activity,point.optDouble("latitude"),
-                        point.optDouble("longitude"),route.optString("driver_type"))) notice("Navigasi belum dapat dibuka.");
-            });
-            row.setMaxLines(3);
-            row.setEnabled(assigned && NavigationTargetPolicy.valid(point.optDouble("latitude"),point.optDouble("longitude")));
-            activeStops.addView(row, new LinearLayout.LayoutParams(-1,-2));
-        }
-    }
-
-    private String address(String key) {
+    String address(String key) {
         JSONObject point=route.optJSONObject(key);
         return point==null?"Belum diatur":point.optString("address").replace('\n',' ');
     }
 
-    private String kind() {
+    String kind() {
         return tivaBrief==null?"":tivaBrief.optString("kind");
     }
 
@@ -982,7 +452,7 @@ final class TransSimpelRoutePanel {
         if ("quote".equals(action)) {
             summary.setVisibility(View.VISIBLE);
             summary.setText("Menghitung ongkir…");
-            updateFooter();
+            presentation.updateFooter();
         }
         if (!submit(() -> {
             try {
@@ -1060,17 +530,17 @@ final class TransSimpelRoutePanel {
         return left==right || (left!=null && right!=null && left.toString().equals(right.toString()));
     }
 
-    private void notice(String message) {
+    void notice(String message) {
         if (!activity.isFinishing()) Toast.makeText(activity,message,Toast.LENGTH_LONG).show();
     }
 
-    private boolean tripEnded() {
+    boolean tripEnded() {
         String phase=DriverOrderStateMachine.normalize(route.optString("order_status"));
         return "finished".equals(phase)||"cancelled".equals(phase)||"canceled".equals(phase)
                 ||"merchant_rejected".equals(phase)||"expired".equals(phase);
     }
 
-    private boolean canEditPoint(int which) {
+    boolean canEditPoint(int which) {
         if ("accepted".equals(route.optString("state"))) {
             if (tivaBrief!=null && tivaBrief.optLong("authorized_total")>0) return false;
             return (which!=STOP || kind().isEmpty() || "ride".equals(kind()))
@@ -1089,7 +559,7 @@ final class TransSimpelRoutePanel {
         return null;
     }
 
-    private String nextStep() {
+    String nextStep() {
         switch (DriverOrderStateMachine.normalize(route.optString("order_status"))) {
             case "taken": return "arrived_pickup";
             case "arrived_pickup": return "on_delivery";
@@ -1099,16 +569,7 @@ final class TransSimpelRoutePanel {
         }
     }
 
-    private String stepLabel() {
-        switch(nextStep()) {
-            case "arrived_pickup":return "Tiba di titik jemput";
-            case "on_delivery":return "Mulai pengantaran";
-            case "arrive_waypoint":return "Tiba di titik singgah";
-            case "arrived_delivery":return "Tiba di tujuan";
-            case "finished":return "Selesaikan pesanan";
-            default:return "";
-        }
-    }
+    String stepLabel() { return TransSimpelRoutePresentation.stepLabel(nextStep()); }
 
     private void releaseFoodOrder() {
         if (route==null || busy || cancellingFood || !route.optBoolean("driver_has_order")
@@ -1194,7 +655,7 @@ final class TransSimpelRoutePanel {
                 }).show();
     }
 
-    private String paymentLabel() {
+    String paymentLabel() {
         String payment=route.optString("payment_label");
         return payment.isEmpty()?"":" · "+payment;
     }

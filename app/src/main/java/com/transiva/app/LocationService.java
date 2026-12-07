@@ -57,6 +57,13 @@ public class LocationService extends Service {
     private Location standbyAnchor;
     private boolean tracking, activeTrip, gpsRequested;
     private final android.os.Handler guardianHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable simpelHeartbeat = new Runnable() {
+        @Override public void run() {
+            if (!tracking) return;
+            TransSimpelPresence.refresh(LocationService.this);
+            TransSimpelPresence.scheduleHeartbeat(this);
+        }
+    };
     private final Runnable endProbe = () -> { if (!activeTrip) stopGps(); };
     private final Runnable idleProbe = new Runnable() {
         @Override public void run() {
@@ -141,6 +148,7 @@ public class LocationService extends Service {
         if (!tracking) {
             tracking = true;
             configureMode(true);
+            TransSimpelPresence.startHeartbeat(simpelHeartbeat);
         }
         return START_STICKY;
     }
@@ -364,6 +372,8 @@ public class LocationService extends Service {
     }
 
     private void stopTracking() {
+        TransSimpelPresence.stopHeartbeat(simpelHeartbeat);
+        TransSimpelPresence.suspend(this);
         tracking = false;
         guardianHandler.removeCallbacks(idleProbe);
         guardianHandler.removeCallbacks(guardianPoll);
@@ -438,15 +448,13 @@ public class LocationService extends Service {
     }
 
     @Override public void onTaskRemoved(Intent rootIntent) {
-        // stopWithTask=false + START_STICKY menjaga layanan ONLINE saat aplikasi
-        // dibuang dari Recent Apps. Pastikan overlay juga diminta hidup kembali.
-        if (session != null && "1".equals(session.get("driver_server_online"))) {
-            DriverBubbleController.start(this);
-        }
+        DriverBubbleController.dismiss(this);
         super.onTaskRemoved(rootIntent);
     }
 
     @Override public void onDestroy() {
+        TransSimpelPresence.stopHeartbeat(simpelHeartbeat);
+        TransSimpelPresence.suspend(this);
         tracking = false;
         session.stopObserving(sessionChanges);
         guardianHandler.removeCallbacksAndMessages(null);guardian.close(this);

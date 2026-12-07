@@ -5,11 +5,9 @@ import android.content.Intent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.IntentFilter;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -23,6 +21,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public final class DriverFloatingOrdersActivity extends Activity {
+    private final DriverFloatingOrderDetails cardRenderer = new DriverFloatingOrderDetails(this);
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable refresh = this::fetch;
     private final Runnable refreshContacts = this::fetchContacts;
@@ -81,7 +80,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
         TextView back = text("‹", 27, true);
         back.setGravity(Gravity.CENTER);
         back.setContentDescription("Kembali");
-        back.setBackground(ripple(Color.TRANSPARENT, 0, 12));
+        back.setBackground(cardRenderer.ripple(Color.TRANSPARENT, 0, 12));
         back.setOnClickListener(v -> finish());
         toolbar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
         TextView title = text("Antrean order", 17, true);
@@ -96,8 +95,8 @@ public final class DriverFloatingOrdersActivity extends Activity {
         empty.setGravity(Gravity.CENTER_VERTICAL);
         empty.setPadding(dp(9),dp(7),dp(9),dp(7));
         empty.setMinimumHeight(dp(48));
-        empty.setBackground(ripple(DriverThemeTokens.surface(this),DriverThemeTokens.border(this),13));
-        empty.addView(icon(R.drawable.ic_map_layers,DriverThemeTokens.textMuted(this)),
+        empty.setBackground(cardRenderer.ripple(DriverThemeTokens.surface(this),DriverThemeTokens.border(this),13));
+        empty.addView(cardRenderer.icon(R.drawable.ic_map_layers,DriverThemeTokens.textMuted(this)),
                 new LinearLayout.LayoutParams(dp(36),dp(36)));
         offerEmpty=muted("Memuat antrean…",13);
         empty.addView(offerEmpty,new LinearLayout.LayoutParams(0,-2,1));
@@ -323,7 +322,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
             int index = positions[section]++;
             if (card.getParent() != parent || parent.indexOfChild(card) != index) {
                 detach(card);
-                parent.addView(card, index, cardLayout());
+                parent.addView(card, index, cardRenderer.cardLayout());
             }
         }
         for (int i = 0; i < SECTION_TITLES.length; i++) {
@@ -394,7 +393,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
         boolean dark = DriverThemeTokens.isDark(this);
         String group = DriverOrderCardContent.groupId(order);
         DriverOrderCardContent content = new DriverOrderCardContent(order);
-        int color = serviceColor(content.service, dark);
+        int color = DriverFloatingOrderDetails.serviceColor(content.service, dark);
         int tint = androidx.core.graphics.ColorUtils.blendARGB(DriverThemeTokens.surface(this), color, dark ? .12f : .065f);
         LinearLayout card = column();
         card.setPadding(dp(10), dp(7), dp(10), dp(6));
@@ -420,15 +419,15 @@ public final class DriverFloatingOrdersActivity extends Activity {
         TextView chip = text(status, 11, true);
         chip.setTextColor(color);
         chip.setPadding(dp(6), dp(3), dp(6), dp(3));
-        chip.setBackground(surface(tint, 0, 10));
+        chip.setBackground(cardRenderer.surface(tint, 0, 10));
         header.addView(chip);
         card.addView(header);
 
-        addIdentityPreview(card, "Pemesan", order.optString("customer_name"));
-        addIdentityPreview(card, queued ? "Diantrekan oleh" : "Driver", order.optString("accepted_driver_name"));
+        cardRenderer.addIdentityPreview(card, "Pemesan", order.optString("customer_name"));
+        cardRenderer.addIdentityPreview(card, queued ? "Diantrekan oleh" : "Driver", order.optString("accepted_driver_name"));
         if (order.optBoolean("redacted")) return card;
-        addRoutePreview(card, "Jemput", DriverOrderCardContent.pickup(order));
-        addRoutePreview(card, "Tujuan", DriverOrderCardContent.destination(order));
+        cardRenderer.addRoutePreview(card, "Jemput", DriverOrderCardContent.pickup(order));
+        cardRenderer.addRoutePreview(card, "Tujuan", DriverOrderCardContent.destination(order));
         String summary = CallPeerIdentity.first(content.lines.isEmpty() ? "" : content.lines.get(0), content.note);
         if (!summary.isEmpty()) {
             TextView preview = muted(summary.replaceAll("[\\r\\n]+", " · "), 11);
@@ -441,7 +440,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
         footer.addView(text(money(order.optLong("price")), 16, true));
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout detail = new DriverFloatingOrderDetails(this).render(order, content, color);
+        LinearLayout detail = cardRenderer.render(order, content, color);
         boolean isExpanded = expanded.contains(key);
         detail.setVisibility(isExpanded ? View.VISIBLE : View.GONE);
         TextView details = DriverOrderCardActions.control(this, isExpanded ? "Tutup ▴" : "Detail ▾");
@@ -482,7 +481,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
             action.setGravity(Gravity.CENTER);
             action.setPadding(dp(9), 0, dp(9), 0);
             action.setMinHeight(dp(44));
-            action.setBackground(ripple(serviceColor(content.service, false), 0, 12));
+            action.setBackground(cardRenderer.ripple(DriverFloatingOrderDetails.serviceColor(content.service, false), 0, 12));
             action.setAccessibilityDelegate(new View.AccessibilityDelegate() {
                 @Override public void onInitializeAccessibilityNodeInfo(View host,
                         android.view.accessibility.AccessibilityNodeInfo info) {
@@ -511,29 +510,6 @@ public final class DriverFloatingOrdersActivity extends Activity {
         return card;
     }
 
-    private void addIdentityPreview(LinearLayout card, String label, String name) {
-        if (!name.trim().isEmpty()) addRoutePreview(card, label, name);
-    }
-
-    private void addRoutePreview(LinearLayout card, String label, String address) {
-        TextView route = text(label + " · " + CallPeerIdentity.first(address, "Alamat belum tersedia"), 12, false);
-        route.setSingleLine(true);
-        route.setEllipsize(TextUtils.TruncateAt.END);
-        route.setPadding(0, dp(2), 0, 0);
-        card.addView(route);
-    }
-
-    private static int serviceColor(String service, boolean dark) {
-        switch (service) {
-            case "TransFood": return dark ? 0xffffba83 : 0xffa63e12;
-            case "TransShop": return dark ? 0xff7ce2c3 : 0xff086451;
-            case "TransSend": return dark ? 0xff86dbf2 : 0xff076685;
-            case "TransCar": return dark ? 0xffbfcaff : 0xff4246a2;
-            case "Trans Simpel": return dark ? 0xffe1baff : 0xff743a9d;
-            default: return dark ? 0xff9dcaff : 0xff075bb8;
-        }
-    }
-
     private TextView heading(String label, int top) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(top);
@@ -548,12 +524,12 @@ public final class DriverFloatingOrdersActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(46));
         row.setPadding(dp(10), dp(5), dp(10), dp(5));
-        row.setBackground(ripple(DriverThemeTokens.surface(this), DriverThemeTokens.border(this), 13));
+        row.setBackground(cardRenderer.ripple(DriverThemeTokens.surface(this), DriverThemeTokens.border(this), 13));
         boolean dark=DriverThemeTokens.isDark(this);
-        int accent=service ? serviceColor(title,dark) : DriverThemeTokens.accent(this);
-        android.widget.ImageView emblem=icon(service && "Trans Simpel".equals(title)
+        int accent=service ? DriverFloatingOrderDetails.serviceColor(title,dark) : DriverThemeTokens.accent(this);
+        android.widget.ImageView emblem=cardRenderer.icon(service && "Trans Simpel".equals(title)
                 ? R.drawable.ic_simpel_scooter : R.drawable.ic_simpel_requests,accent);
-        emblem.setBackground(surface(service ? (dark ? 0xff282039 : 0xfff2ebfc) : DriverThemeTokens.surfaceAlt(this),0,9));
+        emblem.setBackground(cardRenderer.surface(service ? (dark ? 0xff282039 : 0xfff2ebfc) : DriverThemeTokens.surfaceAlt(this),0,9));
         LinearLayout.LayoutParams emblemSize=new LinearLayout.LayoutParams(dp(36),dp(36));
         emblemSize.setMarginEnd(dp(9));
         row.addView(emblem,emblemSize);
@@ -579,22 +555,7 @@ public final class DriverFloatingOrdersActivity extends Activity {
         chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(chevron);
         row.setOnClickListener(v -> open.run());
-        contactRows.addView(row, cardLayout());
-    }
-
-    private android.widget.ImageView icon(int resource,int tint) {
-        android.widget.ImageView view=new android.widget.ImageView(this);
-        view.setImageResource(resource);
-        view.setColorFilter(tint);
-        view.setPadding(dp(8),dp(8),dp(8),dp(8));
-        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        return view;
-    }
-
-    private LinearLayout.LayoutParams cardLayout() {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(5);
-        return params;
+        contactRows.addView(row, cardRenderer.cardLayout());
     }
 
     private LinearLayout pair(int normalWidthDp) {
@@ -626,17 +587,6 @@ public final class DriverFloatingOrdersActivity extends Activity {
         LinearLayout group = new LinearLayout(this);
         group.setOrientation(LinearLayout.VERTICAL);
         return group;
-    }
-
-    private GradientDrawable surface(int fill, int border, int radius) {
-        GradientDrawable shape = DriverNavigationUi.roundRect(fill, dp(radius));
-        if (border != 0) shape.setStroke(dp(1), border);
-        return shape;
-    }
-
-    private RippleDrawable ripple(int fill, int border, int radius) {
-        return new RippleDrawable(ColorStateList.valueOf(0x338abfff), surface(fill, border, radius),
-                surface(Color.WHITE, 0, radius));
     }
 
     private void fetchNow() {

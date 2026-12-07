@@ -1,0 +1,234 @@
+package com.transiva.app;
+
+import android.app.Activity;
+import android.graphics.drawable.GradientDrawable;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+
+import org.json.JSONObject;
+
+final class TransSimpelRouteMap {
+    private final Activity activity;
+    private final LinearLayout view;
+    private final ScrollView routeScroll;
+    private JSONObject route;
+    private int availablePanelHeight;
+    private boolean active, mapExplored;
+    private com.google.android.gms.maps.MapView mapView;
+    private com.google.android.gms.maps.GoogleMap googleMap;
+    private String mapBoundsKey="";
+    private com.google.android.gms.maps.model.Marker vehicleMarker;
+    private final java.util.Map<String,com.google.android.gms.maps.model.BitmapDescriptor> vehicleIcons=new java.util.HashMap<>();
+    private final java.util.ArrayList<com.google.android.gms.maps.model.Marker> mapMarkers=new java.util.ArrayList<>();
+    private com.google.android.gms.maps.model.Polyline mapLine;
+    private org.json.JSONArray mapPath;
+    private String mapRouteKey="";
+
+    TransSimpelRouteMap(Activity activity, LinearLayout view, ScrollView routeScroll) {
+        this.activity = activity;
+        this.view = view;
+        this.routeScroll = routeScroll;
+    }
+
+    void render(JSONObject route) {
+        this.route = route;
+        showMap();
+    }
+
+    boolean needsPath() { return mapPath == null || mapPath.length() < 2; }
+
+    void fit() {
+        mapExplored = false;
+        mapBoundsKey = "";
+        paintMap();
+    }
+
+    void resize(int height) {
+        availablePanelHeight = height;
+        if (mapView != null && mapView.getLayoutParams().height != mapHeight()) {
+            mapView.getLayoutParams().height = mapHeight();
+            mapView.requestLayout();
+        }
+    }
+
+    void resume() {
+        active = true;
+        if (mapView != null) mapView.onResume();
+    }
+
+    void pause() {
+        if (active && mapView != null) mapView.onPause();
+        active = false;
+    }
+
+    void removeMap() {
+        if(mapView==null)return;
+        if(active)mapView.onPause();
+        mapView.onStop();mapView.onDestroy();
+        view.removeView(mapView);
+        mapExplored=false;
+        mapView=null;googleMap=null;mapBoundsKey="";mapRouteKey="";mapPath=null;mapMarkers.clear();vehicleMarker=null;vehicleIcons.clear();mapLine=null;
+        routeScroll.requestLayout();
+    }
+
+    private int mapHeight() {
+        int height=availablePanelHeight>0 ? availablePanelHeight
+                : dp(activity.getResources().getConfiguration().screenHeightDp);
+        return Math.max(dp(100),Math.min(dp(188),Math.round(height*.25f)));
+    }
+
+    private void showMap() {
+        if(mapView!=null){ paintMap(); return; }
+        com.google.android.gms.maps.MapView map=new com.google.android.gms.maps.MapView(activity) {
+            @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+                int action = event.getActionMasked();
+                if (getParent()!=null) {
+                    if (action == android.view.MotionEvent.ACTION_DOWN) {
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                    } else if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+                        getParent().requestDisallowInterceptTouchEvent(false);
+                    }
+                }
+                return super.dispatchTouchEvent(event);
+            }
+        };
+        mapView=map;
+        map.onCreate(null);
+        int height=mapHeight();
+        map.setBackground(surface(DriverThemeTokens.surfaceAlt(activity),DriverThemeTokens.border(activity)));
+        map.setClipToOutline(true);
+        LinearLayout.LayoutParams mapSize=new LinearLayout.LayoutParams(-1,height);
+        mapSize.bottomMargin=dp(3);
+        view.addView(map,1,mapSize);
+        map.onStart();
+        if(active)map.onResume();
+        map.getMapAsync(google->{
+            DriverGoogleMapStyle.apply(activity, google);
+            if(mapView!=map || activity.isFinishing() || activity.isDestroyed())return;
+            googleMap=google;
+            TransivaMapLayers.install(map,google);
+            TransivaMapLayers.useTripStyle(map);
+            google.getUiSettings().setAllGesturesEnabled(true);
+            google.getUiSettings().setCompassEnabled(true);
+            google.setOnCameraMoveStartedListener(reason -> {
+                if (reason == com.google.android.gms.maps.GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) {
+                    mapExplored = true;
+                }
+            });
+            google.getUiSettings().setMapToolbarEnabled(false);
+            paintMap();
+        });
+    }
+
+    private void paintMap() {
+        if(googleMap==null || route==null)return;
+        com.google.android.gms.maps.model.LatLngBounds.Builder bounds=new com.google.android.gms.maps.model.LatLngBounds.Builder();
+        StringBuilder key=new StringBuilder();
+        for(com.google.android.gms.maps.model.Marker marker:mapMarkers)if(marker!=null)marker.remove();
+        mapMarkers.clear();
+        String[] names={"pickup","delivery"};
+        float[] colors={120f,0f};
+        for(int index=0;index<names.length;index++){
+            JSONObject point=route.optJSONObject(names[index]);
+            if(point==null)continue;
+            double lat=point.optDouble("lat"),lng=point.optDouble("lng");
+            if(!Double.isFinite(lat)||!Double.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)continue;
+            com.google.android.gms.maps.model.LatLng position=new com.google.android.gms.maps.model.LatLng(lat,lng);
+            bounds.include(position);
+            key.append(position);
+            mapMarkers.add(googleMap.addMarker(new com.google.android.gms.maps.model.MarkerOptions().position(position)
+                    .title(index==0?"Jemput":"Antar")
+                    .icon(com.google.android.gms.maps.model.BitmapDescriptorFactory.defaultMarker(colors[index]))));
+        }
+        updateVehicleMarker(bounds,key);
+        if (mapMarkers.isEmpty() && vehicleMarker==null) return;
+        JSONObject ecosystem=route.optJSONObject("ecosystem");
+        org.json.JSONArray stops=ecosystem==null?null:ecosystem.optJSONArray("waypoints");
+        StringBuilder stopKey=new StringBuilder();
+        for (int index=0;stops!=null && index<stops.length();index++) {
+            JSONObject waypoint=stops.optJSONObject(index);
+            if (waypoint==null) continue;
+            double lat=waypoint.optDouble("latitude"),lng=waypoint.optDouble("longitude");
+            if (!NavigationTargetPolicy.valid(lat,lng)) continue;
+            com.google.android.gms.maps.model.LatLng position=new com.google.android.gms.maps.model.LatLng(lat,lng);
+            stopKey.append(position);
+            bounds.include(position);
+            mapMarkers.add(googleMap.addMarker(new com.google.android.gms.maps.model.MarkerOptions()
+                    .position(position).title("Singgah "+waypoint.optInt("sequence",index+1))
+                    .icon(com.google.android.gms.maps.model.BitmapDescriptorFactory.defaultMarker(35f))));
+        }
+        key.append(stopKey);
+        String routeKey=String.valueOf(route.optJSONObject("pickup"))+"|"
+                +String.valueOf(route.optJSONObject("delivery"))+"|"+stopKey;
+        if (!routeKey.equals(mapRouteKey)) { mapRouteKey=routeKey;mapPath=null; }
+        if (route.has("map_points")) mapPath=route.optJSONArray("map_points");
+        org.json.JSONArray path=mapPath;
+        java.util.ArrayList<com.google.android.gms.maps.model.LatLng> polyline=new java.util.ArrayList<>();
+        if(path!=null)for(int index=0;index<path.length();index++){
+            org.json.JSONArray point=path.optJSONArray(index);
+            if(point!=null && Double.isFinite(point.optDouble(0)) && Double.isFinite(point.optDouble(1))) {
+                com.google.android.gms.maps.model.LatLng position=new com.google.android.gms.maps.model.LatLng(point.optDouble(0),point.optDouble(1));
+                polyline.add(position);bounds.include(position);
+            }
+        }
+        if(mapLine!=null)mapLine.remove();
+        mapLine=polyline.size()>1?googleMap.addPolyline(new com.google.android.gms.maps.model.PolylineOptions()
+                .addAll(polyline).color(0xff0865e8).width(dp(5))):null;
+        String signature=key.toString();
+        if(!mapExplored && !signature.equals(mapBoundsKey)){
+            mapBoundsKey=signature;
+            com.google.android.gms.maps.model.LatLngBounds area=bounds.build();
+            com.google.android.gms.maps.MapView root=mapView;
+            root.post(()->{
+                if(mapView!=root||mapExplored||root.getWidth()<=0||root.getHeight()<=0)return;
+                try{ googleMap.moveCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngBounds(area,root.getWidth(),root.getHeight(),dp(20))); }
+                catch (IllegalStateException ignored) { }
+            });
+        }
+    }
+
+    private void updateVehicleMarker(com.google.android.gms.maps.model.LatLngBounds.Builder bounds,StringBuilder key) {
+        JSONObject driver=route.optJSONObject("driver_position");
+        double lat=driver==null?Double.NaN:driver.optDouble("lat");
+        double lng=driver==null?Double.NaN:driver.optDouble("lng");
+        if (!NavigationTargetPolicy.valid(lat,lng)) {
+            if (vehicleMarker!=null) vehicleMarker.remove();
+            vehicleMarker=null;
+            return;
+        }
+        com.google.android.gms.maps.model.LatLng position=new com.google.android.gms.maps.model.LatLng(lat,lng);
+        bounds.include(position);
+        key.append("|driver");
+        String vehicle="car".equalsIgnoreCase(driver.optString("vehicle"))?"car":"bike";
+        com.google.android.gms.maps.model.BitmapDescriptor icon=vehicleIcons.get(vehicle);
+        if (icon==null) {
+            int drawable="car".equals(vehicle)?R.drawable.map_car_top:R.drawable.map_motor_top;
+            android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeResource(activity.getResources(),drawable);
+            icon=com.google.android.gms.maps.model.BitmapDescriptorFactory.fromBitmap(
+                    android.graphics.Bitmap.createScaledBitmap(bitmap,dp(40),dp(40),true));
+            vehicleIcons.put(vehicle,icon);
+        }
+        float bearing=(float)driver.optDouble("bearing",vehicleMarker==null?0:vehicleMarker.getRotation());
+        if (vehicleMarker==null) {
+            vehicleMarker=googleMap.addMarker(new com.google.android.gms.maps.model.MarkerOptions()
+                    .position(position).icon(icon).anchor(.5f,.5f).flat(true).zIndex(10)
+                    .rotation(bearing).title("Posisi driver"));
+        } else {
+            vehicleMarker.setPosition(position);
+            vehicleMarker.setRotation(bearing);
+            vehicleMarker.setIcon(icon);
+        }
+    }
+
+    private int dp(int value) {
+        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    }
+
+    private GradientDrawable surface(int fill, int stroke) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(dp(12));
+        shape.setStroke(dp(1), stroke);
+        return shape;
+    }
+}

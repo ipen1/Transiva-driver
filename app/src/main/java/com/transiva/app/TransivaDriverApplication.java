@@ -49,6 +49,7 @@ public class TransivaDriverApplication extends Application implements Applicatio
 
     @Override
     public void onActivityResumed(Activity activity) {
+        if (TransSimpelPresence.requirePin(activity)) return;
         FcmReadinessBanner.attach(activity);
         currentActivity = new WeakReference<>(activity);
         TransivaDriverCrashReporter.screen(activity.getClass().getSimpleName());

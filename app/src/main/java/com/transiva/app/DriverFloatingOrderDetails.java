@@ -128,10 +128,15 @@ final class DriverFloatingOrderDetails {
         return view;
     }
 
-    private GradientDrawable surface(int color, int border, int radius) {
+    GradientDrawable surface(int color, int border, int radius) {
         GradientDrawable background = DriverNavigationUi.roundRect(color, dp(radius));
         if (border != 0) background.setStroke(dp(1), border);
         return background;
+    }
+
+    android.graphics.drawable.RippleDrawable ripple(int fill, int border, int radius) {
+        return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x338abfff), surface(fill, border, radius),
+                surface(android.graphics.Color.WHITE, 0, radius));
     }
 
     private String money(long amount) {
@@ -153,4 +158,45 @@ final class DriverFloatingOrderDetails {
         return text;
     }
     private int dp(float value) { return DriverResponsiveUi.dp(context,value); }
+    void addIdentityPreview(LinearLayout card, String label, String name) {
+        if (!name.trim().isEmpty()) addRoutePreview(card, label, name);
+    }
+
+    void addRoutePreview(LinearLayout card, String label, String address) {
+        TextView route = new TextView(context);
+        route.setText(label + " · " + CallPeerIdentity.first(address, "Alamat belum tersedia"));
+        route.setTextSize(12);
+        route.setTextColor(DriverThemeTokens.textPrimary(context));
+        route.setSingleLine(true);
+        route.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        route.setPadding(0, dp(2), 0, 0);
+        card.addView(route);
+    }
+
+    static int serviceColor(String service, boolean dark) {
+        switch (service) {
+            case "TransFood": return dark ? 0xffffba83 : 0xffa63e12;
+            case "TransShop": return dark ? 0xff7ce2c3 : 0xff086451;
+            case "TransSend": return dark ? 0xff86dbf2 : 0xff076685;
+            case "TransCar": return dark ? 0xffbfcaff : 0xff4246a2;
+            case "Trans Simpel": return dark ? 0xffe1baff : 0xff743a9d;
+            default: return dark ? 0xff9dcaff : 0xff075bb8;
+        }
+    }
+
+    android.widget.ImageView icon(int resource,int tint) {
+        android.widget.ImageView view=new android.widget.ImageView(context);
+        view.setImageResource(resource);
+        view.setColorFilter(tint);
+        view.setPadding(dp(8),dp(8),dp(8),dp(8));
+        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return view;
+    }
+
+    LinearLayout.LayoutParams cardLayout() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(5);
+        return params;
+    }
+
 }

@@ -55,9 +55,11 @@ public final class PremiumDialogs {
                 WindowManager.LayoutParams lp = window.getAttributes();
                 lp.dimAmount = 0.64f;
                 DisplayMetrics dm = context.getResources().getDisplayMetrics();
-                int horizontalMargin = dp(context, dm.widthPixels / Math.max(1f, dm.density) < 360f ? 12 : 18);
-                int maxDialogWidth = dp(context, 560);
-                lp.width = Math.min(dm.widthPixels - (horizontalMargin * 2), maxDialogWidth);
+                android.graphics.Rect visible = new android.graphics.Rect();
+                window.getDecorView().getWindowVisibleDisplayFrame(visible);
+                int width = visible.width() > 0 ? visible.width() : dm.widthPixels;
+                lp.width = Math.max(1, Math.min(width - dp(context, 24), dp(context, 480)));
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
                 window.setAttributes(lp);
                 window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
                 window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -278,8 +280,8 @@ public final class PremiumDialogs {
         button.setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8));
         button.setGravity(Gravity.CENTER);
         button.setSingleLine(false);
-        button.setMaxLines(2);
-        button.setEllipsize(TextUtils.TruncateAt.END);
+        button.setMaxLines(Integer.MAX_VALUE);
+        button.setEllipsize(null);
         button.setStateListAnimator(null);
 
         GradientDrawable bg = new GradientDrawable();
@@ -332,15 +334,21 @@ public final class PremiumDialogs {
             for (Button b : buttons) if (b != null && b.getVisibility() == View.VISIBLE && !TextUtils.isEmpty(b.getText())) visible++;
             if (visible == 0) return;
 
-            // Equal width for the common two-action layout. For one action, keep it
-            // compact but never wider than the available panel. Three actions also
-            // share the row to avoid OEM minimum-width clipping.
+            int width = dialog.getWindow() == null ? context.getResources().getDisplayMetrics().widthPixels
+                    : dialog.getWindow().getAttributes().width;
+            boolean stack = visible >= 3 || width < dp(context, 300)
+                    || context.getResources().getConfiguration().fontScale > 1.15f;
+            if (panelView instanceof LinearLayout)
+                ((LinearLayout) panelView).setOrientation(stack ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
             for (Button b : buttons) {
                 if (b == null || b.getVisibility() != View.VISIBLE || TextUtils.isEmpty(b.getText())) continue;
                 ViewGroup.LayoutParams raw = b.getLayoutParams();
                 if (raw instanceof LinearLayout.LayoutParams) {
                     LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) raw;
-                    if (visible >= 2) {
+                    if (stack) {
+                        lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                        lp.weight = 0f;
+                    } else if (visible >= 2) {
                         lp.width = 0;
                         lp.weight = 1f;
                     } else {

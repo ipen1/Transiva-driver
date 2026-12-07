@@ -1,60 +1,31 @@
 package com.transiva.app;
 
-import androidx.core.content.ContextCompat;
-import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
-import android.content.BroadcastReceiver;
-import android.content.Context;
-import android.content.IntentFilter;
-import android.content.pm.PackageManager;
 import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.view.animation.OvershootInterpolator;
-import android.location.LocationManager;
 import android.os.Build;
-import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.os.SystemClock;
 import android.os.VibrationEffect;
-import android.os.Vibrator;
-import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
-import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
-import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.transiva.app.driver.data.DriverDashboardRepositoryImpl;
-import com.transiva.app.driver.data.DriverApiClient;
 import com.transiva.app.driver.data.DriverNetworkRepository;
 import com.transiva.app.driver.domain.DriverDashboardState;
-import com.transiva.app.driver.domain.DriverClusterStatus;
 import com.transiva.app.driver.domain.DriverOrder;
-import com.transiva.app.driver.presentation.DriverDashboardContract;
-import com.transiva.app.driver.presentation.DriverDashboardPresenter;
 import com.transiva.app.driver.ui.DriverBottomNavigation;
-import com.transiva.app.driver.ui.DriverPageTransition;
 
 import org.json.JSONObject;
 import org.json.JSONArray;
 
 import java.text.NumberFormat;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 /** Stability 4.2 Layer Retirement Phase 1: frozen compatibility layer; new logic belongs in controllers. */
 @Deprecated
@@ -469,68 +440,13 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
         return first(state.assistantMessage, "Belum ada rekomendasi.");
     }
 
-    protected int effectiveHotspotScore(DriverDashboardState state) {
-        if (state == null) return 0;
-        int serverScore = Math.max(0, state.hotspotScore);
-        int activeCount = state.activeOrders == null ? 0 : state.activeOrders.size();
-        int offerCount = state.offers == null ? 0 : state.offers.size();
+    protected int effectiveHotspotScore(DriverDashboardState state) { return DashboardServiceLabels.effectiveHotspotScore(state); }
+    protected String effectiveHotspotLevel(DriverDashboardState state, int score) { return DashboardServiceLabels.effectiveHotspotLevel(state, score); }
 
-        // Fallback lokal agar semua jenis order, termasuk TransSend/pickup,
-        // ikut terbaca walaupun backend hotspot lama hanya menghitung tabel orders.
-        int localScore = Math.min(100, (activeCount * 25) + (offerCount * 18));
-        return Math.max(serverScore, localScore);
-    }
-
-    protected String effectiveHotspotLevel(DriverDashboardState state, int score) {
-        if (score >= 70) return "RAMAI";
-        if (score >= 35) return "SEDANG";
-        if (score > 0) return "ADA ORDER";
-        return state == null ? "NORMAL" : first(state.hotspotLevel, "NORMAL");
-    }
-
-    protected String aiServiceLabel(DriverOrder order) {
-        if (order == null) return "";
-        String raw = first(order.serviceName,
-                order.raw == null ? "" : order.raw.optString("order_type"),
-                order.raw == null ? "" : order.raw.optString("service_type"),
-                order.source).toLowerCase(Locale.US);
-        if (raw.contains("simpel")) return "Trans Simpel";
-        if (raw.contains("pickup") || raw.contains("send")) return "TransSend";
-        if (raw.contains("shop") || raw.contains("mart")) return "TransShop";
-        if (raw.contains("food")) return "TransFood";
-        if (raw.contains("car") || raw.contains("mobil")) return "TransCar";
-        if (raw.contains("ride") || raw.contains("bike") || raw.contains("motor")) return "TransRide";
-        return clean(order.serviceName);
-    }
-
-    protected String joinServices(java.util.LinkedHashSet<String> services) {
-        if (services == null || services.isEmpty()) return "";
-        StringBuilder out = new StringBuilder();
-        for (String service : services) {
-            if (clean(service).isEmpty()) continue;
-            if (out.length() > 0) out.append(", ");
-            out.append(service);
-        }
-        return out.toString();
-    }
-
-    protected String serviceIcon(String service) {
-        String s = clean(service).toLowerCase(Locale.US);
-        if (s.contains("food")) return "🍜";
-        if (s.contains("send")) return "📦";
-        if (s.contains("car")) return "🚗";
-        if (s.contains("shop") || s.contains("mart")) return "🛍";
-        return "🏍";
-    }
-
-    protected String serviceSubtitle(String service) {
-        String s = clean(service).toLowerCase(Locale.US);
-        if (s.contains("food")) return "Ambil pesanan di merchant lalu antar ke customer";
-        if (s.contains("send")) return "Ambil paket dari pengirim lalu antar ke penerima";
-        if (s.contains("car")) return "Jemput penumpang • layanan mobil Transiva";
-        if (s.contains("shop") || s.contains("mart")) return "Belanja titipan customer lalu antar ke tujuan";
-        return "Jemput penumpang • layanan motor Transiva";
-    }
+    protected String aiServiceLabel(DriverOrder order) { return DashboardServiceLabels.aiServiceLabel(order); }
+    protected String joinServices(java.util.LinkedHashSet<String> services) { return DashboardServiceLabels.joinServices(services); }
+    protected String serviceIcon(String service) { return DashboardServiceLabels.serviceIcon(service); }
+    protected String serviceSubtitle(String service) { return DashboardServiceLabels.serviceSubtitle(service); }
 
     private void addOrderPoint(LinearLayout card,String label,String address,String color) {
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);

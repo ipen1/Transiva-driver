@@ -287,6 +287,7 @@ abstract class PinActivityLayer1 extends FragmentActivity {
             return;
         }
         session.touchSession();
+        TransSimpelPresence.unlock(this);
         try {
             TransivaSession.saveUser(this, session.getSessionJson());
         } catch (Exception ignored) {}

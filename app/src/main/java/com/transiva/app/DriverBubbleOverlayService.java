@@ -475,6 +475,11 @@ public final class DriverBubbleOverlayService extends Service {
         if (preview != null) preview.setVisibility(View.GONE);
     }
 
+    @Override public void onTaskRemoved(Intent rootIntent) {
+        DriverBubbleController.dismiss(this);
+        super.onTaskRemoved(rootIntent);
+    }
+
     @Override public void onDestroy() {
         instance = null;
         main.removeCallbacksAndMessages(null);

@@ -273,7 +273,7 @@ public final class DriverSimpelPointActivity extends android.app.Activity {
 
     private void reviewRoute() {
         if (latestRoute==null || routeClosed || confirming) return;
-        new android.app.AlertDialog.Builder(this).setTitle("Rute diperbarui")
+        PremiumDialogs.builder(this).setTitle("Rute diperbarui")
                 .setMessage(pointChanged()?"Titik ini diubah dari perangkat lain. Pilih titik terbaru atau pertahankan pratinjau Anda."
                         :"Titik lain di rute telah berubah. Pratinjau Anda tetap tersedia.")
                 .setNegativeButton("Pertahankan pratinjau",(dialog,which)->adoptRoute(false))

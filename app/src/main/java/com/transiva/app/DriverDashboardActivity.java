@@ -1,29 +1,12 @@
 package com.transiva.app;
 
 import androidx.core.content.ContextCompat;
-import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
-import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.IntentFilter;
-import android.content.pm.PackageManager;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.animation.AnimatorSet;
-import android.animation.ObjectAnimator;
-import android.view.animation.OvershootInterpolator;
-import android.location.LocationManager;
-import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.os.SystemClock;
-import android.os.VibrationEffect;
 import android.os.Vibrator;
-import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -37,24 +20,16 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.transiva.app.driver.data.DriverDashboardRepositoryImpl;
-import com.transiva.app.driver.data.DriverApiClient;
 import com.transiva.app.driver.data.DriverNetworkRepository;
 import com.transiva.app.driver.domain.DriverDashboardState;
-import com.transiva.app.driver.domain.DriverClusterStatus;
 import com.transiva.app.driver.domain.DriverOrder;
-import com.transiva.app.driver.presentation.DriverDashboardContract;
 import com.transiva.app.driver.presentation.DriverDashboardPresenter;
 import com.transiva.app.driver.ui.DriverBottomNavigation;
 import com.transiva.app.driver.ui.DriverPageTransition;
 
 import org.json.JSONObject;
 
-import java.text.NumberFormat;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 public class DriverDashboardActivity extends DriverDashboardActivityLayer2 {
     private DashboardOfferMonitor offerMonitor;
     private DashboardMapPanel mapPanel;
@@ -639,63 +614,9 @@ public class DriverDashboardActivity extends DriverDashboardActivityLayer2 {
     }
 
     protected void renderClusterGrid(DriverDashboardState state) {
-        if (clusterGrid == null) return;
-        clusterGrid.removeAllViews();
-
-        java.util.List<DriverClusterStatus> rows = new java.util.ArrayList<>();
-        if (state != null && state.clusters != null) {
-            for (DriverClusterStatus row : state.clusters) {
-                if (row == null || row.id <= 0) continue;
-                if (state.currentRegionId > 0 && row.regionId > 0 && row.regionId != state.currentRegionId) continue;
-                rows.add(row);
-            }
-        }
-
-        if (rows.isEmpty()) {
-            TextView empty = text("Cluster akan mengikuti database setelah lokasi tersinkron.", 11, "#64748B", false);
-            empty.setPadding(dp(8), dp(12), dp(8), dp(12));
-            clusterGrid.addView(empty, new LinearLayout.LayoutParams(-2, -2));
-            return;
-        }
-
-        for (int i = 0; i < rows.size(); i++) {
-            DriverClusterStatus row = rows.get(i);
-            int drivers = row.activeDrivers;
-            boolean current = state != null && state.currentClusterId == row.id;
-            String name = clean(row.name).isEmpty() ? "Cluster " + row.id : row.name.replace("/", "/\n");
-
-            LinearLayout box = new LinearLayout(this);
-            box.setOrientation(LinearLayout.VERTICAL);
-            box.setGravity(Gravity.CENTER);
-            // Compact cluster chip: tetap terbaca di layar kecil tanpa membuat
-            // panel Area Ramai terlalu tinggi/lebar.
-            box.setPadding(dp(6), dp(5), dp(6), dp(5));
-
-            int accent = clusterAccent(drivers);
-            int fill = mixWithWhite(accent, current ? 0.87f : 0.94f);
-            box.setBackground(roundStrokeColor(fill, accent, dp(14), current ? 2 : 1));
-
-            TextView number = text("ID " + row.id, 10, "#FFFFFF", true);
-            number.setGravity(Gravity.CENTER);
-            number.setBackground(roundStrokeColor(accent, accent, dp(999), 1));
-            box.addView(number, new LinearLayout.LayoutParams(dp(36), dp(22)));
-
-            TextView label = text(name, 11, "#0B3A78", true);
-            label.setGravity(Gravity.CENTER);
-            label.setMaxLines(2);
-            LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(dp(84), -2);
-            labelLp.topMargin = dp(3);
-            box.addView(label, labelLp);
-
-            TextView count = text(drivers + " driver aktif", 10, "#475569", false);
-            count.setGravity(Gravity.CENTER);
-            box.addView(count);
-
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(96), -2);
-            if (i > 0) lp.setMargins(dp(5), 0, 0, 0);
-            clusterGrid.addView(box, lp);
-        }
+        DashboardClusterGrid.render(this, clusterGrid, state);
     }
+
     @Override public void onOrderCancelled(String id, String source) {
         if (currentState != null) {
             for (DriverOrder order : currentState.activeOrders) {

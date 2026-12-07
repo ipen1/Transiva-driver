@@ -1,0 +1,258 @@
+package com.transiva.app;
+
+import android.app.Activity;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.text.TextUtils;
+import android.view.View;
+import android.view.Gravity;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+
+import java.util.Locale;
+
+final class TransSimpelRouteWidgets {
+    private final Activity activity;
+    private final boolean dark;
+
+    TransSimpelRouteWidgets(Activity activity) {
+        this.activity = activity;
+        this.dark = DriverThemeTokens.isDark(activity);
+    }
+
+    Button button(String title,Runnable click) {
+        Button b = new Button(activity);
+        b.setAllCaps(false);
+        b.setText(title);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(dp(5),0,dp(5),0);
+        b.setTextSize(13);
+        b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        style(b,"#EAF1FF","#17457C");
+        b.setOnClickListener(v -> click.run());
+        return b;
+    }
+
+    int dp(int value) {
+        return Math.round(activity.getResources().getDisplayMetrics().density * value);
+    }
+
+    GradientDrawable surface(int fill,int stroke) {
+        GradientDrawable bg=new GradientDrawable();
+        bg.setColor(fill);
+        bg.setCornerRadius(dp(12));
+        if (stroke!=0) bg.setStroke(dp(1),stroke);
+        return bg;
+    }
+
+    void style(Button button,String fill,String text) {
+        boolean primary="#FFFFFF".equals(text);
+        boolean tiva="#502B93".equals(text);
+        int background=primary?0xFF0A57B6:dark?(tiva?0xFF302947:0xFF203A56):Color.parseColor(fill);
+        int foreground=primary?Color.WHITE:dark?(tiva?0xFFE3D4FF:0xFFE2F0FF):Color.parseColor(text);
+        button.setMinHeight(dp(46));
+        button.setTextColor(new ColorStateList(new int[][]{
+                new int[]{-android.R.attr.state_enabled},new int[]{}},
+                new int[]{primary?0xFFD6E5FB:DriverThemeTokens.textSecondary(activity),foreground}));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x332379DB),
+                surface(background,background),null));
+    }
+
+    TextView addressLine(String title, String key, LinearLayout view,
+                         java.util.Map<String, LinearLayout> pointActions,
+                         java.util.function.BooleanSupplier canEdit, Runnable edit,
+                         Runnable navigate, java.util.function.Supplier<String> address) {
+        TextView line=new TextView(activity);
+        line.setTextColor(DriverThemeTokens.textSecondary(activity));
+        line.setTextSize(12);
+        line.setMaxLines(2);
+        line.setEllipsize(TextUtils.TruncateAt.END);
+        line.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        line.setMinHeight(dp(46));
+        line.setPadding(dp(3),dp(3),dp(4),dp(3));
+        line.setOnClickListener(v->{
+            if (canEdit.getAsBoolean()) {
+                edit.run();
+                return;
+            }
+            PremiumDialogs.builder(activity)
+                .setTitle(title).setMessage(address.get())
+                .setPositiveButton("Tutup",null).show();
+        });
+        line.setTag(title);
+        LinearLayout card=new LinearLayout(activity);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(0,0,dp(2),0);
+        view.addView(card,new LinearLayout.LayoutParams(-1,-2));
+        card.addView(routeMarker(key),new LinearLayout.LayoutParams(dp(22),dp(46)));
+        card.addView(line,new LinearLayout.LayoutParams(0,-2,1));
+        if (!"stop".equals(key)) {
+            LinearLayout actions=new LinearLayout(activity);
+            actions.setGravity(Gravity.CENTER_VERTICAL);
+            flatDividers(actions,10);
+            Button correct=button("Perbaiki",edit);
+            Button navigation=button("Navigasi",navigate);
+            addPointIcon(correct,R.drawable.ic_trip_correct_location,false);
+            addPointIcon(navigation,R.drawable.ic_food_navigation,true);
+            styleFlat(correct);
+            styleNavigation(navigation,false);
+            correct.setContentDescription("Perbaiki lokasi "+title.toLowerCase(Locale.ROOT));
+            navigation.setContentDescription("Navigasi ke "+title.toLowerCase(Locale.ROOT));
+            actions.addView(correct,new LinearLayout.LayoutParams(-2,-2));
+            LinearLayout.LayoutParams navSize=new LinearLayout.LayoutParams(-2,-2);
+            navSize.setMarginStart(dp(6));
+            actions.addView(navigation,navSize);
+            actions.setVisibility(View.GONE);
+            card.addView(actions,new LinearLayout.LayoutParams(-2,-2));
+            pointActions.put(key,actions);
+        }
+        if ("pickup".equals(key)) {
+            View separator=new View(activity);
+            separator.setBackgroundColor(DriverThemeTokens.divider(activity));
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,dp(1));
+            size.setMarginStart(dp(25));
+            view.addView(separator,size);
+        }
+        return line;
+    }
+
+    private View routeMarker(String key) {
+        return new View(activity) {
+            private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.PathEffect dashes=new android.graphics.DashPathEffect(new float[]{dp(2),dp(2)},0);
+
+            @Override protected void onDraw(android.graphics.Canvas canvas) {
+                super.onDraw(canvas);
+                float x=getWidth()/2f, y=getHeight()/2f;
+                boolean pickup="pickup".equals(key), delivery="delivery".equals(key);
+                if (pickup || delivery) {
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    paint.setStrokeWidth(dp(1));
+                    paint.setColor(DriverThemeTokens.textMuted(activity));
+                    paint.setPathEffect(dashes);
+                    canvas.drawLine(x,pickup ? y+dp(6) : 0,x,pickup ? getHeight() : y-dp(6),paint);
+                    paint.setPathEffect(null);
+                }
+                paint.setColor(pointAccent(key));
+                paint.setStyle(android.graphics.Paint.Style.FILL);
+                canvas.drawCircle(x,y,dp(delivery ? 4 : 5),paint);
+                if (delivery) {
+                    android.graphics.Path pin=new android.graphics.Path();
+                    pin.moveTo(x-dp(3),y+dp(2));
+                    pin.lineTo(x,y+dp(6));
+                    pin.lineTo(x+dp(3),y+dp(2));
+                    pin.close();
+                    canvas.drawPath(pin,paint);
+                    paint.setColor(DriverThemeTokens.surface(activity));
+                    canvas.drawCircle(x,y,dp(2),paint);
+                }
+            }
+        };
+    }
+
+    private int pointAccent(String key) {
+        if ("pickup".equals(key)) return dark ? 0xff83e5bc : 0xff086548;
+        if ("delivery".equals(key)) return dark ? 0xffffabb8 : 0xffa52232;
+        return dark ? 0xffffd087 : 0xff824a00;
+    }
+
+    void flatDividers(LinearLayout row,int inset) {
+        GradientDrawable line=new GradientDrawable();
+        line.setColor(DriverThemeTokens.divider(activity));
+        line.setSize(dp(1),dp(1));
+        row.setDividerDrawable(line);
+        row.setDividerPadding(dp(inset));
+        row.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
+    }
+
+    private void addPointIcon(Button button,int resource,boolean besideText) {
+        android.graphics.drawable.Drawable icon=activity.getDrawable(resource).mutate();
+        icon.setBounds(0,0,dp(16),dp(16));
+        if (besideText) button.setCompoundDrawablesRelative(icon,null,null,null);
+        else button.setCompoundDrawables(null,icon,null,null);
+        button.setCompoundDrawablePadding(dp(besideText ? 4 : 1));
+    }
+
+    void styleFlat(Button button) {
+        int ink=DriverThemeTokens.textPrimary(activity);
+        button.setStateListAnimator(null);
+        button.setElevation(0);
+        button.setTextColor(ink);
+        button.setTypeface(null,Typeface.NORMAL);
+        button.setTextSize(11);
+        button.setMinHeight(dp(44));
+        button.setPadding(dp(6),dp(3),dp(6),dp(3));
+        button.setCompoundDrawableTintList(ColorStateList.valueOf(ink));
+        button.setBackground(ripple(Color.TRANSPARENT,0));
+    }
+
+    void styleNavigation(Button button,boolean primary) {
+        int ink=primary ? Color.WHITE : DriverThemeTokens.textPrimary(activity);
+        button.setStateListAnimator(null);
+        button.setElevation(0);
+        button.setTextColor(ink);
+        button.setTextSize(11);
+        button.setMinHeight(dp(44));
+        button.setPadding(dp(8),dp(5),dp(8),dp(5));
+        button.setCompoundDrawableTintList(ColorStateList.valueOf(ink));
+        button.setBackground(new android.graphics.drawable.InsetDrawable(
+                ripple(primary ? 0xff0964ce : Color.TRANSPARENT,
+                        primary ? 0 : DriverThemeTokens.border(activity)),0,dp(5),0,dp(5)));
+    }
+
+    RippleDrawable ripple(int fill,int stroke) {
+        return new RippleDrawable(ColorStateList.valueOf(0x335697e8),surface(fill,stroke),surface(Color.WHITE,0));
+    }
+
+    void showAddress(TextView line,String key,String place) {
+        String title=(String)line.getTag();
+        String[] parts=place.split(",",3);
+        String preview=parts.length==3 && !parts[1].trim().isEmpty()
+                ? parts[0].trim()+", "+parts[1].trim() : place;
+        android.text.SpannableString display=new android.text.SpannableString(title+"\n"+preview);
+        display.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),0,title.length(),0);
+        display.setSpan(new android.text.style.ForegroundColorSpan(pointAccent(key)),0,title.length(),0);
+        line.setText(display);
+        line.setContentDescription(title+". "+place+". Ketuk untuk melihat alamat lengkap.");
+    }
+
+    void installExpandGesture(View handle, java.util.function.Consumer<Boolean> expand, java.util.function.BooleanSupplier expanded) {
+        handle.setOnClickListener(v -> expand.accept(!expanded.getAsBoolean()));
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            private float startX, startY;
+            private boolean handled;
+            @Override public boolean onTouch(View v, android.view.MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        startX = event.getRawX();
+                        startY = event.getRawY();
+                        handled = false;
+                        return true;
+                    case android.view.MotionEvent.ACTION_MOVE:
+                        float delta = event.getRawY() - startY;
+                        if (!handled && Math.abs(delta) >= dp(28)
+                                && Math.abs(delta) > Math.abs(event.getRawX() - startX)) {
+                            handled = true;
+                            expand.accept(delta > 0);
+                        }
+                        return true;
+                    case android.view.MotionEvent.ACTION_UP:
+                        if (!handled && Math.abs(event.getRawX() - startX) < dp(20)
+                                && Math.abs(event.getRawY() - startY) < dp(20)) v.performClick();
+                        return true;
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        });
+    }
+
+}

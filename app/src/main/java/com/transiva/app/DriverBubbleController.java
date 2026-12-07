@@ -45,7 +45,7 @@ public final class DriverBubbleController {
     }
 
     static boolean eligible(Context context) {
-        return !dismissed && enabled(context) && canOverlay(context) && driverOnline(context);
+        return !dismissed && TransSimpelPresence.isUnlocked() && enabled(context) && canOverlay(context) && driverOnline(context);
     }
 
     public static void start(Context context) {
@@ -70,6 +70,7 @@ public final class DriverBubbleController {
 
     static void dismiss(Context context) {
         dismissed = true;
+        TransSimpelPresence.lock(context);
         stopService(context);
     }
 

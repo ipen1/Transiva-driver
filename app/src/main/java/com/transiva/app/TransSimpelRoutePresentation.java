@@ -1,0 +1,164 @@
+package com.transiva.app;
+
+import android.text.TextUtils;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+
+import org.json.JSONObject;
+
+import java.text.NumberFormat;
+import java.util.Locale;
+
+final class TransSimpelRoutePresentation {
+    private final TransSimpelRoutePanel host;
+
+    TransSimpelRoutePresentation(TransSimpelRoutePanel host) { this.host = host; }
+
+    void render(JSONObject route, int revision) {
+        String state=route.optString("state");
+        boolean editable="accepted".equals(state);
+        boolean ordered="ordered".equals(state);
+        boolean assigned=ordered && route.optBoolean("driver_has_order") && !host.tripEnded();
+        if (assigned && host.active) host.tripLocation.start();
+        else host.tripLocation.stop();
+        JSONObject waitingState=assigned?route.optJSONObject("smart_waiting"):null;
+        host.waitingSwitch.bind(waitingState);
+        host.waitingText.bind(waitingState);
+        host.tripAction.setVisibility(assigned && !host.nextStep().isEmpty()?View.VISIBLE:View.GONE);
+        JSONObject cancel=route.optJSONObject("food_cancel_request");
+        boolean awaitingCancellation=cancel!=null && "pending".equals(cancel.optString("state"));
+        host.tripAction.setEnabled(!host.busy && !host.cancellingFood);
+        host.cancelFood.setVisibility(assigned && route.optBoolean("food_can_cancel")
+                && !route.optString("assignment_version").isEmpty()
+                && DriverOrderCancellationPolicy.canCancel(route.optString("order_status"))?View.VISIBLE:View.GONE);
+        host.cancelFood.setEnabled(!host.busy && !host.cancellingFood);
+        host.tripAction.setText(host.stepLabel());
+        boolean waiting="waiting_driver".equals(state);
+        host.panel.setVisibility(editable || ordered || waiting ? View.VISIBLE : View.GONE);
+        String phase=route.optString("order_status");
+        String caption="arrived_pickup".equals(phase)?"Tiba di jemput":
+                "on_delivery".equals(phase)||"picked_up".equals(phase)?"Menuju antar":
+                "arrived_delivery".equals(phase) && route.optInt("customer_received")==0?"Menunggu konfirmasi customer":
+                "arrived_delivery".equals(phase)?"Tiba di tujuan":
+                "finished".equals(phase)||"completed".equals(phase)?"Selesai":"Menuju jemput";
+        if (ordered) {
+            android.text.SpannableString phaseTitle=new android.text.SpannableString("●  "+caption);
+            phaseTitle.setSpan(new android.text.style.ForegroundColorSpan(DriverThemeTokens.accent(host.activity)),0,1,0);
+            host.routeTitle.setText(phaseTitle);
+        } else host.routeTitle.setText(waiting ? "Pesanan dalam antrean" : "Rute Trans Simpel");
+        boolean canShowMap=ordered && route.optJSONObject("pickup")!=null && route.optJSONObject("delivery")!=null;
+        host.mapToggle.setVisibility(canShowMap?View.VISIBLE:View.GONE);
+        host.fitRoute.setVisibility(canShowMap && host.mapExpanded ? View.VISIBLE : View.GONE);
+        host.mapToggle.setText(host.mapExpanded?"Tutup peta":"Buka peta");
+        if (canShowMap && host.expanded && host.mapExpanded) host.routeMap.render(route);
+        else host.routeMap.removeMap();
+        host.briefButton.setVisibility(host.tivaBrief!=null || (route!=null && "ordered".equals(route.optString("state"))) ? View.VISIBLE : View.GONE);
+        host.briefButton.setText("shop".equals(host.kind())?"Belanja":"food".equals(host.kind())?"Menu":"Detail");
+        if (awaitingCancellation) host.routeTitle.append("\nPembatalan sedang diperiksa toko");
+        if ("food".equals(host.kind()) && !route.optString("merchant_status").isEmpty()) {
+            String merchant=route.optString("merchant_status");
+            if ("ready".equals(merchant)) host.routeTitle.append("\nPesanan siap diambil");
+            if ("preparing".equals(merchant) || "merchant_accepted".equals(merchant)) {
+                String ready=route.optString("estimated_ready_at");
+                host.routeTitle.append(ready.length()>=16?"\nEstimasi siap "+ready.substring(11,16):"\nToko menyiapkan pesanan");
+            }
+        }
+        boolean food="food".equals(host.kind());
+        boolean hasStop=route.optJSONObject("stop")!=null;
+        host.clearStop.setVisibility(editable && hasStop && host.canEditPoint(TransSimpelRoutePanel.STOP)?View.VISIBLE:View.GONE);
+        host.clearStop.setEnabled(!host.busy);
+        host.clearStop.setContentDescription("Hapus titik singgah");
+        long amount=route.optLong("total",0);
+        host.widgets.showAddress(host.pickupAddress,"pickup",host.address("pickup"));
+        host.widgets.showAddress(host.stopAddress,"stop",host.address("stop"));
+        ((View)host.stopAddress.getParent()).setVisibility(hasStop && !ordered ? View.VISIBLE : View.GONE);
+        renderStops(route, assigned);
+        host.addStop.setVisibility((editable || assigned) && host.canEditPoint(TransSimpelRoutePanel.STOP) ? View.VISIBLE : View.GONE);
+        host.addStop.setText(editable && hasStop ? "Ubah titik singgah" : "+ Tambah persinggahan");
+        host.addStop.setEnabled(!host.busy);
+        host.widgets.showAddress(host.deliveryAddress,"delivery",host.address("delivery"));
+        boolean towardDropoff="picked_up".equals(phase) || "on_delivery".equals(phase) || "arrived_delivery".equals(phase);
+        for (String point : new String[]{"pickup", "delivery"}) {
+            LinearLayout actions = host.pointActions.get(point);
+            JSONObject place = route.optJSONObject(point);
+            boolean valid = place != null && NavigationTargetPolicy.valid(place.optDouble("lat"), place.optDouble("lng"));
+            actions.setVisibility(assigned && valid ? View.VISIBLE : View.GONE);
+            View correct = actions.getChildAt(0);
+            correct.setEnabled(!host.busy && host.canEditPoint("pickup".equals(point) ? TransSimpelRoutePanel.PICKUP : TransSimpelRoutePanel.DELIVERY));
+            correct.setAlpha(correct.isEnabled() ? 1f : .55f);
+            host.widgets.styleNavigation((Button)actions.getChildAt(1),(towardDropoff ? "delivery" : "pickup").equals(point));
+        }
+        host.summary.setText(amount>0?(food?"Total makanan + ongkir":ordered?"Total":"Estimasi")+"  Rp "
+                +NumberFormat.getIntegerInstance(new Locale("id","ID")).format(amount)+host.paymentLabel():"");
+        boolean assistedPurchase=host.tivaBrief!=null
+                && "shop".equals(host.kind());
+        host.purchaseHint.setVisibility(assistedPurchase?View.VISIBLE:View.GONE);
+        if (assistedPurchase) {
+            host.purchaseHint.setMaxLines(4);
+            host.purchaseHint.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            host.purchaseHint.setText(DriverTripInstruction.text("Daftar belanja", host.tivaBrief.optString("detail")));
+            host.purchaseHint.setOnClickListener(v->TivaSimpelBrief.show(host.activity,host.tivaBrief,route));
+        }
+        if (amount>0 && assistedPurchase) {
+            host.summary.setText("Ongkir  Rp "+NumberFormat.getIntegerInstance(new Locale("id","ID")).format(amount)+host.paymentLabel());
+        }
+        JSONObject proposal=route.optJSONObject("location_proposal");
+        if (proposal!=null) host.summary.append("\nSinggah menunggu persetujuan customer");
+        if (waiting) host.summary.setText("Pesanan antre sampai perjalanan aktif selesai.");
+        if (amount>0 && !waiting) {
+            String captionText=host.summary.getText().toString();
+            int currency=captionText.indexOf("Rp ");
+            if (currency>=0) {
+                int end=currency+3;
+                while (end<captionText.length() && (Character.isDigit(captionText.charAt(end))
+                        || captionText.charAt(end)=='.')) end++;
+                android.text.SpannableString value=new android.text.SpannableString(captionText);
+                value.setSpan(new android.text.style.ForegroundColorSpan(host.dark ? 0xffffcf80 : 0xff80511b),currency,end,0);
+                host.summary.setText(value);
+            }
+        }
+        host.summary.setVisibility(waiting || amount>0 ? View.VISIBLE : View.INVISIBLE);
+        updateFooter();
+        boolean both=route.optJSONObject("pickup")!=null && route.optJSONObject("delivery")!=null;
+        host.quoteRetry.setVisibility(editable && both && amount==0 && host.quotedRevision==revision ? View.VISIBLE : View.GONE);
+        host.quoteRetry.setEnabled(!host.busy);
+    }
+
+    static String stepLabel(String step) {
+        switch(step) {
+            case "arrived_pickup":return "Tiba di titik jemput";
+            case "on_delivery":return "Mulai pengantaran";
+            case "arrive_waypoint":return "Tiba di titik singgah";
+            case "arrived_delivery":return "Tiba di tujuan";
+            case "finished":return "Selesaikan pesanan";
+            default:return "";
+        }
+    }
+
+    void updateFooter() {
+        host.tripFooter.setVisibility(host.summary.getVisibility()==View.VISIBLE || host.tripAction.getVisibility()==View.VISIBLE
+                ? View.VISIBLE : View.GONE);
+    }
+
+    private void renderStops(JSONObject route, boolean assigned) {
+        host.activeStops.removeAllViews();
+        JSONObject ecosystem = route.optJSONObject("ecosystem");
+        org.json.JSONArray stops = ecosystem == null ? null : ecosystem.optJSONArray("waypoints");
+        for (int i = 0; stops != null && i < stops.length(); i++) {
+            JSONObject point = stops.optJSONObject(i);
+            if (point == null) continue;
+            int sequence = point.optInt("sequence", i + 1);
+            String status = point.optString("status");
+            String title = "Singgah " + sequence + ("arrived".equals(status) ? " · Tiba" : "");
+            Button row = host.widgets.button(title + "\n" + point.optString("address"), () -> {
+                if (assigned && !NavigationExternalController.open(host.activity,point.optDouble("latitude"),
+                        point.optDouble("longitude"),route.optString("driver_type"))) host.notice("Navigasi belum dapat dibuka.");
+            });
+            row.setMaxLines(3);
+            row.setEnabled(assigned && NavigationTargetPolicy.valid(point.optDouble("latitude"),point.optDouble("longitude")));
+            host.activeStops.addView(row, new LinearLayout.LayoutParams(-1,-2));
+        }
+    }
+
+}

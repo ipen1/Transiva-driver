@@ -1,35 +1,18 @@
 package com.transiva.app;
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.animation.ObjectAnimator;
 import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.ClipDrawable;
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.LayerDrawable;
 import android.location.Location;
-import android.location.LocationListener;
-import android.location.LocationManager;
-import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.TextView;
 import com.transiva.app.driver.data.DriverApiClient;
 import com.transiva.app.driver.data.DriverNetworkRepository;
@@ -39,24 +22,12 @@ import com.google.android.gms.maps.MapsInitializer;
 import com.google.android.gms.maps.CameraUpdateFactory;
 import com.google.android.gms.maps.model.BitmapDescriptorFactory;
 import com.google.android.gms.maps.model.LatLng;
-import com.google.android.gms.maps.model.LatLngBounds;
 import com.google.android.gms.maps.model.Marker;
 import com.google.android.gms.maps.model.MarkerOptions;
-import com.google.android.gms.maps.model.Polyline;
-import com.google.android.gms.maps.model.PolylineOptions;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import java.io.BufferedReader;
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.text.NumberFormat;
 import java.util.Locale;
-import android.util.Base64;
 public class DriverTripActivity extends DriverTripActivityLayer2 {
     DriverTripQueueBadge queueBadge;
     private LinearLayout retainedMapCard;
@@ -698,21 +669,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         try{ JSONArray a=new JSONArray(first(json,"[]")); for(int i=0;i<a.length();i++){ JSONArray q=a.optJSONArray(i); if(q!=null && q.length()>=2){ double lat=q.optDouble(0),lng=q.optDouble(1); if(valid(lat,lng)) out.add(new LatLng(lat,lng)); } } }catch(Exception ignored){ TransivaDiagnostics.error(this,"order","NON_FATAL_EXCEPTION",ignored); }
         return out;
     }
-    protected void fitNativeOverview(){
-        if(googleMap==null||tripSliding||tripCameraBrowsing||tripCameraFollowing) return;
-        try{
-            final com.google.android.gms.maps.GoogleMap fittedMap=googleMap;final MapView fittedView=mapView;
-            LatLngBounds.Builder b=new LatLngBounds.Builder(); int n=0;
-            if(pickupMarker!=null){b.include(pickupMarker.getPosition());n++;}
-            if(deliveryMarker!=null){b.include(deliveryMarker.getPosition());n++;}
-            for(Marker m:waypointMarkers){ if(m!=null){b.include(m.getPosition());n++;} }
-            if(driverMarker!=null){b.include(driverMarker.getPosition());n++;}
-            for(LatLng p:parseRoutePoints(pendingPickupRoutePoints)){b.include(p);n++;}
-            for(LatLng p:parseRoutePoints(pendingDeliveryRoutePoints)){b.include(p);n++;}
-            if(n>=2) mapView.post(() -> { if(googleMap!=fittedMap||mapView!=fittedView||tripSliding||tripCameraBrowsing||tripCameraFollowing||isFinishing()||isDestroyed())return;try{ googleMap.animateCamera(CameraUpdateFactory.newLatLngBounds(b.build(), dp(42))); }catch(Exception ignored){ TransivaDiagnostics.error(this,"order","NON_FATAL_EXCEPTION",ignored); } });
-            else if(n==1){ LatLng x=driverMarker!=null?driverMarker.getPosition():(pickupMarker!=null?pickupMarker.getPosition():deliveryMarker.getPosition()); googleMap.moveCamera(CameraUpdateFactory.newLatLngZoom(x,15f)); }
-        }catch(Exception ignored){ TransivaDiagnostics.error(this,"order","NON_FATAL_EXCEPTION",ignored); }
-    }
+    protected void fitNativeOverview() { DriverTripMapOverview.fit(this); }
     protected String routeTargetMode(){
         String st = status();
         if(st.equals("arrived_pickup") || st.equals("on_delivery") || st.equals("arrived_delivery")) return "delivery";
@@ -726,126 +683,14 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         double x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
         return (Math.toDegrees(Math.atan2(y, x)) + 360) % 360;
     }
-    protected void addFoodOrNoteCard(){
-        JSONObject shoppingPlan=DriverShoppingPlanView.plan(order);
-        if (shoppingPlan != null) {
-            add(DriverShoppingPlanView.view(this, shoppingPlan, false), 0, 0, 0, dp(10));
-            addPlainNoteCard();
-            return;
-        }
-        JSONObject food = isFoodOrder() ? FoodTripPresentation.food(order) : parseFoodNote();
-        if (food == null) {
-            if (DeliveryTripPresentation.special(order)) {
-                LinearLayout summary = card();
-                summary.addView(text(DeliveryTripPresentation.service(order), 16, "#0B3A78", true));
-                if (DeliveryTripPresentation.shop(order)) {
-                    double reference = DeliveryTripPresentation.reference(order);
-                    if (Double.isFinite(reference)) rowText(summary, "Referensi barang", rupiah(reference));
-                    summary.addView(text("Harga barang mengikuti struk toko", 12, "#64748B", false));
-                }
-                rowText(summary, "Ongkir", rupiah(optDouble("price", "fare", "total")));
-                rowText(summary, "Pembayaran", FoodTripPresentation.payment(order));
-                add(summary, 0, 0, 0, dp(10));
-            }
-            addPlainNoteCard();
-            return;
-        }
-        LinearLayout c = card(); c.setPadding(dp(16), dp(13), dp(16), dp(13));
-        c.addView(text("🍔 Detail Order Makanan", 18, "#0B3A78", true));
-        rowText(c, "🏪 Resto", first(food.optString("restaurant_name"), pickupAddress(), "Resto"));
-        rowText(c, "🧾 Total Makanan", rupiah(food.optDouble("food_total", 0)));
-        rowText(c, vehicleEmoji() + " Ongkir", rupiah(food.optDouble("delivery_fee", optDouble("price"))));
-        double voucherDiscount = food.optDouble("voucher_discount", optDouble("voucher_discount"));
-        double pointDiscount=food.optDouble("point_discount",food.optDouble("hemat_discount",optDouble("point_discount")));
-        if(food.optInt("discount_breakdown_version",0)<2)voucherDiscount=Math.max(0,voucherDiscount-pointDiscount);
-        if(voucherDiscount>0)rowText(c,"🏷 Voucher Customer","- "+rupiah(voucherDiscount));
-        if(pointDiscount>0)rowText(c,"✨ Poin Transiva","- "+rupiah(pointDiscount));
-        if(voucherDiscount+pointDiscount>0)rowText(c,"🛡 Ditanggung","Transiva • pendapatan driver tidak berkurang");
-        rowText(c, "💳 Pembayaran", first(food.optString("payment_label"), food.optString("payment_method"), "-"));
-        rowText(c, "💰 Total Bayar", rupiah(food.optDouble("total", optDouble("price", "total"))));
-        rowText(c, "Tagih pelanggan", rupiah("Tunai".equals(FoodTripPresentation.payment(order))
-                ? FoodTripPresentation.total(order) : 0));
-        TextView menuTitle = text("📦 Menu Pesanan", 16, "#0B3A78", true); menuTitle.setPadding(0, dp(12),0,dp(6)); c.addView(menuTitle);
-        JSONArray items = food.optJSONArray("items");
-        if(items == null || items.length() == 0){ c.addView(text("-", 14, "#64748B", false)); }
-        else{
-            for(int i=0;i<items.length();i++){
-                JSONObject it = items.optJSONObject(i); if(it == null) continue;
-                String name = first(it.optString("name"), it.optString("food_name"), it.optString("menu_name"), "Menu");
-                int qty = it.optInt("qty", it.optInt("quantity", 1));
-                double subtotal = it.optDouble("subtotal", it.optDouble("total", it.optDouble("price",0) * qty));
-                LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(0, dp(7),0,dp(7));
-                LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL);
-                l.addView(text(name, 15, "#111827", true));
-                l.addView(text(qty + "x pesanan", 12, "#64748B", false));
-                String optionText = foodItemOptions(it);
-                if(!optionText.isEmpty()) l.addView(text("• " + optionText, 12, "#475569", false));
-                r.addView(l, new LinearLayout.LayoutParams(0,-2,1));
-                r.addView(text(rupiah(subtotal), 14, "#111827", true));
-                c.addView(r);
-                Object storedNote = it.opt("note");
-                String itemNote = storedNote instanceof String ? (String) storedNote
-                        : first(it.optString("item_note"), it.optString("customer_note"));
-                if (!itemNote.isEmpty()) {
-                    TextView instruction = text("Catatan menu: " + itemNote, 13, "#334155", false);
-                    instruction.setPadding(dp(10), 0, dp(10), dp(6));
-                    c.addView(instruction, new LinearLayout.LayoutParams(-1, -2));
-                }
-            }
-        }
-        String merchantStatus = first(food.optString("merchant_status"), "");
-        int cookMinutes = food.optInt("cook_minutes", 0);
-        String readyAt = first(food.optString("estimated_ready_at"), "");
-        if (merchantStatus.isEmpty()) rowText(c, "🍳 Dapur", FoodTripPresentation.kitchen(order));
-        if(!merchantStatus.isEmpty()){
-            String kitchen = "Status merchant: " + merchantStatusLabel(merchantStatus);
-            if(cookMinutes > 0) kitchen += " • estimasi " + cookMinutes + " menit";
-            rowText(c, "🍳 Dapur", kitchen);
-        }
-        if(!readyAt.isEmpty()) rowText(c, "⏱ Siap sekitar", readyAt);
-        Object savedNote = food.opt("customer_note");
-        String customerNote = savedNote instanceof String ? (String) savedNote
-                : first(food.optString("note_customer"), food.optString("text"));
-        if (customerNote.isEmpty()) customerNote = customerNote();
-        if (!customerNote.isEmpty()) {
-            TextView noteTitle = text("Catatan pelanggan", 15, "#0B3A78", true);
-            noteTitle.setPadding(0, dp(10), 0, dp(4));
-            c.addView(noteTitle);
-            c.addView(text(customerNote, 14, "#111827", false), new LinearLayout.LayoutParams(-1, -2));
-        }
-        add(c,0,0,0,dp(12));
-    }
-    protected String merchantStatusLabel(String raw){
-        String s = first(raw, "").toLowerCase(Locale.US).trim();
-        if(s.equals("merchant_accepted") || s.equals("accepted")) return "Pesanan diterima";
-        if(s.equals("preparing") || s.equals("processing")) return "Sedang disiapkan";
-        if(s.equals("ready")) return "Pesanan siap diambil";
-        if(s.equals("merchant_rejected") || s.equals("rejected")) return "Ditolak merchant";
-        return raw;
-    }
-    protected String foodItemOptions(JSONObject item){
-        if(item == null) return "";
-        String direct = first(item.optString("options_text"), item.optString("selected_options_text"), "");
-        if(!direct.isEmpty()) return direct;
-        JSONArray a = item.optJSONArray("selected_options");
-        if(a == null) a = item.optJSONArray("options");
-        if(a == null || a.length() == 0) return "";
-        StringBuilder b = new StringBuilder();
-        for(int i=0;i<a.length();i++){
-            Object value = a.opt(i);
-            String label = "";
-            if(value instanceof JSONObject){
-                JSONObject o = (JSONObject)value;
-                label = first(o.optString("name"), o.optString("label"), o.optString("option_name"), o.optString("value"), "");
-            }else if(value != null && value != JSONObject.NULL){
-                label = String.valueOf(value).trim();
-            }
-            if(label.isEmpty()) continue;
-            if(b.length() > 0) b.append(", ");
-            b.append(label);
-        }
-        return b.toString();
-    }
+    private final DriverTripFoodCard foodCard = new DriverTripFoodCard(this);
+
+    protected void addFoodOrNoteCard() { foodCard.render(); }
+
+    protected String merchantStatusLabel(String raw) { return foodCard.merchantStatusLabel(raw); }
+
+    protected String foodItemOptions(JSONObject item) { return foodCard.foodItemOptions(item); }
+
     protected void renderEcosystemFeatures(){ if(order==null)return; DriverEcosystemFeatures f=DriverEcosystemFeatures.from(order); if(distanceHint!=null && !f.summary().isEmpty()){String old=String.valueOf(distanceHint.getText()); if(!old.contains("Guardian")) distanceHint.setText(old+f.summary());} }
     protected void loadEcosystemFeatures(){
         if(order==null||session==null)return; final String oid=orderId();

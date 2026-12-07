@@ -203,7 +203,7 @@ public final class FoodGroupDriverActivity extends Activity {
         android.widget.EditText reason = new android.widget.EditText(this);
         reason.setHint("Ceritakan kendalanya");
         reason.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(240)});
-        new AlertDialog.Builder(this).setTitle("Laporkan kendala").setView(reason)
+        PremiumDialogs.builder(this).setTitle("Laporkan kendala").setView(reason)
                 .setNegativeButton("Kembali", null).setPositiveButton("Kirim laporan", (d, w) -> {
                     issueReason = reason.getText().toString().trim();
                     send("report_issue", 0, null, true);
@@ -211,7 +211,7 @@ public final class FoodGroupDriverActivity extends Activity {
     }
 
     private void confirm(String message, String action) {
-        new AlertDialog.Builder(this).setMessage(message).setNegativeButton("Kembali", null)
+        PremiumDialogs.builder(this).setMessage(message).setNegativeButton("Kembali", null)
                 .setPositiveButton("Lanjutkan", (dialog, which) -> send(action, 0, null, true)).show();
     }
 

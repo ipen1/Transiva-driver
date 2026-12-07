@@ -35,7 +35,7 @@ final class ChatPhoneNotice {
     }
 
     static void confirm(Activity activity, Runnable send) {
-        new android.app.AlertDialog.Builder(activity)
+        PremiumDialogs.builder(activity)
                 .setTitle("Kirim nomor telepon?")
                 .setMessage("Nomor ini akan terlihat oleh lawan chat. Gunakan untuk koordinasi pesanan. Memindahkan transaksi ke luar Transiva dapat menyebabkan pembatasan akun.")
                 .setNegativeButton("Batal", null)
