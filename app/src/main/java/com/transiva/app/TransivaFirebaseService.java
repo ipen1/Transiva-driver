@@ -401,7 +401,11 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
         );
 
         boolean queueOnly = (newIncomingOrder || simpelRequest) && DashboardOfferForeground.hasActiveOrder(this, data);
-        if (queueOnly) intent = new Intent(this, DriverFloatingOrdersActivity.class);
+        if (queueOnly && !simpelRequest) intent = new Intent(this, DriverFloatingOrdersActivity.class);
+        if (queueOnly && simpelRequest && TransSimpelPresence.isUnlocked()) {
+            intent = new Intent(this, DriverTransSendContactsActivity.class)
+                    .putExtra("focus_contact", DashboardOfferForeground.simpelContactId(data));
+        }
 
         if (newIncomingOrder && data != null) {
             intent.putExtra("order_db_id", first(data.get("order_db_id"), ""));

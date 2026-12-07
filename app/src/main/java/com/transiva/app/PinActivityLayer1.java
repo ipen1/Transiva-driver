@@ -294,6 +294,7 @@ abstract class PinActivityLayer1 extends FragmentActivity {
 
         Intent intent = new Intent(this, DriverDashboardActivity.class);
         intent.putExtra("native_role", "driver");
+        DashboardOfferForeground.copySimpelRequest(getIntent(), intent);
         intent.putExtra("request_gps_after_login", true);
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK

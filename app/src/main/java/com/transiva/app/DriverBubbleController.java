@@ -70,7 +70,7 @@ public final class DriverBubbleController {
 
     static void dismiss(Context context) {
         dismissed = true;
-        TransSimpelPresence.lock(context);
+        TransSimpelPresence.lock();
         stopService(context);
     }
 

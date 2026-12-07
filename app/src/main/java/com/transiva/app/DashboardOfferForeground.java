@@ -33,6 +33,14 @@ final class DashboardOfferForeground {
                 .putExtra("from_fcm", true).putExtra(SIMPEL_REQUEST, contactId);
     }
 
+    static void copySimpelRequest(Intent source, Intent destination) {
+        if (source == null) return;
+        String id = clean(source.getStringExtra(SIMPEL_REQUEST));
+        if (id.matches("PUD[0-9A-F]{24}")) {
+            destination.putExtra("from_fcm", true).putExtra(SIMPEL_REQUEST, id);
+        }
+    }
+
     static boolean hasActiveOrder(Context context, Map<String, String> data) {
         return (data != null && "1".equals(data.get("single_order_sound")))
                 || !clean(new SessionManager(context).get("current_order_id")).isEmpty();
