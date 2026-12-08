@@ -97,7 +97,7 @@ final class TransSimpelRoutePanel {
         panel.setVisibility(View.GONE);
         LinearLayout shell=new LinearLayout(activity);
         shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setPadding(dp(2),dp(4),dp(2),dp(2));
+        shell.setPadding(dp(2),0,dp(2),dp(2));
         shell.setBackground(widgets.surface(DriverThemeTokens.surface(activity),DriverThemeTokens.border(activity)));
         panel.addView(shell,new LinearLayout.LayoutParams(-1,-2));
         routeScroll=new android.widget.ScrollView(activity) {
@@ -131,7 +131,7 @@ final class TransSimpelRoutePanel {
         heading.addView(title,titleSize);
 
         queueBadge=new DriverTripQueueBadge(activity);
-        heading.addView(DriverOrderCardActions.queue(activity,queueBadge,true),
+        heading.addView(DriverOrderCardActions.queue(activity,queueBadge,true,true),
                 new LinearLayout.LayoutParams(dp(48),dp(48)));
         widgets.installExpandGesture(routeGrip, this::setExpanded, () -> expanded);
         widgets.installExpandGesture(title, this::setExpanded, () -> expanded);
@@ -158,10 +158,8 @@ final class TransSimpelRoutePanel {
             tool.setMaxLines(2);
         }
         tripAction=widgets.button("Perbarui status",this::advanceTrip);
-        widgets.styleNavigation(tripAction,true);
-        tripAction.setMaxLines(2);
-        tripAction.setMaxWidth(dp(188));
-        tripAction.setBackground(widgets.ripple(dark?0xFF235184:0xFF143960,0));
+        widgets.styleProgress(tripAction);
+        tripAction.setMaxWidth(dp(175));
         tripAction.setVisibility(View.GONE);
         shell.addView(heading,new LinearLayout.LayoutParams(-1,-2));
         view.addView(routeTools,new LinearLayout.LayoutParams(-1,-2));
@@ -183,7 +181,7 @@ final class TransSimpelRoutePanel {
         view.addView(addStop, new LinearLayout.LayoutParams(-1,-2));
         tripFooter=new LinearLayout(activity);
         tripFooter.setGravity(Gravity.CENTER_VERTICAL);
-        tripFooter.setPadding(dp(10),dp(3),dp(6),dp(3));
+        tripFooter.setPadding(dp(10),0,dp(5),0);
         tripFooter.setBackground(widgets.surface(DriverThemeTokens.surface(activity),DriverThemeTokens.border(activity)));
         tripFooter.setVisibility(View.GONE);
         LinearLayout.LayoutParams footerSize=new LinearLayout.LayoutParams(-1,-2);

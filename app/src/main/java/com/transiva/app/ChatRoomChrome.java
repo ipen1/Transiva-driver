@@ -133,6 +133,30 @@ final class ChatRoomChrome {
         updateActions();
     }
 
+    void styleSimpelComposer(LinearLayout composer) {
+        composer.setPadding(dp(1),dp(1),dp(1),dp(1));
+        composer.setBackground(null);
+        if (draft==null || send==null) return;
+        compactComposerAction(attach,false);
+        compactComposerAction(voice,true);
+        compactComposerAction(send,true);
+        draft.setBackground(new android.graphics.drawable.InsetDrawable(
+                surface(dark?0xFF111E30:0xFFFFFFFF,dark?0xFF0F1A2A:0xFFF9FBFF,
+                        11,dark?0xFF344861:0xFFCFDDED),0,dp(3),0,dp(3)));
+        draft.setPadding(dp(11),dp(8),dp(11),dp(8));
+    }
+
+    private void compactComposerAction(Action button,boolean primary) {
+        int fill=primary?(dark?0xFF284D82:0xFF175AB9):(dark?0xFF223851:0xFFE6F0FE);
+        button.setBackground(new android.graphics.drawable.InsetDrawable(
+                new RippleDrawable(ColorStateList.valueOf(0x477BAEFF),surface(fill,fill,11,0),null),dp(6)));
+        button.setPadding(0,0,0,0);
+        button.setStateListAnimator(null);
+        button.setElevation(0);
+        button.iconSize=18;
+        button.invalidate();
+    }
+
     Button sendButton() { return send; }
 
     Button voiceButton() { return voice; }
@@ -177,6 +201,7 @@ final class ChatRoomChrome {
     private final class Action extends Button {
         private final int color;
         private Drawable glyph;
+        private int iconSize=22;
 
         Action(String icon, String description, int color) {
             super(context);
@@ -199,7 +224,7 @@ final class ChatRoomChrome {
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            int edge = dp(22);
+            int edge = dp(iconSize);
             int left = (getWidth() - edge) / 2;
             int top = (getHeight() - edge) / 2;
             glyph.setBounds(left, top, left + edge, top + edge);

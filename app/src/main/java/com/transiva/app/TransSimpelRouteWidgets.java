@@ -65,28 +65,66 @@ final class TransSimpelRouteWidgets {
     }
 
     void styleDetailToggle(Button button,boolean expanded) {
-        button.setText(expanded?"Tutup detail  ⌃":"Buka detail  ⌄");
-        button.setTextSize(12);
-        button.setMinHeight(dp(48));
-        button.setPadding(dp(8),dp(4),dp(8),dp(4));
-        button.setElevation(0);
+        String label=expanded?"Tutup detail":"Buka detail";
+        button.setText(label+(expanded?"  ⌃":"  ⌄"));
+        button.setMinWidth(dp(96));
+        int fill=expanded?(dark?0xFF3D2957:0xFFF2EAFE):(dark?0xFF233D61:0xFFE6F0FF);
+        int ink=expanded?(dark?0xFFF0D9FF:0xFF633595):(dark?0xFFD6E9FF:0xFF1454AB);
+        button.setBackground(compactSurface(fill,0,2,8));
+        compact(button,12,10);
+        button.setTextColor(ink);
+        button.setContentDescription(label+" perjalanan");
+    }
+
+    void styleProgress(Button button) {
+        button.setMaxLines(2);
+        button.setEllipsize(null);
+        button.setBackground(compactSurface(dark?0xFF235184:0xFF143960,0,3,6));
+        compact(button,12,14);
+        button.setTextColor(actionInk(Color.WHITE));
+    }
+
+    void styleFit(Button button) {
+        button.setBackground(compactSurface(DriverThemeTokens.surface(activity),
+                DriverThemeTokens.border(activity),2,8));
+        compact(button,11,12);
+        button.setTextColor(DriverThemeTokens.textPrimary(activity));
+    }
+
+    private void compact(Button button,int textSize,int horizontalPadding) {
+        button.setBackgroundTintList(null);
         button.setStateListAnimator(null);
-        button.setTextColor(Color.WHITE);
-        button.setBackground(ripple(expanded?(dark?0xFF77449E:0xFF642589)
-                :(dark?0xFF1C61C6:0xFF0758C4),0));
-        button.setContentDescription(expanded?"Tutup detail perjalanan":"Buka detail perjalanan");
+        button.setElevation(0);
+        button.setIncludeFontPadding(false);
+        button.setMinimumHeight(dp(48));
+        button.setMinHeight(dp(48));
+        button.setTextSize(textSize);
+        button.setPadding(dp(horizontalPadding),dp(4),dp(horizontalPadding),dp(4));
+    }
+
+    private ColorStateList actionInk(int enabled) {
+        return new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},
+                new int[]{enabled==Color.WHITE?0xFFBED0E5:DriverThemeTokens.textMuted(activity),enabled});
+    }
+
+    private android.graphics.drawable.Drawable compactSurface(int fill,int border,int side,int vertical) {
+        return new android.graphics.drawable.InsetDrawable(ripple(fill,border),
+                dp(side),dp(vertical),dp(side),dp(vertical));
     }
 
     void adaptFooter(LinearLayout footer,TextView summary,Button action) {
         footer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             if (r-l<=0) return;
-            boolean stack=r-l<dp(320) || activity.getResources().getConfiguration().fontScale>1.20f;
+            boolean stack=r-l<dp(328) || activity.getResources().getConfiguration().fontScale>1.20f;
             int orientation=stack?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL;
+            int maxWidth=stack?Math.max(1,r-l-footer.getPaddingLeft()-footer.getPaddingRight()):dp(175);
+            if (action.getMaxWidth()!=maxWidth) action.setMaxWidth(maxWidth);
             if (footer.getOrientation()==orientation) return;
             footer.setOrientation(orientation);
             summary.setLayoutParams(stack?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
-            action.setMaxWidth(stack?Integer.MAX_VALUE:dp(188));
-            action.setLayoutParams(new LinearLayout.LayoutParams(stack?-1:-2,-2));
+            LinearLayout.LayoutParams actionSize=new LinearLayout.LayoutParams(-2,-2);
+            actionSize.gravity=Gravity.END;
+            action.setLayoutParams(actionSize);
         });
     }
 
@@ -215,29 +253,20 @@ final class TransSimpelRouteWidgets {
 
     void styleFlat(Button button) {
         int ink=DriverThemeTokens.textPrimary(activity);
-        button.setStateListAnimator(null);
-        button.setElevation(0);
-        button.setTextColor(ink);
         button.setTypeface(null,Typeface.NORMAL);
-        button.setTextSize(11);
-        button.setMinHeight(dp(44));
-        button.setPadding(dp(6),dp(3),dp(6),dp(3));
-        button.setCompoundDrawableTintList(ColorStateList.valueOf(ink));
-        button.setBackground(ripple(Color.TRANSPARENT,0));
+        button.setTextColor(actionInk(ink));
+        button.setCompoundDrawableTintList(actionInk(ink));
+        button.setBackground(compactSurface(Color.TRANSPARENT,0,2,6));
+        compact(button,11,6);
     }
 
     void styleNavigation(Button button,boolean primary) {
-        int ink=primary ? Color.WHITE : DriverThemeTokens.textPrimary(activity);
-        button.setStateListAnimator(null);
-        button.setElevation(0);
-        button.setTextColor(ink);
-        button.setTextSize(11);
-        button.setMinHeight(dp(44));
-        button.setPadding(dp(8),dp(5),dp(8),dp(5));
-        button.setCompoundDrawableTintList(ColorStateList.valueOf(ink));
-        button.setBackground(new android.graphics.drawable.InsetDrawable(
-                ripple(primary ? 0xff0964ce : Color.TRANSPARENT,
-                        primary ? 0 : DriverThemeTokens.border(activity)),0,dp(5),0,dp(5)));
+        int ink=primary?(dark?0xFFD9EDFF:0xFF104F9E):DriverThemeTokens.textPrimary(activity);
+        button.setTextColor(actionInk(ink));
+        button.setCompoundDrawableTintList(actionInk(ink));
+        button.setBackground(compactSurface(primary?(dark?0xFF233D61:0xFFE7F1FE):Color.TRANSPARENT,
+                primary?0:DriverThemeTokens.border(activity),2,8));
+        compact(button,11,10);
     }
 
     RippleDrawable ripple(int fill,int stroke) {

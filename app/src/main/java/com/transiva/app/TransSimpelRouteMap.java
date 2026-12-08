@@ -109,16 +109,13 @@ final class TransSimpelRouteMap {
             DriverGoogleMapStyle.apply(activity, google);
             googleMap=google;
             TransivaMapLayers.install(map,google,true);
-            TransivaMapLayers.useTripStyle(map);
+            TransivaMapLayers.useSimpelStyle(map);
             android.widget.Button fit=widgets.button("Lihat rute",this::fit);
-            widgets.styleFlat(fit);
-            fit.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);
-            fit.setBackground(widgets.ripple(DriverThemeTokens.surface(activity),DriverThemeTokens.border(activity)));
-            fit.setElevation(dp(4));
+            widgets.styleFit(fit);
             android.widget.FrameLayout.LayoutParams params=new android.widget.FrameLayout.LayoutParams(
                     -2,-2,android.view.Gravity.BOTTOM|android.view.Gravity.END);
-            params.bottomMargin=dp(8);
-            params.setMarginEnd(dp(10));
+            params.bottomMargin=dp(2);
+            params.setMarginEnd(dp(5));
             map.addView(fit,params);
             google.getUiSettings().setAllGesturesEnabled(true);
             google.getUiSettings().setCompassEnabled(true);

@@ -100,6 +100,18 @@ final class TransivaMapLayers {
         styleTripButton(host.getContext(), (ImageButton) layer, R.drawable.ic_map_layers);
     }
 
+    static void useSimpelStyle(FrameLayout host) {
+        useTripStyle(host);
+        View view=host.findViewWithTag(BUTTON);
+        if (!(view instanceof ImageButton)) return;
+        Context context=host.getContext();
+        ((ImageButton)view).setImageDrawable(TripChrome.icon(context,R.drawable.ic_map_layers,18,TripChrome.ink(context)));
+        int inset=dp(context,6);
+        view.setBackground(new android.graphics.drawable.InsetDrawable(view.getBackground(),inset));
+        view.setPadding(dp(context,15),dp(context,15),dp(context,15),dp(context,15));
+        view.setElevation(0f);
+    }
+
     private static void styleTripButton(Context context, ImageButton button, int icon) {
         button.setImageTintList(null);
         button.setImageDrawable(TripChrome.icon(context, icon, 20, TripChrome.ink(context)));
