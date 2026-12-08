@@ -383,7 +383,7 @@ abstract class DriverTripActivityLayer1 extends Activity {
                     } else {
                         info("Berhasil", m);
                     }
-                } else { if (actionSession != null) actionSession.failed(); info("Gagal", m); }
+                } else { if (actionSession != null) actionSession.failed(); if(!DriverWalletPresentation.showShortfall(this,r))info("Gagal", m); }
             });
         }catch(Exception e){
             final String errorMessage = e.getMessage() == null ? "" : e.getMessage().trim();

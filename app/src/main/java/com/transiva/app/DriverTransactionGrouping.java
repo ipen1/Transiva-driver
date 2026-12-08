@@ -11,6 +11,7 @@ final class DriverTransactionGrouping {
     static final class Entry {
         final boolean order;
         final String type, reference;
+        String resolvedOrder="";
         final String[] aliases;
         Entry(boolean order, String type, String reference, String... aliases) {
             this.order=order; this.type=clean(type).toLowerCase(Locale.US);
@@ -41,7 +42,7 @@ final class DriverTransactionGrouping {
         for(int i=0;i<entries.size();i++) {
             Entry e=entries.get(i);
             if(e.order){placement.put(i,orders.get(i));continue;}
-            String key=orderKey(e.type,e.reference);
+            String key=e.resolvedOrder.isEmpty()?orderKey(e.type,e.reference):e.resolvedOrder;
             Integer owner=key.isEmpty()?null:owners.get(key);
             if(owner!=null&&owner>=0) {
                 Group g=orders.get(owner);g.members.add(i);placement.put(i,g);

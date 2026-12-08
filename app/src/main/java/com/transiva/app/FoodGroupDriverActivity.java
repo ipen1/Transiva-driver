@@ -132,6 +132,7 @@ public final class FoodGroupDriverActivity extends Activity {
             else trip = response.optJSONObject("trip");
         }
         if (!visible) return;
+        DriverWalletPresentation.showShortfall(this,response);
         if (!silent || !previous.equals(String.valueOf(trip) + trips + error)) render();
         if (next != null) { next.run(); return; }
         main.postDelayed(poll, 6000);

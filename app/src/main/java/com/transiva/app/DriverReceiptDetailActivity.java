@@ -109,6 +109,10 @@ public class DriverReceiptDetailActivity extends Activity {
         TextView created = text(firstNonEmpty(data.optString("created_at"), "-"), 13, "#059669", false);
         created.setPadding(0, dp(4), 0, 0);
         success.addView(created);
+        JSONObject receiptOrder=receipt.optJSONObject("order");
+        String channel=DriverWalletPresentation.payment(firstNonEmpty(data.optString("payment_channel"),
+                receipt.optString("payment_method"),receiptOrder==null?"":receiptOrder.optString("payment_method")));
+        if(!channel.isEmpty())success.addView(row("Pembayaran",channel,"#0B3A78",true));
         root.addView(success);
 
         String deliveryMode = firstNonEmpty(receipt.optString("delivery_mode"), data.optString("delivery_mode"), "standard").toLowerCase(Locale.US);
@@ -170,7 +174,13 @@ public class DriverReceiptDetailActivity extends Activity {
 
         LinearLayout bal = sectionCard();
         bal.setBackground(roundStroke("#F8FBFF", "#B9DBFF", dp(22), 1));
-        bal.addView(row("💳 Saldo Sebelum", rupiah(num("saldo_sebelum")), "#0F172A", false));
+        bal.addView(row("Saldo sebelum selesai", rupiah(num("saldo_sebelum")), "#0F172A", false));
+        if(num("fee_reserved")>0&&(receipt.has("fee_net_wallet_change_at_finish")||data.has("fee_net_wallet_change_at_finish"))){
+            bal.addView(row("Cadangan saat ambil order","− "+rupiah(num("fee_reserved")),"#64748B",false));
+            bal.addView(row("Cadangan dikembalikan","+ "+rupiah(num("fee_reserved")),"#047857",false));
+            bal.addView(row("Debit potongan akhir","− "+rupiah(num("fee_charged_at_finish")),"#DC2626",true));
+            bal.addView(row("Selisih biaya saat selesai","− "+rupiah(num("fee_net_wallet_change_at_finish")),"#DC2626",false));
+        }
         bal.addView(divider());
         bal.addView(row("Saldo setelah order", rupiah(num("sisa_saldo")), "#0B7CFF", true));
         root.addView(bal);
@@ -274,7 +284,7 @@ public class DriverReceiptDetailActivity extends Activity {
         for(int i=0;i<ledger.length();i++){
             JSONObject w=ledger.optJSONObject(i);if(w==null)continue;
             boolean incoming="in".equalsIgnoreCase(w.optString("direction"));
-            String type=w.optString("type"),title="qris_order_income".equals(type)?"Pembayaran QRIS":"app_fee".equals(type)?"Fee aplikasi & merchant":"promo_subsidy".equals(type)?"Subsidi voucher":"escrow_release".equals(type)?"Pembayaran customer":"Mutasi saldo";
+            String title=DriverWalletPresentation.title(w.optString("type"));
             box.addView(divider());box.addView(row(title,(incoming?"+ ":"− ")+rupiah(w.optDouble("amount")),incoming?"#16A34A":"#DC2626",false));
             box.addView(row("Referensi mutasi",w.optString("reference","-"),"#334155",false));
             box.addView(row("Saldo setelah mutasi",rupiah(w.optDouble("balance_after")),"#0F172A",false));
@@ -284,6 +294,8 @@ public class DriverReceiptDetailActivity extends Activity {
     private void renderGroupedWallet(){
         LinearLayout box=sectionCard();box.addView(text("Mutasi saldo order",20,"#0B3A78",true));
         box.addView(row("Nomor order lengkap",data.optString("order_reference"),"#0B3A78",false));
+        String mode=DriverWalletPresentation.payment(data.optString("payment_channel"));
+        if(!mode.isEmpty())box.addView(row("Pembayaran",mode,"#0B3A78",true));
         box.addView(row("Waktu",data.optString("created_at"),"#64748B",false));
         box.addView(row("Dana masuk saldo","+ "+rupiah(data.optDouble("wallet_credit")),"#16A34A",false));
         box.addView(row("Fee aplikasi","− "+rupiah(data.optDouble("wallet_fee")),"#DC2626",false));

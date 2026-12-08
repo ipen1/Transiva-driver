@@ -116,6 +116,13 @@ public final class DriverOrderCompletionDialog {
             String paymentNote="Tunai".equals(payment)?"Tunai diterima langsung. Potongan aplikasi lewat saldo.":"TransPay".equals(payment)?"Pendapatan diproses melalui saldo driver.":"";
             if(!paymentNote.isEmpty()){TextView note=label(activity,paymentNote,10,muted,false);note.setPadding(0,dp(activity,5),0,0);earningCard.addView(note);}
         }
+        if(receipt.optLong("fee_reserved")>0&&receipt.has("fee_net_wallet_change_at_finish")){
+            TextView reserve=label(activity,"Cadangan "+rupiah(receipt.optLong("fee_reserved"))+
+                    " sudah dicatat saat ambil order. Selisih biaya saat selesai "+
+                    rupiah(receipt.optLong("fee_net_wallet_change_at_finish"))+".",12,muted,false);
+            reserve.setPadding(0,dp(activity,7),0,0);
+            earningCard.addView(reserve);
+        }
         card.addView(earningCard,lp(-1,-2,0,dp(activity,10),0,0));
         card.addView(DriverKdiUi.appreciation(activity));
         if(waitingFee>0&&waitingState!=null){

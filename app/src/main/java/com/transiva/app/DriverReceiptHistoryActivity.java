@@ -105,7 +105,10 @@ public class DriverReceiptHistoryActivity extends Activity {
 
         filters=new LinearLayout(this);filters.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,-2);fp.topMargin=dp(12);
-        root.addView(filters,fp);buildFilters();
+        android.widget.HorizontalScrollView filterScroll=new android.widget.HorizontalScrollView(this);
+        filterScroll.setHorizontalScrollBarEnabled(false);
+        filterScroll.addView(filters);
+        root.addView(filterScroll,fp);buildFilters();
         listBox = new LinearLayout(this);
         listBox.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -134,11 +137,11 @@ public class DriverReceiptHistoryActivity extends Activity {
 
     private void buildFilters(){
         filters.removeAllViews();
-        for(String f:new String[]{"Semua","Masuk","Keluar"}){
+        for(String f:new String[]{"Semua","Tunai","Non-tunai","QRIS","Masuk","Keluar"}){
             TextView t=text(f,12,f.equals(filter)?"#FFFFFF":"#0B3A78",true);
             t.setGravity(Gravity.CENTER);t.setPadding(dp(10),dp(9),dp(10),dp(9));
             t.setBackground(roundStroke(f.equals(filter)?"#0B7CFF":"#EAF4FF","#B9DBFF",dp(14),1));
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
             lp.rightMargin=dp(6);filters.addView(t,lp);
             t.setOnClickListener(v->{filter=f;visibleCount=10;buildFilters();renderCached();});
         }
@@ -181,6 +184,8 @@ public class DriverReceiptHistoryActivity extends Activity {
     }
     private boolean matchesFilter(JSONObject item){
         if("Semua".equals(filter))return true;
+        if("Tunai".equals(filter)||"Non-tunai".equals(filter)||"QRIS".equals(filter))
+            return filter.equals(channel(item));
         if(!"wallet".equalsIgnoreCase(item.optString("entry_kind")))
             return "Masuk".equals(filter) || value(item,"total_potongan")>0;
         return "Masuk".equals(filter)=="in".equalsIgnoreCase(item.optString("direction"));
@@ -191,9 +196,11 @@ public class DriverReceiptHistoryActivity extends Activity {
         for(int i=0;i<receipts.length();i++){
             JSONObject item=receipts.optJSONObject(i);if(item==null)item=new JSONObject();
             JSONObject nested=nestedReceipt(item),order=nested.optJSONObject("order");
-            rows.add(new DriverTransactionGrouping.Entry(!"wallet".equalsIgnoreCase(item.optString("entry_kind")),
+            DriverTransactionGrouping.Entry entry=new DriverTransactionGrouping.Entry(!"wallet".equalsIgnoreCase(item.optString("entry_kind")),
                     item.optString("type"),item.optString("reference"),item.optString("order_code"),
-                    item.optString("order_id"),order==null?"":order.optString("order_id")));
+                    item.optString("order_id"),order==null?"":order.optString("order_id"));
+            entry.resolvedOrder=item.optString("order_reference");
+            rows.add(entry);
         }
         JSONArray result=new JSONArray();
         for(DriverTransactionGrouping.Group group:DriverTransactionGrouping.group(rows)){
@@ -212,9 +219,11 @@ public class DriverReceiptHistoryActivity extends Activity {
                     if(newest==null||w.optLong("id",0)>newestId){newest=w;newestId=w.optLong("id",0);}
                 }
                 if(ledger.length()>0)item.put("grouped_wallet_entries",ledger);
-                if("wallet".equalsIgnoreCase(item.optString("entry_kind")) && !DriverTransactionGrouping.orderKey(item.optString("type"),item.optString("reference")).isEmpty()){
+                String orderRef=firstNonEmpty(item.optString("order_reference"),
+                        DriverTransactionGrouping.orderKey(item.optString("type"),item.optString("reference")));
+                if("wallet".equalsIgnoreCase(item.optString("entry_kind")) && !orderRef.isEmpty()){
                     item.put("grouped_order_wallet",true);
-                    item.put("order_reference",DriverTransactionGrouping.orderKey(item.optString("type"),item.optString("reference")));
+                    item.put("order_reference",orderRef);
                     item.put("wallet_credit",credit).put("wallet_debit",debit).put("wallet_fee",fee);
                     item.put("amount",Math.abs(credit-debit)).put("direction",credit>=debit?"in":"out");
                     if(newest!=null)item.put("balance_after",newest.optDouble("balance_after",0));
@@ -255,6 +264,25 @@ public class DriverReceiptHistoryActivity extends Activity {
         mainScroll.post(()->mainScroll.scrollTo(0,scrollY));
     }
 
+    private String channel(JSONObject item){
+        JSONObject detail=nestedReceipt(item);
+        JSONObject order=detail.optJSONObject("order");
+        return DriverWalletPresentation.payment(firstNonEmpty(item.optString("payment_channel"),
+                detail.optString("payment_method"),order==null?"":order.optString("payment_method")));
+    }
+
+    private void paymentBadge(LinearLayout card,JSONObject item){
+        String mode=channel(item);
+        if(mode.isEmpty())return;
+        String fill="QRIS".equals(mode)?"#F2EAFF":"Tunai".equals(mode)?"#E5F7ED":"#EAF4FF";
+        String ink="QRIS".equals(mode)?"#6C36B5":"Tunai".equals(mode)?"#047857":"#1556A1";
+        TextView badge=text(mode,11,ink,true);
+        badge.setPadding(dp(9),dp(4),dp(9),dp(4));
+        badge.setBackground(roundStroke(fill,fill,dp(9),0));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
+        lp.topMargin=dp(5);card.addView(badge,lp);
+    }
+
     private View receiptCard(JSONObject item) {
         boolean walletEntry = "wallet".equalsIgnoreCase(item.optString("entry_kind"));
         if (walletEntry) return walletCard(item);
@@ -264,7 +292,8 @@ public class DriverReceiptHistoryActivity extends Activity {
         c.setOnClickListener(v -> openDetail(item));
 
         String service=item.optInt("is_food",0)==1?"TransFood / TransShop":"TransRide";
-        c.addView(text(service+" · Selesai",15,"#0B3A78",true));
+        c.addView(text(firstNonEmpty(nestedReceipt(item).optString("service_type"),service)+" · Selesai",15,"#0B3A78",true));
+        paymentBadge(c,item);
         c.addView(referenceText(firstNonEmpty(item.optString("order_code"),item.optString("order_id"),"-")));
         c.addView(text(firstNonEmpty(item.optString("created_at"),"-"),11,"#64748B",false));
         c.addView(transactionDivider());
@@ -280,8 +309,12 @@ public class DriverReceiptHistoryActivity extends Activity {
             c.addView(row("Fee tercatat di saldo","− "+rupiah(recordedFee),"#DC2626",true));
         }
         c.addView(row("Nilai order",rupiah(gross),"#0F172A",false));
-        c.addView(row("Potongan aplikasi & merchant","− "+rupiah(cuts),"#DC2626",false));
+        c.addView(row("Potongan total order","− "+rupiah(cuts),"#DC2626",true));
         JSONObject detail=nestedReceipt(item);
+        if(detail.optLong("fee_reserved")>0&&detail.has("fee_net_wallet_change_at_finish")){
+            c.addView(row("Dicadangkan saat ambil",rupiah(detail.optLong("fee_reserved")),"#64748B",false));
+            c.addView(row("Selisih biaya saat selesai","− "+rupiah(detail.optLong("fee_net_wallet_change_at_finish")),"#DC2626",false));
+        }
         double net=item.has("driver_net")?item.optDouble("driver_net"):detail.has("driver_net")?detail.optDouble("driver_net"):Math.max(0,value(item,"ongkir")-cuts);
         c.addView(row("Pendapatan driver",rupiah(net),"#16A34A",true));
         c.addView(row("Saldo setelah order",rupiah(value(item,"sisa_saldo")),"#0F172A",false));
@@ -319,20 +352,20 @@ public class DriverReceiptHistoryActivity extends Activity {
         boolean appFee=DriverIncomeSummary.isAppFee(item.optString("type"),reference);
         boolean grouped=item.optBoolean("grouped_order_wallet",false);
         String type=item.optString("type");
-        boolean qrisIncome = "qris_order_income".equals(type);
-        boolean deposit = "deposit".equals(type);
-        String title=deposit?"Deposit QRIS Duitku":qrisIncome&&!grouped?"Pembayaran QRIS":grouped?"Mutasi saldo order":appFee?"Biaya layanan aplikasi":"promo_subsidy".equals(type)?"Subsidi promo":"escrow_release".equals(type)?"Pembayaran customer":incoming?"Transfer masuk":"Transfer keluar";
+        String title=grouped?"Mutasi saldo order":"transfer_in".equals(type)?"Transfer masuk"
+                :"transfer_out".equals(type)?"Transfer keluar":DriverWalletPresentation.title(type);
         c.addView(text(title,15,"#0B3A78",true));
+        paymentBadge(c,item);
         c.addView(referenceText(grouped?item.optString("order_reference"):reference));
         c.addView(text(firstNonEmpty(item.optString("created_at"),"-"),11,"#64748B",false));
         c.addView(transactionDivider());
         if(grouped){
-            c.addView(row("Dana masuk saldo","+ "+rupiah(item.optDouble("wallet_credit")),"#16A34A",false));
+            c.addView(row("Kredit pada riwayat","+ "+rupiah(item.optDouble("wallet_credit")),"#16A34A",false));
             c.addView(row("Fee aplikasi","− "+rupiah(item.optDouble("wallet_fee")),"#DC2626",false));
-            c.addView(row("Perubahan saldo",(incoming?"+ ":"− ")+rupiah(amount),incoming?"#16A34A":"#DC2626",true));
+            c.addView(row("Mutasi bersih tercatat",amount==0?rupiah(0):(incoming?"+ ":"− ")+rupiah(amount),incoming?"#16A34A":"#DC2626",true));
         }else{
             c.addView(row("Nominal",(incoming?"+ ":"− ")+rupiah(amount),incoming?"#16A34A":"#DC2626",true));
-            if(!deposit&&!qrisIncome&&!appFee&&!"promo_subsidy".equals(type)&&!"escrow_release".equals(type))c.addView(stackedRow(incoming?"Diterima dari":"Dikirim ke",counterpart));
+            if("transfer_in".equals(type)||"transfer_out".equals(type))c.addView(stackedRow(incoming?"Diterima dari":"Dikirim ke",counterpart));
             if(fee>0)c.addView(row("Biaya admin","− "+rupiah(fee),"#DC2626",false));
         }
         c.addView(row("Saldo setelah transaksi",rupiah(item.optDouble("balance_after",0)),"#0F172A",false));
