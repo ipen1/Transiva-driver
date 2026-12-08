@@ -25,6 +25,13 @@ final class TivaSimpelBrief {
                 "shop".equals(kind)?"Belanja untuk pelanggan":"Ikuti titik jemput dan antar";
         section(activity,content,task,detail,gap);
         section(activity,content,"shop".equals(kind)?"Tempat belanja":"Titik jemput",address(route,brief,"pickup"),gap);
+        JSONObject ecosystem=route==null?null:route.optJSONObject("ecosystem");
+        org.json.JSONArray stops=ecosystem==null?null:ecosystem.optJSONArray("waypoints");
+        if (stops==null && route!=null) stops=route.optJSONArray("stops");
+        if (stops==null && brief!=null) stops=brief.optJSONArray("stops");
+        for (int i=0;stops!=null && i<stops.length();i++) {
+            section(activity,content,"Singgah "+(i+1),value(stops.optJSONObject(i),"address"),gap);
+        }
         section(activity,content,"Titik antar",address(route,brief,"delivery"),gap);
         JSONObject eta=route==null?null:route.optJSONObject("delivery_estimate");
         if (eta==null && brief!=null) eta=brief.optJSONObject("delivery_estimate");

@@ -288,6 +288,7 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
                 url,
                 data
         );
+        if (!simpelContact.isEmpty()) SimpelPushReceiptWorker.enqueue(this,simpelContact);
     }
 
     protected void publishBubbleEvent(String type, String title, String body, String orderId, String roomId, Map<String, String> data) {

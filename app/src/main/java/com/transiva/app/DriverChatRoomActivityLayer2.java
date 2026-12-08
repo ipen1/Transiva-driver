@@ -369,6 +369,10 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
         }
     }
 
+    protected boolean isSimpelRoom() {
+        return !TransSimpelRoutePanel.contactId(orderId,roomId).isEmpty();
+    }
+
     protected void addBubble(JSONObject message, boolean animate) {
         String sender = DriverMessageStatus.normalize(
                 message.optString("sender_type", ""));
@@ -434,7 +438,7 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
         chatStyle.receipt(timestamp,message,mine);
         chatStyle.appendMeta(wrapper,timestamp);
         if(mine)receiptViews.put(message.optInt("id",0),timestamp);
-        chatStyle.decorate(wrapper,message,mine);
+        chatStyle.decorate(wrapper,message,mine,isSimpelRoom());
 
         if (animate) animateMessage(wrapper, mine);
     }

@@ -72,7 +72,9 @@ final class TransSimpelRoutePresentation {
         long amount=route.optLong("total",0);
         host.widgets.showAddress(host.pickupAddress,"pickup",host.address("pickup"));
         host.widgets.showAddress(host.stopAddress,"stop",host.address("stop"));
-        ((View)host.stopAddress.getParent()).setVisibility(hasStop && !ordered ? View.VISIBLE : View.GONE);
+        org.json.JSONArray planned=route.optJSONArray("stops");
+        boolean multiStop=planned!=null && planned.length()>1;
+        ((View)host.stopAddress.getParent()).setVisibility(hasStop && !ordered && !multiStop ? View.VISIBLE : View.GONE);
         renderStops(route, assigned);
         host.addStop.setVisibility((editable || assigned) && host.canEditPoint(TransSimpelRoutePanel.STOP) ? View.VISIBLE : View.GONE);
         host.addStop.setText(editable && hasStop ? "Ubah titik singgah" : "+ Tambah persinggahan");
@@ -145,6 +147,20 @@ final class TransSimpelRoutePresentation {
         host.activeStops.removeAllViews();
         JSONObject ecosystem = route.optJSONObject("ecosystem");
         org.json.JSONArray stops = ecosystem == null ? null : ecosystem.optJSONArray("waypoints");
+        if (stops==null) {
+            org.json.JSONArray planned=route.optJSONArray("stops");
+            if (planned==null || planned.length()<2) return;
+            for (int i=0;i<planned.length();i++) {
+                JSONObject point=planned.optJSONObject(i);
+                if (point==null) continue;
+                android.widget.TextView row=new android.widget.TextView(host.activity);
+                row.setText("Singgah "+(i+1)+" · "+point.optString("address"));
+                row.setTextColor(DriverThemeTokens.textPrimary(host.activity));
+                row.setPadding(0,host.widgets.dp(5),0,host.widgets.dp(5));
+                host.activeStops.addView(row,new LinearLayout.LayoutParams(-1,-2));
+            }
+            return;
+        }
         for (int i = 0; stops != null && i < stops.length(); i++) {
             JSONObject point = stops.optJSONObject(i);
             if (point == null) continue;

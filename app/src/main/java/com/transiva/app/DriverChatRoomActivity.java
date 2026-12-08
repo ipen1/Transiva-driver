@@ -53,6 +53,10 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
+    @Override protected boolean isSimpelRoom() {
+        return simpelPanel!=null || super.isSimpelRoom();
+    }
+
     private TransSimpelRoutePanel simpelPanel;
     private LinearLayout chatRoot,chatHeader;
     private View routeAnchor;
