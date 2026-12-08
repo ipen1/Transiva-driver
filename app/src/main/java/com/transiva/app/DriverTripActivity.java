@@ -387,17 +387,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         root.removeAllViews();
         if (!premiumRideTrip() && !tripDetailsScreen()) top("Driver Trip", "");
         addHeaderCard();
-        JSONObject stopPolicy=order.optJSONObject("stop_pricing");
-        if(stopPolicy==null){try{stopPolicy=new JSONObject(order.optString("note","{}")).optJSONObject("stop_pricing");}catch(Exception ignored){}}
-        if(stopPolicy!=null && !tripDetailsScreen()){
-            LinearLayout appreciation=card();appreciation.setPadding(dp(14),dp(12),dp(14),dp(12));
-            appreciation.addView(text("WAKTU ANDA BERHARGA",11,"#A17A2B",true));
-            appreciation.addView(text("100% biaya tunggu untuk Anda",14,"#0B477D",true));
-            appreciation.addView(text("Karena kami menghargai waktu driver",12,"#64748B",false));
-            JSONObject commission=order.optJSONObject("commission");
-            if(commission!=null)appreciation.addView(text("Potongan aplikasi Rp"+java.text.NumberFormat.getNumberInstance(new Locale("id","ID")).format(commission.optInt("app_fee"))+" • Bersih Rp"+java.text.NumberFormat.getNumberInstance(new Locale("id","ID")).format(commission.optInt("driver_net"))+" + biaya tunggu",12,"#64748B",false));
-            add(appreciation,0,dp(8),0,dp(8));
-        }
+        if (!tripDetailsScreen()) DriverTripCommissionPanel.add(this, order);
         waitingView=new SmartWaitingTextView(this);
         if (tripDetailsScreen()) add(waitingView.compactDetailRow(),0,0,0,dp(6));
         else if (!premiumRideTrip()) root.addView(waitingView,new LinearLayout.LayoutParams(-1,-2));

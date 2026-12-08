@@ -85,7 +85,7 @@ public final class SmartWaitingTextView extends android.widget.TextView {
         if(active==null){
             for(int i=0;i<sessions.length();i++){JSONObject s=sessions.optJSONObject(i);if(s!=null)message+="\n"+s.optString("label")+" • "+s.optInt("paid_minutes")+" menit berbayar • "+money(s.optLong("fee"));}
         }
-        message+="\n100% biaya tunggu untuk driver.";
+        message+="\nBiaya tunggu dihitung dalam total ongkir.";
         detailedMessage=message;
         if (tripDetail != null) {
             tripDetail.render(true, active != null, digits, caption, "Biaya " + money(fee));

@@ -107,7 +107,7 @@ public final class DriverOrderCompletionDialog {
         if(Double.isNaN(waitingFee))waitingFee=0;
         if(income.known){
             earningCard.addView(summaryRow(activity,"Ongkir & tambahan",rupiah(Math.max(0,gross-waitingFee)),text,muted));
-            if(waitingFee>0)earningCard.addView(summaryRow(activity,"Biaya tunggu · 100% Anda",rupiah(waitingFee),green,muted));
+            if(waitingFee>0)earningCard.addView(summaryRow(activity,"Biaya tunggu",rupiah(waitingFee),green,muted));
             earningCard.addView(summaryRow(activity,"Potongan aplikasi","− "+rupiah(fee),text,muted));
         }else earningCard.addView(label(activity,"Lihat riwayat transaksi untuk rincian pendapatan.",11,muted,false));
         String paidLabel=receipt.optBoolean("is_food",false)?"Total customer, termasuk belanja":"Dibayar customer";

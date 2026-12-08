@@ -31,7 +31,7 @@ public final class DriverKdiUi {
         return row;
     }
     public static TextView appreciation(Context c){
-        TextView t=label(c,"100% biaya tunggu untuk Anda\nKarena kami menghargai waktu driver",11,DriverThemeTokens.textSecondary(c),false);
+        TextView t=label(c,"Biaya tunggu masuk ke total ongkir",11,DriverThemeTokens.textSecondary(c),false);
         t.setPadding(0,dp(c,8),0,dp(c,4));return t;
     }
 }

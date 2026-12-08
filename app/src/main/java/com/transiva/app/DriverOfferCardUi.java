@@ -71,7 +71,7 @@ final class DriverOfferCardUi {
         }
         host.add(card, row, 0, dp(5), 0, dp(1));
         String fee = commission == null ? "" : "Potongan " + host.rupiah(commission.optLong("app_fee")) + " · ";
-        card.addView(host.text(fee + "100% biaya tunggu untuk Anda", 11, "#64748B", false));
+        card.addView(host.text(fee + "Biaya tunggu masuk ke total ongkir", 11, "#64748B", false));
     }
 
     private void separator(LinearLayout card) {

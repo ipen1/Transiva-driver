@@ -203,7 +203,7 @@ public final class DriverTripDetailsActivity extends DriverTripActivity {
             try { stop = new JSONObject(order.optString("note", "{}")).optJSONObject("stop_pricing"); }
             catch (org.json.JSONException ignored) {}
         }
-        if (stop != null) feeLine += (feeLine.isEmpty() ? "" : " · ") + "100% biaya tunggu untuk Anda";
+        if (stop != null) feeLine += (feeLine.isEmpty() ? "" : " · ") + "Biaya tunggu masuk ke total ongkir";
         double voucher = optDouble("total_discount", "voucher_discount");
         if (!feeLine.isEmpty() || voucher > 0) divider(payment);
         if (!feeLine.isEmpty()) payment.addView(text(feeLine, 12, "#64748B", false));
