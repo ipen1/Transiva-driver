@@ -2,6 +2,7 @@ package com.transiva.app;
 
 import android.app.Activity;
 import android.graphics.drawable.GradientDrawable;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 
@@ -18,6 +19,7 @@ final class TransSimpelRouteMap {
     private com.google.android.gms.maps.MapView mapView;
     private com.google.android.gms.maps.GoogleMap googleMap;
     private String mapBoundsKey="";
+    private View fitControl;
     private com.google.android.gms.maps.model.Marker vehicleMarker;
     private final java.util.Map<String,com.google.android.gms.maps.model.BitmapDescriptor> vehicleIcons=new java.util.HashMap<>();
     private final java.util.ArrayList<com.google.android.gms.maps.model.Marker> mapMarkers=new java.util.ArrayList<>();
@@ -69,7 +71,7 @@ final class TransSimpelRouteMap {
         mapView.onStop();mapView.onDestroy();
         view.removeView(mapView);
         mapExplored=false;
-        mapView=null;googleMap=null;mapBoundsKey="";mapRouteKey="";mapPath=null;mapMarkers.clear();vehicleMarker=null;vehicleIcons.clear();mapLine=null;
+        mapView=null;fitControl=null;googleMap=null;mapBoundsKey="";mapRouteKey="";mapPath=null;mapMarkers.clear();vehicleMarker=null;vehicleIcons.clear();mapLine=null;
         routeScroll.requestLayout();
     }
 
@@ -117,6 +119,13 @@ final class TransSimpelRouteMap {
             params.bottomMargin=dp(2);
             params.setMarginEnd(dp(5));
             map.addView(fit,params);
+            fitControl=fit;
+            map.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+                if (!mapExplored && (r-l!=or-ol || b-t!=ob-ot)) {
+                    mapBoundsKey="";
+                    paintMap();
+                }
+            });
             google.getUiSettings().setAllGesturesEnabled(true);
             google.getUiSettings().setCompassEnabled(true);
             google.setOnCameraMoveStartedListener(reason -> {
@@ -141,7 +150,7 @@ final class TransSimpelRouteMap {
             JSONObject point=route.optJSONObject(names[index]);
             if(point==null)continue;
             double lat=point.optDouble("lat"),lng=point.optDouble("lng");
-            if(!Double.isFinite(lat)||!Double.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)continue;
+            if(!NavigationTargetPolicy.valid(lat,lng))continue;
             com.google.android.gms.maps.model.LatLng position=new com.google.android.gms.maps.model.LatLng(lat,lng);
             bounds.include(position);
             key.append(position);
@@ -175,7 +184,7 @@ final class TransSimpelRouteMap {
         java.util.ArrayList<com.google.android.gms.maps.model.LatLng> polyline=new java.util.ArrayList<>();
         if(path!=null)for(int index=0;index<path.length();index++){
             org.json.JSONArray point=path.optJSONArray(index);
-            if(point!=null && Double.isFinite(point.optDouble(0)) && Double.isFinite(point.optDouble(1))) {
+            if(point!=null && NavigationTargetPolicy.valid(point.optDouble(0),point.optDouble(1))) {
                 com.google.android.gms.maps.model.LatLng position=new com.google.android.gms.maps.model.LatLng(point.optDouble(0),point.optDouble(1));
                 polyline.add(position);bounds.include(position);
             }
@@ -183,16 +192,37 @@ final class TransSimpelRouteMap {
         if(mapLine!=null)mapLine.remove();
         mapLine=polyline.size()>1?googleMap.addPolyline(new com.google.android.gms.maps.model.PolylineOptions()
                 .addAll(polyline).color(0xff0865e8).width(dp(5))):null;
-        String signature=key.toString();
-        if(!mapExplored && !signature.equals(mapBoundsKey)){
+        String signature=key+"|"+polyline.hashCode();
+        if (!mapExplored && !signature.equals(mapBoundsKey)) {
             mapBoundsKey=signature;
             com.google.android.gms.maps.model.LatLngBounds area=bounds.build();
             com.google.android.gms.maps.MapView root=mapView;
-            root.post(()->{
-                if(mapView!=root||mapExplored||root.getWidth()<=0||root.getHeight()<=0)return;
-                try{ googleMap.moveCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngBounds(area,root.getWidth(),root.getHeight(),dp(20))); }
-                catch (IllegalStateException ignored) { }
-            });
+            root.post(()->fitCamera(root,area,signature));
+        }
+    }
+
+    private void fitCamera(com.google.android.gms.maps.MapView root,
+                           com.google.android.gms.maps.model.LatLngBounds area,String signature) {
+        if (mapView!=root || googleMap==null || mapExplored || !signature.equals(mapBoundsKey)) return;
+        int width=root.getWidth(), height=root.getHeight();
+        if (width<=0 || height<=0) {
+            mapBoundsKey="";
+            return;
+        }
+        // Marker tips are the anchor; leave more room above the route than below it.
+        int start=Math.min(dp(18),width/5);
+        int fitWidth=fitControl==null?0:fitControl.getWidth();
+        int end=Math.min(Math.max(dp(60),fitWidth+dp(10)),width/3);
+        int top=Math.min(dp(42),height*2/5);
+        int bottom=Math.min(dp(22),height/4);
+        int horizontalShift=(end-start)*(root.getLayoutDirection()==View.LAYOUT_DIRECTION_RTL?-1:1);
+        try {
+            googleMap.moveCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngBounds(
+                    area,width-start-end,height-top-bottom,0));
+            googleMap.moveCamera(com.google.android.gms.maps.CameraUpdateFactory.scrollBy(
+                    horizontalShift/2f,(bottom-top)/2f));
+        } catch (IllegalStateException unavailable) {
+            mapBoundsKey="";
         }
     }
 

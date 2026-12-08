@@ -137,7 +137,7 @@ final class TransSimpelRoutePanel {
         widgets.installExpandGesture(title, this::setExpanded, () -> expanded);
         routeTools = new LinearLayout(activity);
         routeTools.setGravity(Gravity.CENTER_VERTICAL);
-        widgets.flatDividers(routeTools,13);
+        widgets.flatDividers(routeTools,11);
         clearStop = widgets.button("Hapus", this::removeStop);
         widgets.style(clearStop,"#F3F6FA","#41556C");
         briefButton=widgets.button("Tiva AI  ›",()->TivaSimpelBrief.show(activity,tivaBrief,route));
@@ -153,8 +153,7 @@ final class TransSimpelRoutePanel {
         routeTools.addView(mapToggle,new LinearLayout.LayoutParams(0,-2,1));
         routeMap = new TransSimpelRouteMap(activity, view, routeScroll, widgets);
         for (Button tool : new Button[]{briefButton,mapToggle}) {
-            widgets.styleFlat(tool);
-            tool.setTextSize(12);
+            widgets.styleToolbar(tool);
             tool.setMaxLines(2);
         }
         tripAction=widgets.button("Perbarui status",this::advanceTrip);

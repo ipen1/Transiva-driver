@@ -1,9 +1,20 @@
 package com.transiva.app;
 
 import android.app.Activity;
+import android.app.Dialog;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 final class TivaSimpelBrief {
@@ -11,72 +22,157 @@ final class TivaSimpelBrief {
 
     static void show(Activity activity, JSONObject brief, JSONObject route) {
         if (brief==null && route==null) return;
-        float density=activity.getResources().getDisplayMetrics().density;
-        int gap=Math.round(14*density);
-        LinearLayout content=new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(gap,gap,gap,gap);
-        String kind=brief==null?"":brief.optString("kind");
-        String title=brief==null?"Trans Simpel":brief.optString("title","Trans Simpel");
-        String detail=value(brief,"detail");
-        String task="ride".equals(kind)?"Jemput dan antar pelanggan":
-                "food".equals(kind)?"Ambil pesanan makanan":
-                "send".equals(kind)?"Ambil dan antar barang":
-                "shop".equals(kind)?"Belanja untuk pelanggan":"Ikuti titik jemput dan antar";
-        section(activity,content,task,detail,gap);
-        section(activity,content,"shop".equals(kind)?"Tempat belanja":"Titik jemput",address(route,brief,"pickup"),gap);
-        JSONObject ecosystem=route==null?null:route.optJSONObject("ecosystem");
-        org.json.JSONArray stops=ecosystem==null?null:ecosystem.optJSONArray("waypoints");
-        if (stops==null && route!=null) stops=route.optJSONArray("stops");
-        if (stops==null && brief!=null) stops=brief.optJSONArray("stops");
+        TransSimpelRouteWidgets widgets=new TransSimpelRouteWidgets(activity);
+        int space=widgets.dp(14);
+        LinearLayout card=column(activity);
+        card.setPadding(space,widgets.dp(10),space,widgets.dp(6));
+        card.setBackground(widgets.surface(DriverThemeTokens.surface(activity),DriverThemeTokens.border(activity)));
+
+        String kind=value(brief,"kind");
+        TextView title=text(activity,"Detail perjalanan",17,true);
+        title.setPadding(0,widgets.dp(3),0,widgets.dp(4));
+        card.addView(title);
+        TextView service=text(activity,serviceLabel(kind),12,true);
+        service.setTextColor(DriverThemeTokens.accent(activity));
+        service.setBackground(widgets.surface(DriverThemeTokens.surfaceAlt(activity),0));
+        service.setPadding(widgets.dp(8),widgets.dp(3),widgets.dp(8),widgets.dp(3));
+        card.addView(service,new LinearLayout.LayoutParams(-2,-2));
+
+        ScrollView scroll=new ScrollView(activity) {
+            @Override protected void onMeasure(int widthSpec,int heightSpec) {
+                int height=widgets.dp(getResources().getConfiguration().screenHeightDp);
+                int cap=Math.max(widgets.dp(56),Math.round(height*.56f));
+                if (MeasureSpec.getMode(heightSpec)!=MeasureSpec.UNSPECIFIED) cap=Math.min(cap,MeasureSpec.getSize(heightSpec));
+                super.onMeasure(widthSpec,MeasureSpec.makeMeasureSpec(cap,MeasureSpec.AT_MOST));
+            }
+        };
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        LinearLayout body=column(activity);
+        body.setPadding(0,widgets.dp(5),0,0);
+        scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
+        card.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
+
+        addPoint(activity,widgets,body,"pickup","shop".equals(kind)?"Tempat belanja":"Jemput",address(route,brief,"pickup"));
+        JSONArray stops=stops(route,brief);
         for (int i=0;stops!=null && i<stops.length();i++) {
-            section(activity,content,"Singgah "+(i+1),value(stops.optJSONObject(i),"address"),gap);
+            JSONObject stop=stops.optJSONObject(i);
+            if (stop==null) continue;
+            addPoint(activity,widgets,body,"stop","Singgah "+stop.optInt("sequence",i+1),value(stop,"address"));
         }
-        section(activity,content,"Titik antar",address(route,brief,"delivery"),gap);
+        addPoint(activity,widgets,body,"delivery","Antar",address(route,brief,"delivery"));
+        addOrderInfo(activity,widgets,body,brief,route,kind);
+
+        Dialog dialog=new Dialog(activity);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        Button close=widgets.button("Tutup",dialog::dismiss);
+        widgets.styleProgress(close);
+        LinearLayout.LayoutParams action=new LinearLayout.LayoutParams(-2,-2);
+        action.gravity=Gravity.END;
+        card.addView(close,action);
+        dialog.setContentView(card);
+        dialog.show();
+        Window window=dialog.getWindow();
+        if (window!=null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setDimAmount(.48f);
+            int width=widgets.dp(activity.getResources().getConfiguration().screenWidthDp);
+            window.setLayout(Math.max(1,Math.min(widgets.dp(420),width-widgets.dp(28))),-2);
+        }
+    }
+
+    private static void addOrderInfo(Activity activity,TransSimpelRouteWidgets widgets,LinearLayout body,
+                                     JSONObject brief,JSONObject route,String kind) {
+        String detail=value(brief,"detail");
+        if (!detail.isEmpty()) {
+            String heading="food".equals(kind)?"Pesanan makanan":"send".equals(kind)?"Barang kiriman":"Daftar belanja";
+            addSection(activity,widgets,body,heading,detail);
+        }
         JSONObject eta=route==null?null:route.optJSONObject("delivery_estimate");
         if (eta==null && brief!=null) eta=brief.optJSONObject("delivery_estimate");
         if (eta!=null && eta.optInt("travel_min")>0) {
-            String distance="straight_line_estimate".equals(eta.optString("basis"))?" garis lurus":" lewat jalan";
-            section(activity,content,"Estimasi antar",eta.optString("distance_km")+" km"+distance
-                    +" · "+eta.optInt("travel_min")+"–"+eta.optInt("travel_max")+" menit di jalan. Waktu siapkan makanan terpisah.",gap);
+            String basis="straight_line_estimate".equals(eta.optString("basis"))?"garis lurus":"lewat jalan";
+            addSection(activity,widgets,body,"Estimasi antar",eta.optString("distance_km")+" km "+basis
+                    +" · "+eta.optInt("travel_min")+"–"+eta.optInt("travel_max")+" menit. Waktu siapkan makanan terpisah.");
         }
-        String recipient=value(brief,"receiver_name");
-        String phone=value(brief,"receiver_phone");
-        if (!recipient.isEmpty() || !phone.isEmpty())
-            section(activity,content,"Penerima",recipient+(recipient.isEmpty() || phone.isEmpty()?"":" · ")+phone,gap);
+        String recipient=value(brief,"receiver_name"), phone=value(brief,"receiver_phone");
+        if (!recipient.isEmpty() || !phone.isEmpty()) {
+            addSection(activity,widgets,body,"Penerima",recipient+(recipient.isEmpty() || phone.isEmpty()?"":" · ")+phone);
+        }
         String notes=value(route,"customer_note");
-        if (!notes.isEmpty() && !notes.equals(detail)) section(activity,content,"Catatan pelanggan",notes,gap);
-        ScrollView scroll=new ScrollView(activity);
-        scroll.addView(content);
-        PremiumDialogs.builder(activity).setTitle("Detail pesanan · "+title)
-                .setView(scroll).setPositiveButton("Tutup",null).show();
+        if (!notes.isEmpty() && !notes.equals(detail)) addSection(activity,widgets,body,"Catatan pelanggan",notes);
     }
 
-    private static String value(JSONObject object, String key) {
+    private static void addPoint(Activity activity,TransSimpelRouteWidgets widgets,LinearLayout parent,
+                                 String key,String title,String address) {
+        LinearLayout row=new LinearLayout(activity);
+        View marker=widgets.routeMarker(key);
+        marker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(marker,new LinearLayout.LayoutParams(widgets.dp(20),-1));
+        LinearLayout labels=column(activity);
+        labels.setPadding(widgets.dp(4),widgets.dp(5),0,widgets.dp(5));
+        TextView label=text(activity,title,13,true);
+        label.setTextColor(widgets.pointAccent(key));
+        labels.addView(label);
+        TextView line=text(activity,address.isEmpty()?"Belum diatur":address,13,false);
+        line.setTextIsSelectable(true);
+        labels.addView(line);
+        row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+        parent.addView(row,new LinearLayout.LayoutParams(-1,-2));
+    }
+
+    private static void addSection(Activity activity,TransSimpelRouteWidgets widgets,LinearLayout body,
+                                   String title,String value) {
+        TextView label=text(activity,title,13,true);
+        label.setPadding(0,widgets.dp(8),0,widgets.dp(2));
+        body.addView(label);
+        TextView copy=text(activity,value,13,false);
+        copy.setTextIsSelectable(true);
+        body.addView(copy);
+    }
+
+    private static JSONArray stops(JSONObject route,JSONObject brief) {
+        JSONObject ecosystem=route==null?null:route.optJSONObject("ecosystem");
+        JSONArray points=ecosystem==null?null:ecosystem.optJSONArray("waypoints");
+        if (points==null && route!=null) points=route.optJSONArray("stops");
+        if (points==null && brief!=null) points=brief.optJSONArray("stops");
+        if (points==null && route!=null && route.optJSONObject("stop")!=null) {
+            points=new JSONArray().put(route.optJSONObject("stop"));
+        }
+        return points;
+    }
+
+    private static String serviceLabel(String kind) {
+        switch (kind) {
+            case "ride": return "Ojek";
+            case "food": return "Makanan";
+            case "send": return "Kirim barang";
+            case "shop": return "Belanja";
+            default: return "Trans Simpel";
+        }
+    }
+
+    private static LinearLayout column(Activity activity) {
+        LinearLayout column=new LinearLayout(activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        return column;
+    }
+
+    private static TextView text(Activity activity,String copy,int size,boolean bold) {
+        TextView view=new TextView(activity);
+        view.setText(copy);
+        view.setTextSize(size);
+        view.setTextColor(DriverThemeTokens.textPrimary(activity));
+        if (bold) view.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        return view;
+    }
+
+    private static String value(JSONObject object,String key) {
         return object==null || object.isNull(key)?"":object.optString(key).trim();
     }
 
-    private static String address(JSONObject route, JSONObject brief, String kind) {
-        JSONObject live=route==null?null:route.optJSONObject(kind);
-        String label=value(live,"address");
-        return !label.isEmpty() || brief==null?label:value(brief.optJSONObject(kind),"address");
-    }
-
-    private static void section(Activity activity, LinearLayout content,String title,String body,int gap) {
-        TextView label=new TextView(activity);
-        label.setText(title);
-        label.setTextSize(14);
-        label.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        label.setTextColor(DriverThemeTokens.accent(activity));
-        label.setPadding(0,0,0,body.isEmpty()?gap:gap/3);
-        content.addView(label);
-        if (body.isEmpty()) return;
-        TextView copy=new TextView(activity);
-        copy.setText(body);
-        copy.setTextSize(15);
-        copy.setTextIsSelectable(true);
-        copy.setTextColor(DriverThemeTokens.textPrimary(activity));
-        copy.setPadding(0,0,0,gap);
-        content.addView(copy);
+    private static String address(JSONObject route,JSONObject brief,String kind) {
+        String live=value(route==null?null:route.optJSONObject(kind),"address");
+        return !live.isEmpty() || brief==null?live:value(brief.optJSONObject(kind),"address");
     }
 }

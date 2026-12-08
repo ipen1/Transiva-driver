@@ -10,6 +10,7 @@ import android.text.TextUtils;
 import android.view.View;
 import android.view.Gravity;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -168,17 +169,19 @@ final class TransSimpelRouteWidgets {
             LinearLayout actions=new LinearLayout(activity);
             actions.setGravity(Gravity.CENTER_VERTICAL);
             flatDividers(actions,10);
-            Button correct=button("",edit);
+            ImageButton correct=new ImageButton(activity);
+            correct.setImageDrawable(TripChrome.icon(activity,R.drawable.ic_simpel_edit,16,
+                    DriverThemeTokens.textPrimary(activity)));
+            correct.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+            correct.setBackground(compactSurface(Color.TRANSPARENT,0,6,7));
+            correct.setPadding(0,0,0,0);
+            correct.setOnClickListener(v->edit.run());
             Button navigation=button("Navigasi",navigate);
-            addPointIcon(correct,R.drawable.ic_simpel_edit,false);
             addPointIcon(navigation,R.drawable.ic_food_navigation,true);
-            styleFlat(correct);
-            correct.setMinWidth(dp(48));
-            correct.setGravity(Gravity.CENTER);
             styleNavigation(navigation,true);
             correct.setContentDescription("Perbaiki lokasi "+title.toLowerCase(Locale.ROOT));
             navigation.setContentDescription("Navigasi ke "+title.toLowerCase(Locale.ROOT));
-            actions.addView(correct,new LinearLayout.LayoutParams(-2,-2));
+            actions.addView(correct,new LinearLayout.LayoutParams(dp(48),dp(48)));
             LinearLayout.LayoutParams navSize=new LinearLayout.LayoutParams(-2,-2);
             navSize.setMarginStart(dp(6));
             actions.addView(navigation,navSize);
@@ -196,7 +199,7 @@ final class TransSimpelRouteWidgets {
         return line;
     }
 
-    private View routeMarker(String key) {
+    View routeMarker(String key) {
         return new View(activity) {
             private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             private final android.graphics.PathEffect dashes=new android.graphics.DashPathEffect(new float[]{dp(2),dp(2)},0);
@@ -228,7 +231,7 @@ final class TransSimpelRouteWidgets {
         };
     }
 
-    private int pointAccent(String key) {
+    int pointAccent(String key) {
         if ("pickup".equals(key)) return dark ? 0xff83e5bc : 0xff086548;
         if ("delivery".equals(key)) return dark ? 0xffffabb8 : 0xffa52232;
         return dark ? 0xffffd087 : 0xff824a00;
@@ -251,13 +254,15 @@ final class TransSimpelRouteWidgets {
         button.setCompoundDrawablePadding(dp(besideText ? 4 : 1));
     }
 
-    void styleFlat(Button button) {
+    void styleToolbar(Button button) {
         int ink=DriverThemeTokens.textPrimary(activity);
         button.setTypeface(null,Typeface.NORMAL);
         button.setTextColor(actionInk(ink));
         button.setCompoundDrawableTintList(actionInk(ink));
         button.setBackground(compactSurface(Color.TRANSPARENT,0,2,6));
         compact(button,11,6);
+        button.setMinHeight(dp(44));
+        button.setMinimumHeight(dp(44));
     }
 
     void styleNavigation(Button button,boolean primary) {
