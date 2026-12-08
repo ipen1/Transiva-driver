@@ -46,7 +46,6 @@ final class TransSimpelRoutePanel {
     private android.location.Location lastFix;
     final Button clearStop;
     final Button addStop;
-    final Button fitRoute;
     final LinearLayout activeStops;
     final Button quoteRetry;
     final Button briefButton;
@@ -105,7 +104,7 @@ final class TransSimpelRoutePanel {
             @Override protected void onMeasure(int widthSpec,int heightSpec) {
                 int available=availablePanelHeight>0?availablePanelHeight
                         : dp(activity.getResources().getConfiguration().screenHeightDp);
-                int cap=Math.max(dp(48),Math.round(available*.48f));
+                int cap=Math.max(dp(48),Math.round(available*.50f));
                 if (MeasureSpec.getMode(heightSpec)!=MeasureSpec.UNSPECIFIED) cap=Math.min(cap,MeasureSpec.getSize(heightSpec));
                 super.onMeasure(widthSpec,MeasureSpec.makeMeasureSpec(cap,MeasureSpec.AT_MOST));
             }
@@ -124,14 +123,7 @@ final class TransSimpelRoutePanel {
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         routeGrip=widgets.button("Tutup detail  ⌃",() -> setExpanded(!expanded));
-        routeGrip.setTextSize(12);
-        routeGrip.setPadding(dp(9),0,dp(9),0);
-        routeGrip.setMinHeight(dp(44));
-        routeGrip.setElevation(0);
-        routeGrip.setStateListAnimator(null);
-        routeGrip.setTextColor(DriverThemeTokens.textPrimary(activity));
-        routeGrip.setBackground(new android.graphics.drawable.InsetDrawable(
-                widgets.ripple(DriverThemeTokens.surfaceAlt(activity),0),0,dp(7),0,dp(7)));
+        widgets.styleDetailToggle(routeGrip,true);
         heading.addView(routeGrip,new LinearLayout.LayoutParams(-2,-2));
         LinearLayout.LayoutParams titleSize=new LinearLayout.LayoutParams(0,-2,1);
         titleSize.setMarginStart(dp(8));
@@ -159,10 +151,8 @@ final class TransSimpelRoutePanel {
         });
         mapToggle.setVisibility(View.GONE);
         routeTools.addView(mapToggle,new LinearLayout.LayoutParams(0,-2,1));
-        routeMap = new TransSimpelRouteMap(activity, view, routeScroll);
-        fitRoute = widgets.button("Lihat rute", routeMap::fit);
-        routeTools.addView(fitRoute,new LinearLayout.LayoutParams(0,-2,1));
-        for (Button tool : new Button[]{briefButton,mapToggle,fitRoute}) {
+        routeMap = new TransSimpelRouteMap(activity, view, routeScroll, widgets);
+        for (Button tool : new Button[]{briefButton,mapToggle}) {
             widgets.styleFlat(tool);
             tool.setTextSize(12);
             tool.setMaxLines(2);
@@ -170,7 +160,8 @@ final class TransSimpelRoutePanel {
         tripAction=widgets.button("Perbarui status",this::advanceTrip);
         widgets.styleNavigation(tripAction,true);
         tripAction.setMaxLines(2);
-        tripAction.setMaxWidth(dp(174));
+        tripAction.setMaxWidth(dp(188));
+        tripAction.setBackground(widgets.ripple(dark?0xFF235184:0xFF143960,0));
         tripAction.setVisibility(View.GONE);
         shell.addView(heading,new LinearLayout.LayoutParams(-1,-2));
         view.addView(routeTools,new LinearLayout.LayoutParams(-1,-2));
@@ -192,7 +183,8 @@ final class TransSimpelRoutePanel {
         view.addView(addStop, new LinearLayout.LayoutParams(-1,-2));
         tripFooter=new LinearLayout(activity);
         tripFooter.setGravity(Gravity.CENTER_VERTICAL);
-        tripFooter.setPadding(dp(8),0,dp(4),0);
+        tripFooter.setPadding(dp(10),dp(3),dp(6),dp(3));
+        tripFooter.setBackground(widgets.surface(DriverThemeTokens.surface(activity),DriverThemeTokens.border(activity)));
         tripFooter.setVisibility(View.GONE);
         LinearLayout.LayoutParams footerSize=new LinearLayout.LayoutParams(-1,-2);
         footerSize.topMargin=dp(3);
@@ -200,11 +192,10 @@ final class TransSimpelRoutePanel {
         summary=new TextView(activity);
         summary.setTextColor(DriverThemeTokens.textPrimary(activity));
         summary.setTextSize(12);
-        summary.setMaxLines(2);
-        summary.setEllipsize(TextUtils.TruncateAt.END);
         summary.setPadding(0,dp(3),dp(5),dp(3));
         tripFooter.addView(summary,new LinearLayout.LayoutParams(0,-2,1));
         tripFooter.addView(tripAction,new LinearLayout.LayoutParams(-2,-2));
+        widgets.adaptFooter(tripFooter,summary,tripAction);
         summary.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         summary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         purchaseHint=new TextView(activity);
@@ -230,9 +221,10 @@ final class TransSimpelRoutePanel {
     }
 
     private void setExpanded(boolean value) {
+        if (expanded==value) return;
         expanded = value;
         routeScroll.setVisibility(value ? View.VISIBLE : View.GONE);
-        routeGrip.setText(value ? "Tutup detail  ⌃" : "Buka detail  ⌄");
+        widgets.styleDetailToggle(routeGrip,value);
         if (route != null) render(route);
         if (value) refresh();
     }
@@ -309,11 +301,12 @@ final class TransSimpelRoutePanel {
         }
     }
 
-    private void navigate(String key) {
+    void navigate(String key) {
         if (route == null || !route.optBoolean("driver_has_order") || tripEnded()) return;
-        JSONObject point = route.optJSONObject(key);
+        JSONObject point = TransSimpelNextPoint.point(route,key);
         if (point == null) return;
-        double lat = point.optDouble("lat"), lng = point.optDouble("lng");
+        double lat = point.optDouble(key.startsWith("waypoint_")?"latitude":"lat");
+        double lng = point.optDouble(key.startsWith("waypoint_")?"longitude":"lng");
         if (!NavigationTargetPolicy.valid(lat, lng)) return;
         try {
             JSONObject order = new JSONObject()
@@ -549,15 +542,7 @@ final class TransSimpelRoutePanel {
         return SimpelPointEditPolicy.allows(route, field(which));
     }
 
-    private JSONObject nextStop() {
-        JSONObject ecosystem=route.optJSONObject("ecosystem");
-        org.json.JSONArray stops=ecosystem==null?null:ecosystem.optJSONArray("waypoints");
-        for (int i=0;stops!=null && i<stops.length();i++) {
-            JSONObject point=stops.optJSONObject(i);
-            if (point!=null && !java.util.Arrays.asList("arrived","skipped","cancelled","canceled").contains(point.optString("status"))) return point;
-        }
-        return null;
-    }
+    private JSONObject nextStop() { return TransSimpelNextPoint.pendingStop(route); }
 
     String nextStep() {
         switch (DriverOrderStateMachine.normalize(route.optString("order_status"))) {

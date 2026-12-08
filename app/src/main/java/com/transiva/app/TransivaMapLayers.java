@@ -20,10 +20,14 @@ final class TransivaMapLayers {
     private TransivaMapLayers() {}
 
     static void install(FrameLayout host, GoogleMap map) {
+        install(host,map,false);
+    }
+
+    static void install(FrameLayout host, GoogleMap map,boolean defaultSatellite) {
         Context context = host.getContext();
         SharedPreferences preferences = context.getSharedPreferences("transiva_map_layers", Context.MODE_PRIVATE);
         boolean dark = DriverThemeTokens.isDark(context);
-        boolean satellite = preferences.getBoolean("satellite", false);
+        boolean satellite = preferences.getBoolean("satellite", defaultSatellite);
         apply(context, map, dark, satellite);
 
         View existing = host.findViewWithTag(BUTTON);

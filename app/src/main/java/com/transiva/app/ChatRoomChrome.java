@@ -59,7 +59,7 @@ final class ChatRoomChrome {
     void styleSimpelBar(LinearLayout bar) {
         bar.setPadding(0,0,0,0);
         bar.setBackground(dark ? surface(0xff0e1b2c,0xff0b1727,12,0xff244060)
-                : surface(0xff1265ce,0xff0c3e84,12,0));
+                : surface(0xff183f68,0xff102e50,14,0));
     }
 
     Button addHeaderAction(LinearLayout header, String icon, String description) {

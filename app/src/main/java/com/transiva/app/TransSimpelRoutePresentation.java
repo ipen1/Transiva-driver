@@ -1,6 +1,5 @@
 package com.transiva.app;
 
-import android.text.TextUtils;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -36,12 +35,14 @@ final class TransSimpelRoutePresentation {
         host.tripAction.setText(host.stepLabel());
         boolean waiting="waiting_driver".equals(state);
         host.panel.setVisibility(editable || ordered || waiting ? View.VISIBLE : View.GONE);
-        String phase=route.optString("order_status");
+        String phase=DriverOrderStateMachine.normalize(route.optString("order_status"));
         String caption="arrived_pickup".equals(phase)?"Tiba di jemput":
-                "on_delivery".equals(phase)||"picked_up".equals(phase)?"Menuju antar":
+                "on_delivery".equals(phase)?"Menuju antar":
                 "arrived_delivery".equals(phase) && route.optInt("customer_received")==0?"Menunggu konfirmasi customer":
                 "arrived_delivery".equals(phase)?"Tiba di tujuan":
-                "finished".equals(phase)||"completed".equals(phase)?"Selesai":"Menuju jemput";
+                "finished".equals(phase)?"Selesai":"Menuju jemput";
+        String navigation=assigned?TransSimpelNextPoint.target(route):"";
+        if (navigation.startsWith("waypoint_")) caption="Menuju singgah "+navigation.substring(9);
         if (ordered) {
             android.text.SpannableString phaseTitle=new android.text.SpannableString("●  "+caption);
             phaseTitle.setSpan(new android.text.style.ForegroundColorSpan(DriverThemeTokens.accent(host.activity)),0,1,0);
@@ -49,7 +50,6 @@ final class TransSimpelRoutePresentation {
         } else host.routeTitle.setText(waiting ? "Pesanan dalam antrean" : "Rute Trans Simpel");
         boolean canShowMap=ordered && route.optJSONObject("pickup")!=null && route.optJSONObject("delivery")!=null;
         host.mapToggle.setVisibility(canShowMap?View.VISIBLE:View.GONE);
-        host.fitRoute.setVisibility(canShowMap && host.mapExpanded ? View.VISIBLE : View.GONE);
         host.mapToggle.setText(host.mapExpanded?"Tutup peta":"Buka peta");
         if (canShowMap && host.expanded && host.mapExpanded) host.routeMap.render(route);
         else host.routeMap.removeMap();
@@ -75,23 +75,26 @@ final class TransSimpelRoutePresentation {
         org.json.JSONArray planned=route.optJSONArray("stops");
         boolean multiStop=planned!=null && planned.length()>1;
         ((View)host.stopAddress.getParent()).setVisibility(hasStop && !ordered && !multiStop ? View.VISIBLE : View.GONE);
-        renderStops(route, assigned);
+        renderStops(route,navigation);
         host.addStop.setVisibility((editable || assigned) && host.canEditPoint(TransSimpelRoutePanel.STOP) ? View.VISIBLE : View.GONE);
         host.addStop.setText(editable && hasStop ? "Ubah titik singgah" : "+ Tambah persinggahan");
         host.addStop.setEnabled(!host.busy);
         host.widgets.showAddress(host.deliveryAddress,"delivery",host.address("delivery"));
-        boolean towardDropoff="picked_up".equals(phase) || "on_delivery".equals(phase) || "arrived_delivery".equals(phase);
         for (String point : new String[]{"pickup", "delivery"}) {
             LinearLayout actions = host.pointActions.get(point);
             JSONObject place = route.optJSONObject(point);
             boolean valid = place != null && NavigationTargetPolicy.valid(place.optDouble("lat"), place.optDouble("lng"));
-            actions.setVisibility(assigned && valid ? View.VISIBLE : View.GONE);
+            boolean current=valid && point.equals(navigation);
             View correct = actions.getChildAt(0);
-            correct.setEnabled(!host.busy && host.canEditPoint("pickup".equals(point) ? TransSimpelRoutePanel.PICKUP : TransSimpelRoutePanel.DELIVERY));
-            correct.setAlpha(correct.isEnabled() ? 1f : .55f);
-            host.widgets.styleNavigation((Button)actions.getChildAt(1),(towardDropoff ? "delivery" : "pickup").equals(point));
+            boolean canCorrect=assigned && valid && host.canEditPoint("pickup".equals(point)
+                    ? TransSimpelRoutePanel.PICKUP : TransSimpelRoutePanel.DELIVERY);
+            correct.setVisibility(canCorrect?View.VISIBLE:View.GONE);
+            correct.setEnabled(!host.busy);
+            Button link=(Button)actions.getChildAt(1);
+            link.setVisibility(current?View.VISIBLE:View.GONE);
+            actions.setVisibility(current || canCorrect?View.VISIBLE:View.GONE);
         }
-        host.summary.setText(amount>0?(food?"Total makanan + ongkir":ordered?"Total":"Estimasi")+"  Rp "
+        host.summary.setText(amount>0?(food?"Total makanan + ongkir ":ordered?"":"Estimasi ")+"Rp "
                 +NumberFormat.getIntegerInstance(new Locale("id","ID")).format(amount)+host.paymentLabel():"");
         boolean assistedPurchase=host.tivaBrief!=null
                 && "shop".equals(host.kind());
@@ -143,38 +146,25 @@ final class TransSimpelRoutePresentation {
                 ? View.VISIBLE : View.GONE);
     }
 
-    private void renderStops(JSONObject route, boolean assigned) {
+    private void renderStops(JSONObject route,String navigation) {
         host.activeStops.removeAllViews();
-        JSONObject ecosystem = route.optJSONObject("ecosystem");
-        org.json.JSONArray stops = ecosystem == null ? null : ecosystem.optJSONArray("waypoints");
+        JSONObject ecosystem=route.optJSONObject("ecosystem");
+        org.json.JSONArray stops=ecosystem==null?null:ecosystem.optJSONArray("waypoints");
         if (stops==null) {
-            org.json.JSONArray planned=route.optJSONArray("stops");
-            if (planned==null || planned.length()<2) return;
-            for (int i=0;i<planned.length();i++) {
-                JSONObject point=planned.optJSONObject(i);
-                if (point==null) continue;
-                android.widget.TextView row=new android.widget.TextView(host.activity);
-                row.setText("Singgah "+(i+1)+" · "+point.optString("address"));
-                row.setTextColor(DriverThemeTokens.textPrimary(host.activity));
-                row.setPadding(0,host.widgets.dp(5),0,host.widgets.dp(5));
-                host.activeStops.addView(row,new LinearLayout.LayoutParams(-1,-2));
-            }
-            return;
+            stops=route.optJSONArray("stops");
+            if (stops==null || stops.length()<2 || "ordered".equals(route.optString("state"))) return;
         }
-        for (int i = 0; stops != null && i < stops.length(); i++) {
-            JSONObject point = stops.optJSONObject(i);
-            if (point == null) continue;
-            int sequence = point.optInt("sequence", i + 1);
-            String status = point.optString("status");
-            String title = "Singgah " + sequence + ("arrived".equals(status) ? " · Tiba" : "");
-            Button row = host.widgets.button(title + "\n" + point.optString("address"), () -> {
-                if (assigned && !NavigationExternalController.open(host.activity,point.optDouble("latitude"),
-                        point.optDouble("longitude"),route.optString("driver_type"))) host.notice("Navigasi belum dapat dibuka.");
-            });
-            row.setMaxLines(3);
-            row.setEnabled(assigned && NavigationTargetPolicy.valid(point.optDouble("latitude"),point.optDouble("longitude")));
-            host.activeStops.addView(row, new LinearLayout.LayoutParams(-1,-2));
+        for (int i=0;i<stops.length();i++) {
+            JSONObject point=stops.optJSONObject(i);
+            if (point==null) continue;
+            int sequence=point.optInt("sequence",i+1);
+            String key="waypoint_"+sequence;
+            String status=TransSimpelNextPoint.statusLabel(point);
+            String title="Singgah "+sequence+(status.isEmpty()?"":" · "+status);
+            boolean current=key.equals(navigation) && NavigationTargetPolicy.valid(
+                    point.optDouble("latitude"),point.optDouble("longitude"));
+            host.widgets.stopRow(host.activeStops,title,point.optString("address"),
+                    current?()->host.navigate(key):null);
         }
     }
-
 }

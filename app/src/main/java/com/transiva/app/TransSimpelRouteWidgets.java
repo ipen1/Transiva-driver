@@ -64,6 +64,43 @@ final class TransSimpelRouteWidgets {
                 surface(background,background),null));
     }
 
+    void styleDetailToggle(Button button,boolean expanded) {
+        button.setText(expanded?"Tutup detail  ⌃":"Buka detail  ⌄");
+        button.setTextSize(12);
+        button.setMinHeight(dp(48));
+        button.setPadding(dp(8),dp(4),dp(8),dp(4));
+        button.setElevation(0);
+        button.setStateListAnimator(null);
+        button.setTextColor(Color.WHITE);
+        button.setBackground(ripple(expanded?(dark?0xFF77449E:0xFF642589)
+                :(dark?0xFF1C61C6:0xFF0758C4),0));
+        button.setContentDescription(expanded?"Tutup detail perjalanan":"Buka detail perjalanan");
+    }
+
+    void adaptFooter(LinearLayout footer,TextView summary,Button action) {
+        footer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if (r-l<=0) return;
+            boolean stack=r-l<dp(320) || activity.getResources().getConfiguration().fontScale>1.20f;
+            int orientation=stack?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL;
+            if (footer.getOrientation()==orientation) return;
+            footer.setOrientation(orientation);
+            summary.setLayoutParams(stack?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
+            action.setMaxWidth(stack?Integer.MAX_VALUE:dp(188));
+            action.setLayoutParams(new LinearLayout.LayoutParams(stack?-1:-2,-2));
+        });
+    }
+
+    void stopRow(LinearLayout parent,String title,String address,Runnable navigation) {
+        TextView line=addressLine(title,"stop",parent,null,()->false,()->{},()->{},()->address);
+        showAddress(line,"stop",address);
+        if (navigation==null) return;
+        Button action=button("Navigasi",navigation);
+        addPointIcon(action,R.drawable.ic_food_navigation,true);
+        styleNavigation(action,true);
+        action.setContentDescription("Navigasi ke "+title);
+        ((LinearLayout)line.getParent()).addView(action,new LinearLayout.LayoutParams(-2,-2));
+    }
+
     TextView addressLine(String title, String key, LinearLayout view,
                          java.util.Map<String, LinearLayout> pointActions,
                          java.util.function.BooleanSupplier canEdit, Runnable edit,
@@ -77,31 +114,30 @@ final class TransSimpelRouteWidgets {
         line.setMinHeight(dp(46));
         line.setPadding(dp(3),dp(3),dp(4),dp(3));
         line.setOnClickListener(v->{
-            if (canEdit.getAsBoolean()) {
-                edit.run();
-                return;
-            }
-            PremiumDialogs.builder(activity)
-                .setTitle(title).setMessage(address.get())
-                .setPositiveButton("Tutup",null).show();
+            android.app.AlertDialog.Builder dialog=PremiumDialogs.builder(activity)
+                    .setTitle(title).setMessage(address.get()).setPositiveButton("Tutup",null);
+            if (canEdit.getAsBoolean()) dialog.setNeutralButton("Perbaiki",(ignored,which)->edit.run());
+            dialog.show();
         });
         line.setTag(title);
         LinearLayout card=new LinearLayout(activity);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(0,0,dp(2),0);
         view.addView(card,new LinearLayout.LayoutParams(-1,-2));
-        card.addView(routeMarker(key),new LinearLayout.LayoutParams(dp(22),dp(46)));
+        card.addView(routeMarker(key),new LinearLayout.LayoutParams(dp(22),-1));
         card.addView(line,new LinearLayout.LayoutParams(0,-2,1));
         if (!"stop".equals(key)) {
             LinearLayout actions=new LinearLayout(activity);
             actions.setGravity(Gravity.CENTER_VERTICAL);
             flatDividers(actions,10);
-            Button correct=button("Perbaiki",edit);
+            Button correct=button("",edit);
             Button navigation=button("Navigasi",navigate);
-            addPointIcon(correct,R.drawable.ic_trip_correct_location,false);
+            addPointIcon(correct,R.drawable.ic_simpel_edit,false);
             addPointIcon(navigation,R.drawable.ic_food_navigation,true);
             styleFlat(correct);
-            styleNavigation(navigation,false);
+            correct.setMinWidth(dp(48));
+            correct.setGravity(Gravity.CENTER);
+            styleNavigation(navigation,true);
             correct.setContentDescription("Perbaiki lokasi "+title.toLowerCase(Locale.ROOT));
             navigation.setContentDescription("Navigasi ke "+title.toLowerCase(Locale.ROOT));
             actions.addView(correct,new LinearLayout.LayoutParams(-2,-2));
@@ -131,14 +167,12 @@ final class TransSimpelRouteWidgets {
                 super.onDraw(canvas);
                 float x=getWidth()/2f, y=getHeight()/2f;
                 boolean pickup="pickup".equals(key), delivery="delivery".equals(key);
-                if (pickup || delivery) {
-                    paint.setStyle(android.graphics.Paint.Style.STROKE);
-                    paint.setStrokeWidth(dp(1));
-                    paint.setColor(DriverThemeTokens.textMuted(activity));
-                    paint.setPathEffect(dashes);
-                    canvas.drawLine(x,pickup ? y+dp(6) : 0,x,pickup ? getHeight() : y-dp(6),paint);
-                    paint.setPathEffect(null);
-                }
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(dp(1));
+                paint.setColor(DriverThemeTokens.textMuted(activity));
+                paint.setPathEffect(dashes);
+                canvas.drawLine(x,pickup?y:0,x,delivery?y:getHeight(),paint);
+                paint.setPathEffect(null);
                 paint.setColor(pointAccent(key));
                 paint.setStyle(android.graphics.Paint.Style.FILL);
                 canvas.drawCircle(x,y,dp(delivery ? 4 : 5),paint);
@@ -212,9 +246,9 @@ final class TransSimpelRouteWidgets {
 
     void showAddress(TextView line,String key,String place) {
         String title=(String)line.getTag();
-        String[] parts=place.split(",",3);
+        String[] parts=place.replace('\n',' ').split(",",3);
         String preview=parts.length==3 && !parts[1].trim().isEmpty()
-                ? parts[0].trim()+", "+parts[1].trim() : place;
+                ? parts[0].trim()+" · "+parts[1].trim() : place.replace('\n',' ');
         android.text.SpannableString display=new android.text.SpannableString(title+"\n"+preview);
         display.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),0,title.length(),0);
         display.setSpan(new android.text.style.ForegroundColorSpan(pointAccent(key)),0,title.length(),0);

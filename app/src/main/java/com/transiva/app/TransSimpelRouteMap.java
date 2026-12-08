@@ -11,6 +11,7 @@ final class TransSimpelRouteMap {
     private final Activity activity;
     private final LinearLayout view;
     private final ScrollView routeScroll;
+    private final TransSimpelRouteWidgets widgets;
     private JSONObject route;
     private int availablePanelHeight;
     private boolean active, mapExplored;
@@ -24,10 +25,11 @@ final class TransSimpelRouteMap {
     private org.json.JSONArray mapPath;
     private String mapRouteKey="";
 
-    TransSimpelRouteMap(Activity activity, LinearLayout view, ScrollView routeScroll) {
+    TransSimpelRouteMap(Activity activity, LinearLayout view, ScrollView routeScroll, TransSimpelRouteWidgets widgets) {
         this.activity = activity;
         this.view = view;
         this.routeScroll = routeScroll;
+        this.widgets=widgets;
     }
 
     void render(JSONObject route) {
@@ -74,7 +76,7 @@ final class TransSimpelRouteMap {
     private int mapHeight() {
         int height=availablePanelHeight>0 ? availablePanelHeight
                 : dp(activity.getResources().getConfiguration().screenHeightDp);
-        return Math.max(dp(100),Math.min(dp(188),Math.round(height*.25f)));
+        return Math.max(dp(100),Math.min(dp(176),Math.round(height*.22f)));
     }
 
     private void showMap() {
@@ -103,11 +105,21 @@ final class TransSimpelRouteMap {
         map.onStart();
         if(active)map.onResume();
         map.getMapAsync(google->{
-            DriverGoogleMapStyle.apply(activity, google);
             if(mapView!=map || activity.isFinishing() || activity.isDestroyed())return;
+            DriverGoogleMapStyle.apply(activity, google);
             googleMap=google;
-            TransivaMapLayers.install(map,google);
+            TransivaMapLayers.install(map,google,true);
             TransivaMapLayers.useTripStyle(map);
+            android.widget.Button fit=widgets.button("Lihat rute",this::fit);
+            widgets.styleFlat(fit);
+            fit.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);
+            fit.setBackground(widgets.ripple(DriverThemeTokens.surface(activity),DriverThemeTokens.border(activity)));
+            fit.setElevation(dp(4));
+            android.widget.FrameLayout.LayoutParams params=new android.widget.FrameLayout.LayoutParams(
+                    -2,-2,android.view.Gravity.BOTTOM|android.view.Gravity.END);
+            params.bottomMargin=dp(8);
+            params.setMarginEnd(dp(10));
+            map.addView(fit,params);
             google.getUiSettings().setAllGesturesEnabled(true);
             google.getUiSettings().setCompassEnabled(true);
             google.setOnCameraMoveStartedListener(reason -> {
