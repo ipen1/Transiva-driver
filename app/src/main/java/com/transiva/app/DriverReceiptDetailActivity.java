@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -20,6 +19,7 @@ import java.text.NumberFormat;
 import java.util.Locale;
 
 public class DriverReceiptDetailActivity extends Activity {
+    private final DriverPremiumUi ui = new DriverPremiumUi(this);
     private LinearLayout root;
     private JSONObject data;
     private JSONObject receipt;
@@ -53,7 +53,7 @@ public class DriverReceiptDetailActivity extends Activity {
         page.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(22), dp(16), dp(30));
+        root.setPadding(dp(14), dp(8), dp(14), dp(20));
         scroll.addView(root, new ScrollView.LayoutParams(-1, -2));
         render();
         setContentView(page);
@@ -73,7 +73,7 @@ public class DriverReceiptDetailActivity extends Activity {
             c.addView(sub);
             Button back = outlineButton("Kembali");
             back.setOnClickListener(v -> finish());
-            c.addView(back, new LinearLayout.LayoutParams(-1, dp(52)));
+            c.addView(back, new LinearLayout.LayoutParams(-1, dp(48)));
             root.addView(c);
             return;
         }
@@ -84,71 +84,84 @@ public class DriverReceiptDetailActivity extends Activity {
             return;
         }
 
-        LinearLayout header = card();
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(16), dp(14), dp(16), dp(14));
-        TextView icon = text("🧾", 30, "#FFFFFF", true);
-        icon.setGravity(Gravity.CENTER);
-        icon.setBackground(roundGradient("#086BFF", "#2EA2FF", dp(22)));
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(54), dp(54));
-        ilp.setMargins(0, 0, dp(12), 0);
-        header.addView(icon, ilp);
-        LinearLayout txt = new LinearLayout(this);
-        txt.setOrientation(LinearLayout.VERTICAL);
-        header.addView(txt, new LinearLayout.LayoutParams(0, -2, 1));
-        txt.addView(text("Detail Nota", 13, "#64748B", true));
-        TextView orderReference=text(firstNonEmpty(data.optString("order_code"), data.optString("order_id"), "-"),14,"#0B3A78",true);
-        orderReference.setTextIsSelectable(true);txt.addView(orderReference,new LinearLayout.LayoutParams(-1,-2));
-        root.addView(header);
+        root.addView(appBar("Nota Driver"));
+        JSONObject receiptOrder = receipt.optJSONObject("order");
+        String method = DriverWalletPresentation.payment(firstNonEmpty(data.optString("payment_channel"),
+                receipt.optString("payment_method"), receiptOrder == null ? "" : receiptOrder.optString("payment_method")));
+        String reference = firstNonEmpty(data.optString("order_code"), data.optString("order_id"), "—");
+        LinearLayout summary = sectionCard();
+        LinearLayout metadata = new LinearLayout(this);
+        metadata.setGravity(Gravity.CENTER_VERTICAL);
+        String created = firstNonEmpty(data.optString("created_at"), "—");
+        metadata.addView(text(DriverPremiumUi.dateTime(created), 12, "#64748B", false),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        boolean dark = DriverThemeTokens.isDark(this);
+        TextView complete = ui.badge("Selesai", ui.positiveInk(), dark ? 0xFF173E35 : 0xFFE3F7ED);
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(-2, -2);
+        statusLp.setMarginEnd(dp(5));
+        metadata.addView(complete, statusLp);
+        if (!method.isEmpty()) metadata.addView(ui.paymentBadge(method));
+        summary.addView(metadata);
 
-        LinearLayout success = card();
-        success.setPadding(dp(16), dp(14), dp(16), dp(14));
-        success.setBackground(roundStroke("#ECFDF5", "#86EFAC", dp(22), 1));
-        success.addView(text("✅ Transaksi Selesai", 18, "#047857", true));
-        TextView created = text(firstNonEmpty(data.optString("created_at"), "-"), 13, "#059669", false);
-        created.setPadding(0, dp(4), 0, 0);
-        success.addView(created);
-        JSONObject receiptOrder=receipt.optJSONObject("order");
-        String channel=DriverWalletPresentation.payment(firstNonEmpty(data.optString("payment_channel"),
-                receipt.optString("payment_method"),receiptOrder==null?"":receiptOrder.optString("payment_method")));
-        if(!channel.isEmpty())success.addView(row("Pembayaran",channel,"#0B3A78",true));
-        root.addView(success);
+        TextView orderReference = text(reference, 11, "#64748B", false);
+        orderReference.setTextIsSelectable(true);
+        orderReference.setPadding(0, dp(6), 0, 0);
+        LinearLayout orderMeta = new LinearLayout(this);
+        orderMeta.setOrientation(LinearLayout.VERTICAL);
+        String service = firstNonEmpty(data.optString("service_type"), receipt.optString("service_type"));
+        if (!service.isEmpty()) {
+            TextView serviceName = text(service, 13, "#0B3A78", true);
+            serviceName.setPadding(0, dp(5), 0, 0);
+            orderMeta.addView(serviceName);
+        }
+        orderMeta.addView(orderReference);
+        summary.addView(orderMeta);
+        root.addView(summary);
+
+        double cuts = num("total_potongan");
+        boolean explicitNet = hasNumber("driver_net");
+        if (explicitNet || hasNumber("ongkir")) {
+            LinearLayout net = sectionCard();
+            net.setBackground(roundGradient("#086443", "#074936", dp(16)));
+            net.addView(text("Pendapatan bersih driver", 12, "#D9FBE9", true));
+            TextView amount = text(rupiah(explicitNet ? num("driver_net") : Math.max(0, num("ongkir") - cuts)),
+                    28, "#FFFFFF", true);
+            amount.setPadding(0, dp(4), 0, 0);
+            net.addView(amount);
+            root.addView(net);
+        }
 
         String deliveryMode = firstNonEmpty(receipt.optString("delivery_mode"), data.optString("delivery_mode"), "standard").toLowerCase(Locale.US);
         boolean hasDeliveryMode = firstNonEmpty(receipt.optString("delivery_mode"), data.optString("delivery_mode")).length() > 0;
         boolean isFood = data.optInt("is_food", receipt.optInt("is_food", 0)) == 1 || hasDeliveryMode;
         String deliveryLabel = firstNonEmpty(receipt.optString("delivery_label"), data.optString("delivery_label"), deliveryMode.equals("hemat") ? "Pengantaran Hemat" : "Pengantaran Standar");
-        String modeLabel = isFood ? " " + deliveryLabel : "";
 
         LinearLayout income = sectionCard();
+        income.addView(text("Rincian order", 15, "#0B3A78", true));
+        if (isFood) income.addView(text(deliveryLabel, 11, "#64748B", false));
         double voucherDiscount = num("voucher_discount");
         double pointDiscount = num("point_discount");
         double totalDiscount = Math.max(num("total_discount"),voucherDiscount+pointDiscount);
         double promoSubsidy = num("promo_subsidy");
-        double protectedGross = num("driver_gross_protected");
-        if (protectedGross <= 0) protectedGross = num("ongkir");
         double customerContribution = num("customer_contribution");
 
-        income.addView(row("🛵 Ongkir Normal" + modeLabel, rupiah(Math.max(0,num("ongkir")-num("waiting_fee")-num("stop_fee"))), "#0F172A", false));
-        if(num("stop_fee")>0)income.addView(row("Biaya persinggahan",rupiah(num("stop_fee")),"#0F172A",false));
-        if(num("waiting_fee")>0)income.addView(row("Biaya tunggu",rupiah(num("waiting_fee")),"#047857",true));
+        income.addView(row("Ongkir dasar", rupiah(Math.max(0,num("ongkir")-num("waiting_fee")-num("stop_fee"))), "#0F172A", false));
+        if(num("stop_fee")>0)income.addView(row("Persinggahan",rupiah(num("stop_fee")),"#0F172A",false));
+        if(num("waiting_fee")>0)income.addView(row("Waktu tunggu",rupiah(num("waiting_fee")),"#047857",true));
         if (totalDiscount > 0) {
-            income.addView(row(isFood ? "👤 Total Dibayar Customer" : "👤 Dibayar Customer", rupiah(customerContribution), "#0F172A", false));
-            if(voucherDiscount>0)income.addView(row("🏷️ Voucher Customer", "- " + rupiah(voucherDiscount), "#DC2626", false));
-            if(pointDiscount>0)income.addView(row("✨ Poin Transiva", "- " + rupiah(pointDiscount), "#DC2626", false));
-            income.addView(row("🛡️ Subsidi Transiva", "+ " + rupiah(promoSubsidy), "#16A34A", true));
+            income.addView(row(isFood ? "Total dibayar customer" : "Dibayar customer", rupiah(customerContribution), "#0F172A", false));
+            if(voucherDiscount>0)income.addView(row("Voucher customer", "- " + rupiah(voucherDiscount), "#DC2626", false));
+            if(pointDiscount>0)income.addView(row("Poin Transiva", "- " + rupiah(pointDiscount), "#DC2626", false));
+            income.addView(row("Subsidi Transiva", "+ " + rupiah(promoSubsidy), "#16A34A", true));
         }
-        if (num("merchant_order") > 0) income.addView(row("🍔 Orderan Merchant", rupiah(num("merchant_order")), "#0F172A", false));
+        if (num("merchant_order") > 0) income.addView(row("Order merchant", rupiah(num("merchant_order")), "#0F172A", false));
         income.addView(divider());
-        income.addView(row("Nilai Order (termasuk merchant)", rupiah(num("total_pendapatan")), "#16A34A", true));
+        income.addView(row("Total order", rupiah(num("total_pendapatan")), "#0B3A78", true));
         root.addView(income);
-        SmartWaitingTextView waiting=new SmartWaitingTextView(this);waiting.bind(receipt.optJSONObject("smart_waiting")!=null?receipt.optJSONObject("smart_waiting"):data.optJSONObject("smart_waiting"));root.addView(waiting);
-
         if (totalDiscount > 0) {
             LinearLayout protectedBox = sectionCard();
-            protectedBox.setBackground(roundStroke("#ECFDF5", "#86EFAC", dp(22), 1));
-            protectedBox.addView(text("🛡️ Pendapatan Dilindungi", 16, "#047857", true));
+            protectedBox.setBackground(roundStroke("#ECFDF5", "#86EFAC", dp(15), 1));
+            protectedBox.addView(text("Pendapatan dilindungi", 16, "#047857", true));
             TextView protectedText = text(isFood
                     ? "Voucher TransFood ditanggung Transiva. Nilai order merchant dan ongkir driver tetap dilindungi."
                     : "Diskon customer ditanggung Transiva dan tidak mengurangi ongkir normal driver.", 13, "#059669", false);
@@ -157,43 +170,111 @@ public class DriverReceiptDetailActivity extends Activity {
             root.addView(protectedBox);
         }
 
+        JSONObject feeRule = receipt.optJSONObject("fee_rule");
+        if (feeRule == null) feeRule = data.optJSONObject("fee_rule");
+        String rate = feeRule == null ? "" : "percent".equals(feeRule.optString("fee_type"))
+                ? NumberFormat.getNumberInstance(Locale.forLanguageTag("id-ID")).format(feeRule.optDouble("fee_value", 0)) + "%"
+                : rupiah(feeRule.optDouble("fee_value", 0));
+        boolean appFeeKnown = hasNumber("app_fee");
+        double appFee = appFeeKnown ? num("app_fee") : cuts;
         LinearLayout cut = sectionCard();
-        cut.setBackground(roundStroke("#FFF7F7", "#FECACA", dp(22), 1));
-        cut.addView(row("⚙️ Potongan aplikasi" + modeLabel, "- " + rupiah(num("app_fee")), "#DC2626", false));
-        cut.addView(row("🏪 Fee Gross Up Merchant", "- " + rupiah(num("merchant_grossup_fee")), "#DC2626", false));
-        JSONObject feeRule=receipt.optJSONObject("fee_rule");if(feeRule==null)feeRule=data.optJSONObject("fee_rule");
-        if(feeRule!=null)cut.addView(row("Tarif potongan aplikasi","percent".equals(feeRule.optString("fee_type"))?java.text.NumberFormat.getNumberInstance(new java.util.Locale("id","ID")).format(feeRule.optDouble("fee_value"))+"%":rupiah(feeRule.optDouble("fee_value")),"#64748B",false));
-        if(num("commission_base")>0)cut.addView(row("Dasar potongan aplikasi",rupiah(num("commission_base")),"#64748B",false));
-        cut.addView(divider());
-        cut.addView(row("Total Potongan", "- " + rupiah(num("total_potongan")), "#DC2626", true));
-        if (data.has("driver_net") || receipt.has("driver_net") || num("ongkir") > 0) {
-            cut.addView(divider());
-            cut.addView(row("Pendapatan Bersih Driver", rupiah(data.has("driver_net") || receipt.has("driver_net") ? num("driver_net") : Math.max(0,num("ongkir")-num("total_potongan"))), "#16A34A", true));
+        cut.setBackground(roundStroke("#B42318", "#B42318", dp(15), 0));
+        cut.addView(rowOnRed(appFeeKnown ? "Potongan aplikasi" : "Total potongan", "− " + rupiah(appFee)));
+        if (!rate.isEmpty() || num("commission_base") > 0) {
+            String base = num("commission_base") > 0 ? "Dasar " + rupiah(num("commission_base")) : "";
+            String caption = rate.isEmpty() ? base : base.isEmpty() ? rate : rate + " · " + base;
+            cut.addView(text(caption, 11, "#FFF0F0", false));
+        }
+        if (appFeeKnown && num("merchant_grossup_fee") > 0) {
+            cut.addView(rowOnRed("Biaya merchant", "− " + rupiah(num("merchant_grossup_fee"))));
+        }
+        if (hasNumber("total_potongan") && Math.abs(cuts - appFee) > 0.5) {
+            cut.addView(rowOnRed("Total potongan", "− " + rupiah(cuts)));
         }
         root.addView(cut);
 
-        LinearLayout bal = sectionCard();
-        bal.setBackground(roundStroke("#F8FBFF", "#B9DBFF", dp(22), 1));
-        bal.addView(row("Saldo sebelum selesai", rupiah(num("saldo_sebelum")), "#0F172A", false));
-        if(num("fee_reserved")>0&&(receipt.has("fee_net_wallet_change_at_finish")||data.has("fee_net_wallet_change_at_finish"))){
-            bal.addView(row("Cadangan saat ambil order","− "+rupiah(num("fee_reserved")),"#64748B",false));
-            bal.addView(row("Cadangan dikembalikan","+ "+rupiah(num("fee_reserved")),"#047857",false));
-            bal.addView(row("Debit potongan akhir","− "+rupiah(num("fee_charged_at_finish")),"#DC2626",true));
-            bal.addView(row("Selisih biaya saat selesai","− "+rupiah(num("fee_net_wallet_change_at_finish")),"#DC2626",false));
+        LinearLayout balance = sectionCard();
+        balance.addView(row("Saldo setelah order", rupiah(num("sisa_saldo")), "#0B3A78", true));
+        boolean reserved = num("fee_reserved") > 0 && hasNumber("fee_net_wallet_change_at_finish");
+        if (reserved) {
+            double difference = num("fee_net_wallet_change_at_finish");
+            balance.addView(row("Selisih saat selesai", feeDifference(difference),
+                    difference < 0 ? "#16A34A" : difference > 0 ? "#DC2626" : "#64748B", false));
         }
-        bal.addView(divider());
-        bal.addView(row("Saldo setelah order", rupiah(num("sisa_saldo")), "#0B7CFF", true));
-        root.addView(bal);
-        addGroupedLedger();
+        root.addView(balance);
 
-        Button back = outlineButton("Kembali");
+        LinearLayout mutations = sectionCard();
+        mutations.addView(row("Saldo sebelum selesai", rupiah(num("saldo_sebelum")), "#0B3A78", false));
+        if (reserved) {
+            mutations.addView(row("Cadangan saat ambil order", "− " + rupiah(num("fee_reserved")), "#64748B", false));
+            mutations.addView(row("Cadangan dikembalikan", "+ " + rupiah(num("fee_reserved")), "#16A34A", false));
+            mutations.addView(row("Debit potongan akhir", "− " + rupiah(num("fee_charged_at_finish")), "#DC2626", true));
+        }
+        appendLedger(mutations);
+        addDisclosure("Lihat rincian mutasi", "Tutup rincian mutasi", mutations);
+
+        JSONObject waitingData = receipt.optJSONObject("smart_waiting");
+        if (waitingData == null) waitingData = data.optJSONObject("smart_waiting");
+        if (waitingData != null && num("waiting_fee") > 0) {
+            LinearLayout waitingCard = sectionCard();
+            SmartWaitingTextView waiting = new SmartWaitingTextView(this);
+            waiting.bind(waitingData);
+            waitingCard.addView(waiting);
+            addDisclosure("Lihat rincian waktu tunggu", "Tutup rincian waktu tunggu", waitingCard);
+        }
+    }
+
+    private View appBar(String title) {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(2), 0, dp(12), 0);
+        bar.setBackground(ui.hero());
+        TextView back = text("‹", 27, "#FFFFFF", true);
+        back.setGravity(Gravity.CENTER);
+        back.setContentDescription("Kembali");
+        ui.ripple(back);
         back.setOnClickListener(v -> finish());
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, dp(52));
-        blp.setMargins(0, dp(4), 0, 0);
-        root.addView(back, blp);
+        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        bar.addView(text(title, 17, "#FFFFFF", true));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(8);
+        bar.setLayoutParams(params);
+        return bar;
+    }
+
+    private void addDisclosure(String closed, String open, LinearLayout details) {
+        LinearLayout card = sectionCard();
+        card.setPadding(dp(12), 0, dp(12), 0);
+        TextView link = ui.text(closed + "  ›", 13, ui.accentInk(), true);
+        link.setMinHeight(dp(48));
+        link.setGravity(Gravity.CENTER_VERTICAL);
+        ui.ripple(link);
+        link.setOnClickListener(v -> {
+            boolean expand = details.getVisibility() != View.VISIBLE;
+            details.setVisibility(expand ? View.VISIBLE : View.GONE);
+            link.setText(expand ? open + "  ⌃" : closed + "  ›");
+        });
+        details.setVisibility(View.GONE);
+        root.addView(card);
+        card.addView(link);
+        root.addView(details);
+    }
+
+    private View rowOnRed(String label, String amount) {
+        return amountRow(label, amount, 0xFFFFF0F0, Color.WHITE, true);
+    }
+
+    private String feeDifference(double difference) {
+        if (difference == 0) return rupiah(0);
+        return (difference > 0 ? "− " : "+ ") + rupiah(Math.abs(difference));
+    }
+
+    private boolean hasNumber(String key) {
+        return !Double.isNaN(data.optDouble(key, receipt.optDouble(key, Double.NaN)));
     }
 
     private void renderWalletDetail() {
+        root.addView(appBar("Rincian Mutasi"));
         String direction = data.optString("direction", "out").toLowerCase(Locale.US);
         boolean incoming = "in".equals(direction);
         String walletType = data.optString("type", "").toLowerCase(Locale.US);
@@ -206,121 +287,159 @@ public class DriverReceiptDetailActivity extends Activity {
         double amount = data.optDouble("amount", 0);
         double fee = data.optDouble("admin_fee", 0);
 
-        LinearLayout header = card();
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(16), dp(14), dp(16), dp(14));
-        String walletIcon = promoSubsidy ? "🛡️" : (appFeeEntry ? "⚙️" : (escrowRelease ? "💳" : (incoming ? "💰" : "📤")));
-        TextView icon = text(walletIcon, 30, "#FFFFFF", true);
-        icon.setGravity(Gravity.CENTER);
-        icon.setBackground(roundGradient(incoming ? "#059669" : "#DC2626", incoming ? "#34D399" : "#FB7185", dp(22)));
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(54), dp(54));
-        ilp.setMargins(0, 0, dp(12), 0);
-        header.addView(icon, ilp);
-        LinearLayout txt = new LinearLayout(this);
-        txt.setOrientation(LinearLayout.VERTICAL);
-        header.addView(txt, new LinearLayout.LayoutParams(0, -2, 1));
-        String walletTitle = deposit ? "Deposit QRIS Duitku" : qrisIncome ? "Pembayaran QRIS" : promoSubsidy ? "Subsidi Voucher Transiva" : (appFeeEntry ? "Fee Aplikasi" : (escrowRelease ? "Pembayaran Customer" : (incoming ? "Transfer Masuk" : "Transfer Keluar")));
-        txt.addView(text(walletTitle, 13, "#64748B", true));
-        TextView reference=text(firstNonEmpty(data.optString("reference"),"TRANSFER"),14,"#0B3A78",true);reference.setTextIsSelectable(true);txt.addView(reference,new LinearLayout.LayoutParams(-1,-2));
-        root.addView(header);
+        String walletTitle = deposit ? "Deposit QRIS Duitku" : qrisIncome ? "Pembayaran QRIS"
+                : promoSubsidy ? "Subsidi Voucher Transiva" : appFeeEntry ? "Potongan aplikasi"
+                : escrowRelease ? "Pembayaran customer" : DriverWalletPresentation.title(walletType);
+        if ("transfer_in".equals(walletType)) walletTitle = "Transfer masuk";
+        if ("transfer_out".equals(walletType)) walletTitle = "Transfer keluar";
+        addMutationHero(walletTitle, amount, incoming);
 
-        LinearLayout status = sectionCard();
-        status.setBackground(roundStroke(incoming ? "#ECFDF5" : "#FFF7F7", incoming ? "#86EFAC" : "#FECACA", dp(22), 1));
-        String statusText = promoSubsidy ? "✅ Subsidi Masuk ke Saldo" : (appFeeEntry ? "✅ Fee Aplikasi Tercatat" : (escrowRelease ? "✅ Pembayaran Dicairkan" : (incoming ? "✅ Saldo Diterima" : "✅ Saldo Berhasil Dikirim")));
-        status.addView(text(statusText, 18, incoming ? "#047857" : "#B91C1C", true));
-        TextView created = text(firstNonEmpty(data.optString("created_at"), "-"), 13, "#64748B", false);
-        created.setPadding(0, dp(4), 0, 0);
-        status.addView(created);
-        root.addView(status);
+        LinearLayout metadata = sectionCard();
+        TextView reference = text(firstNonEmpty(data.optString("reference"), "—"), 13, "#0B3A78", true);
+        reference.setTextIsSelectable(true);
+        metadata.addView(reference);
+        metadata.addView(text(DriverPremiumUi.dateTime(firstNonEmpty(data.optString("created_at"), "—")), 12, "#64748B", false));
+        root.addView(metadata);
 
         LinearLayout party = sectionCard();
-        if (!deposit && !qrisIncome && !promoSubsidy && !appFeeEntry && !escrowRelease) party.addView(row(incoming ? "👤 Diterima dari" : "👤 Dikirim ke", counterpart, "#0B3A78", true));
-        String amountLabel = deposit ? "Nominal Deposit" : qrisIncome ? "Pembayaran QRIS" : promoSubsidy ? "Subsidi Promo" : (appFeeEntry ? "Fee Aplikasi" : (escrowRelease ? "Dana Customer" : "Nominal Transfer"));
-        party.addView(row(amountLabel, rupiah(amount), incoming ? "#16A34A" : "#DC2626", true));
+        if ("transfer_in".equals(walletType) || "transfer_out".equals(walletType)) {
+            party.addView(row(incoming ? "Diterima dari" : "Dikirim ke", counterpart, "#0B3A78", true));
+        }
         if (fee > 0) party.addView(row("Biaya Admin", "- " + rupiah(fee), "#DC2626", false));
         String note = firstNonEmpty(data.optString("note"));
         if (note.length() > 0) party.addView(row("Catatan", note, "#334155", false));
-        root.addView(party);
+        if (party.getChildCount() > 0) root.addView(party);
 
         LinearLayout bal = sectionCard();
-        bal.setBackground(roundStroke("#F8FBFF", "#B9DBFF", dp(22), 1));
+        bal.setBackground(roundStroke("#F8FBFF", "#B9DBFF", dp(15), 1));
         bal.addView(row("Saldo Sebelum", rupiah(data.optDouble("balance_before", 0)), "#0F172A", false));
         bal.addView(row("Saldo Setelah", rupiah(data.optDouble("balance_after", 0)), "#0B7CFF", true));
         root.addView(bal);
         addGroupedLedger();
+    }
 
-        Button back = outlineButton("Kembali");
-        back.setOnClickListener(v -> finish());
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, dp(52));
-        blp.setMargins(0, dp(4), 0, 0);
-        root.addView(back, blp);
+    private void addMutationHero(String title, double amount, boolean incoming) {
+        LinearLayout hero = sectionCard();
+        if (amount == 0) hero.setBackground(ui.hero());
+        else if (incoming) hero.setBackground(roundGradient("#086443", "#074936", dp(16)));
+        else hero.setBackground(roundGradient("#AB251C", "#842019", dp(16)));
+        hero.addView(text(title, 13, "#FFFFFF", true));
+        String displayed = amount == 0 ? rupiah(0) : (incoming ? "+ " : "− ") + rupiah(Math.abs(amount));
+        TextView value = text(displayed, 27, "#FFFFFF", true);
+        value.setPadding(0, dp(4), 0, 0);
+        hero.addView(value);
+        root.addView(hero);
     }
 
     private double num(String key) {
-        if (data != null && data.has(key)) return data.optDouble(key, 0);
-        if (receipt != null && receipt.has(key)) return receipt.optDouble(key, 0);
-        return 0;
+        return data.optDouble(key, receipt.optDouble(key, 0));
     }
 
     private LinearLayout sectionCard() {
         LinearLayout c = card();
-        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        c.setPadding(dp(12), dp(10), dp(12), dp(10));
         return c;
     }
 
     private LinearLayout row(String label, String value, String valueColor, boolean total) {
-        LinearLayout r = new LinearLayout(this);r.setOrientation(LinearLayout.VERTICAL);
-        r.setPadding(0,dp(7),0,dp(7));
-        r.addView(text(label,total?14:12,"#64748B",total),new LinearLayout.LayoutParams(-1,-2));
-        TextView v=text(value,total?18:15,valueColor,true);v.setPadding(0,dp(3),0,0);v.setTextIsSelectable(true);
-        r.addView(v,new LinearLayout.LayoutParams(-1,-2));return r;
-    }
-    private void addGroupedLedger(){
-        org.json.JSONArray ledger=data.optJSONArray("grouped_wallet_entries");
-        if(ledger==null||ledger.length()==0)return;
-        LinearLayout box=sectionCard();box.addView(text("Mutasi saldo dalam order ini",15,"#0B3A78",true));
-        box.addView(text("Rincian berikut sudah digabung pada satu kartu order.",12,"#64748B",false));
-        for(int i=0;i<ledger.length();i++){
-            JSONObject w=ledger.optJSONObject(i);if(w==null)continue;
-            boolean incoming="in".equalsIgnoreCase(w.optString("direction"));
-            String title=DriverWalletPresentation.title(w.optString("type"));
-            box.addView(divider());box.addView(row(title,(incoming?"+ ":"− ")+rupiah(w.optDouble("amount")),incoming?"#16A34A":"#DC2626",false));
-            box.addView(row("Referensi mutasi",w.optString("reference","-"),"#334155",false));
-            box.addView(row("Saldo setelah mutasi",rupiah(w.optDouble("balance_after")),"#0F172A",false));
+        int ink = ink(valueColor);
+        if (!value.startsWith("Rp") && !value.startsWith("− Rp") && !value.startsWith("- Rp")
+                && !value.startsWith("+ Rp") && value.length() > 27) {
+            LinearLayout block = new LinearLayout(this);
+            block.setOrientation(LinearLayout.VERTICAL);
+            block.setPadding(0, dp(4), 0, dp(4));
+            block.addView(text(label, 12, "#64748B", total));
+            TextView detail = ui.text(value, 13, ink, true);
+            detail.setTextIsSelectable(true);
+            block.addView(detail);
+            return block;
         }
-        root.addView(box);
+        return amountRow(label, value, DriverThemeTokens.textSecondary(this), ink, total);
     }
+
+    private LinearLayout amountRow(String label, String value, int labelInk, int valueInk, boolean total) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(4), 0, dp(4));
+        row.addView(ui.text(label, 12, labelInk, total), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView amount = ui.text(value, total ? 16 : 13, valueInk, true);
+        amount.setGravity(Gravity.END);
+        amount.setMaxWidth(dp(180));
+        amount.setTextIsSelectable(true);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.setMarginStart(dp(8));
+        row.addView(amount, params);
+        return row;
+    }
+
+    private void addGroupedLedger() {
+        LinearLayout box = sectionCard();
+        if (appendLedger(box)) addDisclosure("Lihat rincian mutasi", "Tutup rincian mutasi", box);
+    }
+
+    private boolean appendLedger(LinearLayout box) {
+        org.json.JSONArray ledger = data.optJSONArray("grouped_wallet_entries");
+        if (ledger == null || ledger.length() == 0) return false;
+        if (box.getChildCount() > 0) box.addView(divider());
+        box.addView(text("Mutasi saldo dalam order ini", 14, "#0B3A78", true));
+        for (int i = 0; i < ledger.length(); i++) {
+            JSONObject entry = ledger.optJSONObject(i);
+            if (entry == null) continue;
+            boolean incoming = "in".equalsIgnoreCase(entry.optString("direction"));
+            String title = DriverWalletPresentation.title(entry.optString("type"));
+            if (i > 0) box.addView(divider());
+            box.addView(row(title, (incoming ? "+ " : "− ") + rupiah(entry.optDouble("amount")),
+                    incoming ? "#16A34A" : "#DC2626", true));
+            box.addView(row("Saldo setelah mutasi", rupiah(entry.optDouble("balance_after")), "#0B3A78", false));
+            box.addView(row("Referensi", entry.optString("reference", "—"), "#64748B", false));
+        }
+        return true;
+    }
+
     private void renderGroupedWallet(){
-        LinearLayout box=sectionCard();box.addView(text("Mutasi saldo order",20,"#0B3A78",true));
+        root.addView(appBar("Rincian Mutasi"));
+        addMutationHero("Perubahan saldo order", data.optDouble("amount", 0),
+                "in".equalsIgnoreCase(data.optString("direction")));
+        LinearLayout box=sectionCard();
         box.addView(row("Nomor order lengkap",data.optString("order_reference"),"#0B3A78",false));
         String mode=DriverWalletPresentation.payment(data.optString("payment_channel"));
         if(!mode.isEmpty())box.addView(row("Pembayaran",mode,"#0B3A78",true));
         box.addView(row("Waktu",data.optString("created_at"),"#64748B",false));
         box.addView(row("Dana masuk saldo","+ "+rupiah(data.optDouble("wallet_credit")),"#16A34A",false));
         box.addView(row("Fee aplikasi","− "+rupiah(data.optDouble("wallet_fee")),"#DC2626",false));
-        boolean incoming="in".equals(data.optString("direction"));
-        box.addView(row("Perubahan saldo",(incoming?"+ ":"− ")+rupiah(data.optDouble("amount")),incoming?"#16A34A":"#DC2626",true));
         box.addView(row("Saldo setelah transaksi",rupiah(data.optDouble("balance_after")),"#0B7CFF",true));
         box.addView(text("Perubahan saldo hanya mencakup dana yang melewati Transiva Pay. Pembayaran tunai diterima langsung dari customer.",12,"#64748B",false));
         root.addView(box);addGroupedLedger();
-        Button back=outlineButton("Kembali");back.setOnClickListener(v->finish());root.addView(back,new LinearLayout.LayoutParams(-1,dp(52)));
     }
 
     private View divider() {
-        View v = new View(this);
-        v.setBackgroundColor(DriverThemeTokens.color(this, "#E2E8F0"));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(1));
-        lp.setMargins(0, dp(6), 0, dp(6));
-        v.setLayoutParams(lp);
-        return v;
+        return ui.line();
     }
 
-    private LinearLayout card() { LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setBackground(roundStroke("#FFFFFF", "#D7E6F8", dp(24), 1)); c.setElevation(dp(2)); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, 0, 0, dp(10)); c.setLayoutParams(lp); return c; }
+    private LinearLayout card() {
+        LinearLayout card = ui.card();
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(8);
+        card.setLayoutParams(params);
+        return card;
+    }
     private TextView centerText(String s, int sp, String color, boolean bold) { TextView t = text(s, sp, color, bold); t.setGravity(Gravity.CENTER); return t; }
-    private TextView text(String s, int sp, String color, boolean bold) { TextView t = new TextView(this); t.setText(s); t.setTextSize(sp); t.setTextColor(DriverThemeTokens.color(this, color)); if (bold) t.setTypeface(Typeface.DEFAULT_BOLD); return t; }
+    private int ink(String color) {
+        if ("#16A34A".equals(color) || "#047857".equals(color) || "#059669".equals(color)) return ui.positiveInk();
+        if ("#DC2626".equals(color) || "#B91C1C".equals(color)) return ui.negativeInk();
+        return DriverThemeTokens.textColor(this, color);
+    }
+
+    private TextView text(String value, int size, String color, boolean bold) {
+        return ui.text(value, size, ink(color), bold);
+    }
     private Button outlineButton(String s) { Button b = new Button(this); b.setText(s); b.setAllCaps(false); b.setTextColor(DriverThemeTokens.color(this, "#0B7CFF")); b.setTextSize(14); b.setTypeface(Typeface.DEFAULT_BOLD); b.setBackground(roundStroke("#FFFFFF", "#9DCAFF", dp(17), 1)); return b; }
-    private GradientDrawable roundStroke(String c, String s, int r, int w) { GradientDrawable g = new GradientDrawable(); g.setColor(DriverThemeTokens.color(this, c)); g.setCornerRadius(r); g.setStroke(dp(w), DriverThemeTokens.color(this, s)); return g; }
+    private GradientDrawable roundStroke(String c, String s, int r, int w) { GradientDrawable g = new GradientDrawable(); boolean dark = DriverThemeTokens.isDark(this);
+        if (dark && ("#ECFDF5".equals(c) || "#FFF7F7".equals(c) || "#F8FBFF".equals(c))) {
+            c = "#F2F7FF";
+            s = "#D9E2EE";
+        }
+        g.setColor(DriverThemeTokens.color(this, c)); g.setCornerRadius(r); if (w > 0) g.setStroke(dp(w), DriverThemeTokens.color(this, s)); return g; }
     private GradientDrawable roundGradient(String a, String b, int r) { GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{DriverThemeTokens.color(this, a), DriverThemeTokens.color(this, b)}); g.setCornerRadius(r); return g; }
     private String rupiah(double v) { return "Rp " + NumberFormat.getNumberInstance(new Locale("id", "ID")).format((long) v); }
     private String firstNonEmpty(String... vals) { if (vals == null) return ""; for (String v: vals) if (v != null && v.trim().length() > 0 && !"null".equalsIgnoreCase(v.trim())) return v.trim(); return ""; }

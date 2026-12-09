@@ -22,6 +22,12 @@ public class DriverReceiptOpener {
             item.put("id", orderObj.optString("id", orderObj.optString("order_id", "")));
             item.put("order_id", orderObj.optString("id", orderObj.optString("order_id", "")));
             item.put("order_code", orderObj.optString("order_id", orderObj.optString("id", "-")));
+            String paymentMethod = receipt.optString("payment_method", "").trim();
+            if (paymentMethod.isEmpty()) paymentMethod = orderObj.optString("payment_method", "");
+            if (paymentMethod.isEmpty() && response != null) paymentMethod = response.optString("payment_method", "");
+            if (paymentMethod.isEmpty() && order != null) paymentMethod = order.optString("payment_method", "");
+            item.put("payment_channel", paymentMethod);
+            item.put("service_type", orderObj.optString("service_type", orderObj.optString("order_type", "")));
             item.put("driver", driverUsername == null ? "" : driverUsername);
             item.put("created_at", orderObj.optString("updated_at", orderObj.optString("created_at", "Baru saja")));
 
@@ -51,6 +57,7 @@ public class DriverReceiptOpener {
     }
 
     private static void putNumber(JSONObject target, String key, JSONObject source, String sourceKey) {
+        if (!source.has(sourceKey) || source.isNull(sourceKey)) return;
         try { target.put(key, source.optDouble(sourceKey, 0)); } catch (Exception ignored) {}
     }
 }

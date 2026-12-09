@@ -3,15 +3,10 @@ package com.transiva.app;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.Button;
-import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -21,8 +16,6 @@ import com.transiva.app.driver.data.DriverDashboardRepositoryImpl;
 import com.transiva.app.driver.domain.DriverDashboardRepository;
 import com.transiva.app.driver.domain.DriverDashboardState;
 
-import java.text.NumberFormat;
-import java.util.Locale;
 public class DriverEarningsActivity extends DriverEarningsActivityLayer1 {
     private DriverUiScope uiScope;
     private TextView walletSync;
@@ -158,313 +151,130 @@ public class DriverEarningsActivity extends DriverEarningsActivityLayer1 {
     }
 
     protected View buildScreen() {
-        FrameLayout page =
-                new FrameLayout(this);
-
-        page.setBackgroundColor(
-                Color.parseColor("#F6F9FE")
-        );
-
-        LinearLayout shell =
-                new LinearLayout(this);
-
-        shell.setOrientation(
-                LinearLayout.VERTICAL
-        );
-
-        page.addView(
-                shell,
-                new FrameLayout.LayoutParams(
-                        -1,
-                        -1
-                )
-        );
-
-        ScrollView scroll =
-                new ScrollView(this);
-
+        DriverPremiumUi ui = new DriverPremiumUi(this);
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(DriverThemeTokens.background(this));
+        ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
+        shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        shell.addView(
-                scroll,
-                new LinearLayout.LayoutParams(
-                        -1,
-                        0,
-                        1
-                )
-        );
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(14), dp(12), dp(14), dp(20));
+        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+        content.addView(text("Transaksi", 24, "#0B3A78", true));
+        walletSync = text("Saldo terakhir • menunggu pembaruan", 12, "#64748B", false);
+        walletSync.setMinHeight(dp(44));
+        walletSync.setGravity(Gravity.CENTER_VERTICAL);
+        ui.ripple(walletSync);
+        walletSync.setOnClickListener(v -> loadRealtimeWallet());
+        content.addView(walletSync);
 
-        LinearLayout content =
-                new LinearLayout(this);
+        LinearLayout wallet = ui.card();
+        wallet.setBackground(ui.hero());
+        wallet.setPadding(dp(14), dp(14), dp(14), dp(12));
+        TextView balanceLabel = text("Saldo Driver", 13, "#EAF5FF", true);
+        balanceLabel.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_dashboard_wallet, 0, 0, 0);
+        balanceLabel.setCompoundDrawablePadding(dp(8));
+        balanceLabel.setGravity(Gravity.CENTER_VERTICAL);
+        wallet.addView(balanceLabel);
 
-        content.setOrientation(
-                LinearLayout.VERTICAL
-        );
-        walletSync=new TextView(this);walletSync.setTextSize(12);walletSync.setTextColor(DriverThemeTokens.textSecondary(this));
-        walletSync.setText("Saldo terakhir • menunggu pembaruan");walletSync.setPadding(0,dp(8),0,dp(8));
-        walletSync.setOnClickListener(v->loadRealtimeWallet());content.addView(walletSync);
+        balanceText = text(rupiah(parseLong(session.getBalance())), 31, "#FFFFFF", true);
+        LinearLayout.LayoutParams balanceLp = new LinearLayout.LayoutParams(-1, -2);
+        balanceLp.setMargins(0, dp(5), 0, dp(12));
+        wallet.addView(balanceText, balanceLp);
 
-
-        content.setPadding(
-                dp(14),
-                dp(14),
-                dp(14),
-                dp(24)
-        );
-
-        scroll.addView(
-                content,
-                new ScrollView.LayoutParams(
-                        -1,
-                        -2
-                )
-        );
-
-        content.addView(text("Transaksi",22,"#0B3A78",true));
-
-        LinearLayout wallet =
-                new LinearLayout(this);
-
-        wallet.setOrientation(
-                LinearLayout.VERTICAL
-        );
-
-        wallet.setPadding(
-                dp(14),
-                dp(12),
-                dp(14),
-                dp(12)
-        );
-
-        wallet.setBackground(
-                gradient(
-                        "#075EF4",
-                        "#22A4FF",
-                        22
-                )
-        );
-
-        wallet.setElevation(dp(3));
-
-        wallet.addView(
-                text(
-                        "Saldo Driver",
-                        13,
-                        "#EAF4FF",
-                        true
-                )
-        );
-
-        balanceText =
-                text(
-                        rupiah(
-                                parseLong(
-                                        session.getBalance()
-                                )
-                        ),
-                        29,
-                        "#FFFFFF",
-                        true
-                );
-
-        LinearLayout.LayoutParams balanceLp =
-                new LinearLayout.LayoutParams(
-                        -1,
-                        -2
-                );
-
-        balanceLp.setMargins(
-                0,
-                dp(3),
-                0,
-                dp(13)
-        );
-
-        wallet.addView(
-                balanceText,
-                balanceLp
-        );
-
-        LinearLayout actions =
-                new LinearLayout(this);
-
-        Button deposit =
-                whiteButton("Deposit");
-
-        deposit.setOnClickListener(
-                view -> startActivity(
-                        new Intent(
-                                this,
-                                DriverTopUpActivity.class
-                        )
-                )
-        );
-
-        actions.addView(
-                deposit,
-                new LinearLayout.LayoutParams(
-                        0,
-                        dp(42),
-                        1
-                )
-        );
-
-        Button withdraw =
-                whiteButton("Withdraw");
-
-        withdraw.setOnClickListener(
-                view -> startActivity(
-                        new Intent(
-                                this,
-                                DriverWithdrawActivity.class
-                        )
-                )
-        );
-
-        LinearLayout.LayoutParams withdrawLp =
-                new LinearLayout.LayoutParams(
-                        0,
-                        dp(42),
-                        1
-                );
-
-        withdrawLp.setMargins(
-                dp(8),
-                0,
-                0,
-                0
-        );
-
-        actions.addView(
-                withdraw,
-                withdrawLp
-        );
-
-        Button transfer = whiteButton("Transfer");
-        transfer.setOnClickListener(view -> startActivity(
-                new Intent(this, DriverTransferActivity.class)
-        ));
-        LinearLayout.LayoutParams transferLp = new LinearLayout.LayoutParams(0, dp(42), 1);
-        transferLp.setMargins(dp(8), 0, 0, 0);
-        actions.addView(transfer, transferLp);
-
+        LinearLayout actions = new LinearLayout(this);
+        addWalletAction(ui, actions, "↓", "Deposit", DriverTopUpActivity.class);
+        addWalletAction(ui, actions, "↑", "Tarik Saldo", DriverWithdrawActivity.class);
+        addWalletAction(ui, actions, "→", "Transfer", DriverTransferActivity.class);
         wallet.addView(actions);
+        content.addView(wallet);
 
-        LinearLayout.LayoutParams walletLp =
-                new LinearLayout.LayoutParams(
-                        -1,
-                        -2
-                );
+        LinearLayout stats = ui.card();
+        stats.setOrientation(LinearLayout.HORIZONTAL);
+        stats.setPadding(dp(5), dp(10), dp(5), dp(10));
+        todayEarningText = addWalletMetric(ui, stats, "Hari ini", ui.positiveInk());
+        pendingDepositText = addWalletMetric(ui, stats, "Deposit tertunda", DriverThemeTokens.textPrimary(this));
+        pendingWithdrawText = addWalletMetric(ui, stats, "Penarikan tertunda", DriverThemeTokens.textPrimary(this));
+        content.addView(stats, sectionParams());
 
-        walletLp.setMargins(
-                0,
-                dp(14),
-                0,
-                dp(14)
-        );
+        LinearLayout history = ui.card();
+        history.setOrientation(LinearLayout.HORIZONTAL);
+        history.setGravity(Gravity.CENTER_VERTICAL);
+        history.setMinimumHeight(dp(58));
+        ImageView receipt = new ImageView(this);
+        receipt.setImageResource(R.drawable.ic_trip_details);
+        receipt.setColorFilter(ui.accentInk());
+        receipt.setPadding(dp(7), dp(7), dp(7), dp(7));
+        receipt.setBackground(ui.surface(DriverThemeTokens.surfaceAlt(this), Color.TRANSPARENT, 10));
+        history.addView(receipt, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
-        content.addView(
-                wallet,
-                walletLp
-        );
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams labelsLp = new LinearLayout.LayoutParams(0, -2, 1);
+        labelsLp.setMarginStart(dp(9));
+        history.addView(labels, labelsLp);
+        labels.addView(text("Riwayat Transaksi", 15, "#0B3A78", true));
+        TextView subtitle = text("Lihat mutasi dan bukti transaksi", 11, "#64748B", false);
+        subtitle.setPadding(0, dp(3), 0, 0);
+        labels.addView(subtitle);
+        history.addView(ui.text("›", 24, ui.accentInk(), true));
+        ui.ripple(history);
+        history.setOnClickListener(v -> startActivity(new Intent(this, DriverReceiptHistoryActivity.class)));
+        content.addView(history, sectionParams());
 
-        LinearLayout stats =
-                new LinearLayout(this);
+        shell.addView(DriverBottomNavigation.build(this, DriverBottomNavigation.ActiveItem.EARNINGS),
+                new LinearLayout.LayoutParams(-1, -2));
+        return shell;
+    }
 
-        stats.setOrientation(
-                LinearLayout.HORIZONTAL
-        );
+    private LinearLayout.LayoutParams sectionParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(10);
+        return params;
+    }
 
-        stats.addView(
-                statCard(
-                        "Rp0",
-                        "Hari ini",
-                        0
-                ),
-                statLp(false)
-        );
+    private void addWalletAction(DriverPremiumUi ui, LinearLayout parent, String arrow,
+                                 String label, Class<? extends Activity> destination) {
+        LinearLayout action = new LinearLayout(this);
+        action.setOrientation(LinearLayout.VERTICAL);
+        action.setGravity(Gravity.CENTER);
+        action.setPadding(dp(4), dp(4), dp(4), dp(4));
+        action.setMinimumHeight(dp(58));
+        TextView icon = ui.text(arrow, 21, Color.WHITE, true);
+        icon.setGravity(Gravity.CENTER);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        icon.setBackground(ui.surface(0x38FFFFFF, Color.TRANSPARENT, 10));
+        action.addView(icon, new LinearLayout.LayoutParams(dp(35), dp(32)));
+        TextView caption = text(label, 12, "#FFFFFF", true);
+        caption.setPadding(0, dp(5), 0, 0);
+        caption.setGravity(Gravity.CENTER);
+        action.addView(caption);
+        ui.ripple(action);
+        action.setOnClickListener(view -> startActivity(new Intent(this, destination)));
+        parent.addView(action, new LinearLayout.LayoutParams(0, -2, 1));
+    }
 
-        stats.addView(
-                statCard(
-                        "Rp0",
-                        "Deposit pending",
-                        1
-                ),
-                statLp(true)
-        );
-
-        stats.addView(
-                statCard(
-                        "Rp0",
-                        "Withdraw pending",
-                        2
-                ),
-                statLp(true)
-        );
-
-        LinearLayout.LayoutParams statsLp=new LinearLayout.LayoutParams(-1,-2);
-        statsLp.topMargin=dp(12);
-        wallet.addView(stats,statsLp);
-
-        LinearLayout history =
-                card();
-
-        history.addView(
-                text(
-                        "Riwayat Transaksi",
-                        16,
-                        "#0B3A78",
-                        true
-                )
-        );
-
-        history.addView(text("Saldo masuk, keluar, fee, deposit dan transfer",11,"#718096",false));
-
-        Button receipt =
-                outlineButton(
-                        "Lihat Riwayat Bukti"
-                );
-
-        receipt.setOnClickListener(
-                view -> startActivity(
-                        new Intent(
-                                this,
-                                DriverReceiptHistoryActivity.class
-                        )
-                )
-        );
-
-        LinearLayout.LayoutParams receiptLp =
-                new LinearLayout.LayoutParams(
-                        -1,
-                        dp(42)
-                );
-
-        receiptLp.setMargins(
-                0,
-                dp(13),
-                0,
-                0
-        );
-
-        history.addView(
-                receipt,
-                receiptLp
-        );
-
-        content.addView(history);
-
-        shell.addView(
-                DriverBottomNavigation.build(
-                        this,
-                        DriverBottomNavigation.ActiveItem.EARNINGS
-                ),
-                new LinearLayout.LayoutParams(
-                        -1,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-        );
-
-        return page;
+    private TextView addWalletMetric(DriverPremiumUi ui, LinearLayout parent, String label, int ink) {
+        if (parent.getChildCount() > 0) {
+            View divider = new View(this);
+            divider.setBackgroundColor(DriverThemeTokens.divider(this));
+            parent.addView(divider, new LinearLayout.LayoutParams(dp(1), -1));
+        }
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        column.setPadding(dp(4), 0, dp(4), 0);
+        TextView amount = ui.text("Rp0", 14, ink, true);
+        amount.setGravity(Gravity.CENTER);
+        column.addView(amount);
+        TextView caption = text(label, 11, "#64748B", false);
+        caption.setGravity(Gravity.CENTER);
+        caption.setPadding(0, dp(4), 0, 0);
+        column.addView(caption);
+        parent.addView(column, new LinearLayout.LayoutParams(0, -2, 1));
+        return amount;
     }
 }

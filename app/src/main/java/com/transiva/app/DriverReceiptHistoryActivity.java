@@ -4,18 +4,12 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.Gravity;
 import android.text.TextUtils;
 import java.util.ArrayList;
 import java.util.List;
 import android.view.View;
-import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -37,19 +31,21 @@ import java.util.Locale;
 
 public class DriverReceiptHistoryActivity extends Activity {
     private DriverUiScope uiScope;
+    private final DriverPremiumUi ui = new DriverPremiumUi(this);
     private static final String API_URL = "https://transiva.my.id/server/getDriverReceipts.php";
     private static final int TIMEOUT_MS = 20000;
 
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private LinearLayout listBox;
     private ProgressBar progressBar;
     private SessionManager session;
     private String username = "";
     private JSONArray receipts = new JSONArray();
-    private String filter="Semua";
+    private String filter = "Semua";
+    private String directionFilter = "Semua arah";
     private int visibleCount=10;
     private boolean loading=false;
     private LinearLayout filters;
+    private LinearLayout directions;
     private TextView loadMore;
     private ScrollView mainScroll;
 
@@ -82,33 +78,27 @@ public class DriverReceiptHistoryActivity extends Activity {
         root.setPadding(dp(14), dp(12), dp(14), dp(22));
         scroll.addView(root, new ScrollView.LayoutParams(-1, -2));
 
-        LinearLayout header = card();
-        header.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(16), dp(14), dp(16), dp(14));
-        TextView icon = text("🧾", 30, "#FFFFFF", true);
-        icon.setGravity(Gravity.CENTER);
-        icon.setBackground(roundGradient("#086BFF", "#2EA2FF", dp(22)));
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(54), dp(54));
-        ilp.setMargins(0, 0, dp(12), 0);
-        header.addView(icon, ilp);
-        LinearLayout htxt = new LinearLayout(this);
-        htxt.setOrientation(LinearLayout.VERTICAL);
-        header.addView(htxt, new LinearLayout.LayoutParams(0, -2, 1));
-        htxt.addView(text("Driver", 13, "#64748B", true));
-        htxt.addView(text("Riwayat transaksi", 16, "#0B3A78", true));
-        Button refresh = outlineButton("↻");
+        TextView backArrow = ui.text("‹", 28, ui.accentInk(), true);
+        backArrow.setGravity(Gravity.CENTER);
+        backArrow.setContentDescription("Kembali");
+        ui.ripple(backArrow);
+        backArrow.setOnClickListener(v -> finish());
+        header.addView(backArrow, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        header.addView(text("Riwayat Transaksi", 19, "#0B3A78", true),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        TextView refresh = ui.text("↻", 22, ui.accentInk(), true);
+        refresh.setGravity(Gravity.CENTER);
         refresh.setContentDescription("Muat ulang riwayat transaksi");
+        ui.ripple(refresh);
         refresh.setOnClickListener(v -> loadReceipts());
-        header.addView(refresh, new LinearLayout.LayoutParams(dp(48), dp(42)));
-        root.addView(header, new LinearLayout.LayoutParams(-1, -2));
+        header.addView(refresh, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        root.addView(header);
 
-        filters=new LinearLayout(this);filters.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,-2);fp.topMargin=dp(12);
-        android.widget.HorizontalScrollView filterScroll=new android.widget.HorizontalScrollView(this);
-        filterScroll.setHorizontalScrollBarEnabled(false);
-        filterScroll.addView(filters);
-        root.addView(filterScroll,fp);buildFilters();
+        filters = addFilterStrip(root, 6);
+        directions = addFilterStrip(root, 4);
+        buildFilters();
         listBox = new LinearLayout(this);
         listBox.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -120,12 +110,6 @@ public class DriverReceiptHistoryActivity extends Activity {
         loadMore.setVisibility(View.GONE);
         loadMore.setOnClickListener(v->{visibleCount+=10;renderCached();});
         root.addView(loadMore);
-        Button back = outlineButton("Kembali");
-        back.setOnClickListener(v -> finish());
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, dp(52));
-        blp.setMargins(0, dp(8), 0, 0);
-        root.addView(back, blp);
-
         progressBar = new ProgressBar(this);
         progressBar.setVisibility(View.GONE);
         FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(dp(52), dp(52));
@@ -135,17 +119,41 @@ public class DriverReceiptHistoryActivity extends Activity {
         DriverAppSettings.apply(this);
     }
 
-    private void buildFilters(){
+    private LinearLayout addFilterStrip(LinearLayout root, int topMargin) {
+        LinearLayout row = new LinearLayout(this);
+        android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.addView(row);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(topMargin);
+        root.addView(scroll, params);
+        return row;
+    }
+
+    private void buildFilters() {
         filters.removeAllViews();
-        for(String f:new String[]{"Semua","Tunai","Non-tunai","QRIS","Masuk","Keluar"}){
-            TextView t=text(f,12,f.equals(filter)?"#FFFFFF":"#0B3A78",true);
-            t.setGravity(Gravity.CENTER);t.setPadding(dp(10),dp(9),dp(10),dp(9));
-            t.setBackground(roundStroke(f.equals(filter)?"#0B7CFF":"#EAF4FF","#B9DBFF",dp(14),1));
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
-            lp.rightMargin=dp(6);filters.addView(t,lp);
-            t.setOnClickListener(v->{filter=f;visibleCount=10;buildFilters();renderCached();});
+        for (String method : new String[]{"Semua", "Tunai", "Non-tunai", "QRIS"}) {
+            addFilter(filters, method, method.equals(filter), true, () -> filter = method);
+        }
+        directions.removeAllViews();
+        for (String direction : new String[]{"Semua arah", "Masuk", "Keluar"}) {
+            addFilter(directions, direction, direction.equals(directionFilter), false, () -> directionFilter = direction);
         }
     }
+
+    private void addFilter(LinearLayout row, String label, boolean selected, boolean primary, Runnable update) {
+        TextView chip = ui.chip(label, selected, primary);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.setMarginEnd(dp(5));
+        row.addView(chip, params);
+        chip.setOnClickListener(v -> {
+            update.run();
+            visibleCount = 10;
+            buildFilters();
+            renderCached();
+        });
+    }
+
     private void loadReceipts(){
         if(loading)return;
         if(username.length()==0){
@@ -182,13 +190,14 @@ public class DriverReceiptHistoryActivity extends Activity {
             });
         });
     }
-    private boolean matchesFilter(JSONObject item){
-        if("Semua".equals(filter))return true;
-        if("Tunai".equals(filter)||"Non-tunai".equals(filter)||"QRIS".equals(filter))
-            return filter.equals(channel(item));
-        if(!"wallet".equalsIgnoreCase(item.optString("entry_kind")))
-            return "Masuk".equals(filter) || value(item,"total_potongan")>0;
-        return "Masuk".equals(filter)=="in".equalsIgnoreCase(item.optString("direction"));
+    private boolean matchesFilter(JSONObject item) {
+        if (!"Semua".equals(filter) && !filter.equals(channel(item))) return false;
+        if ("Semua arah".equals(directionFilter)) return true;
+        boolean incoming = "Masuk".equals(directionFilter);
+        if (!"wallet".equalsIgnoreCase(item.optString("entry_kind"))) {
+            return incoming || value(item, "total_potongan") > 0;
+        }
+        return incoming == "in".equalsIgnoreCase(item.optString("direction"));
     }
 
     private JSONArray groupedReceipts(){
@@ -252,12 +261,24 @@ public class DriverReceiptHistoryActivity extends Activity {
     private void renderCached(){
         int scrollY=mainScroll.getScrollY();listBox.removeAllViews();
         int shown=0,total=0;
+        String lastDay = "";
         JSONArray display=groupedReceipts();
         for(int i=0;i<display.length();i++){
             JSONObject item=display.optJSONObject(i);
             if(item==null||!matchesFilter(item))continue;
             total++;
-            if(shown<visibleCount){listBox.addView(receiptCard(item));shown++;}
+            if (shown < visibleCount) {
+                String raw = item.optString("created_at", "");
+                String day = raw.length() >= 10 ? DriverPremiumUi.date(raw.substring(0, 10)) : "";
+                if (!day.isEmpty() && !day.equals(lastDay)) {
+                    TextView heading = text(day, 13, "#0B3A78", true);
+                    heading.setPadding(0, dp(2), 0, dp(7));
+                    listBox.addView(heading);
+                }
+                lastDay = day;
+                listBox.addView(receiptCard(item));
+                shown++;
+            }
         }
         if(total==0)renderEmpty("🧾","Tidak ada transaksi","Belum ada transaksi untuk filter ini.");
         loadMore.setVisibility(total>shown?View.VISIBLE:View.GONE);
@@ -271,16 +292,27 @@ public class DriverReceiptHistoryActivity extends Activity {
                 detail.optString("payment_method"),order==null?"":order.optString("payment_method")));
     }
 
-    private void paymentBadge(LinearLayout card,JSONObject item){
-        String mode=channel(item);
-        if(mode.isEmpty())return;
-        String fill="QRIS".equals(mode)?"#F2EAFF":"Tunai".equals(mode)?"#E5F7ED":"#EAF4FF";
-        String ink="QRIS".equals(mode)?"#6C36B5":"Tunai".equals(mode)?"#047857":"#1556A1";
-        TextView badge=text(mode,11,ink,true);
-        badge.setPadding(dp(9),dp(4),dp(9),dp(4));
-        badge.setBackground(roundStroke(fill,fill,dp(9),0));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
-        lp.topMargin=dp(5);card.addView(badge,lp);
+    private void addReceiptHeading(LinearLayout card, JSONObject item, String title) {
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.addView(text(title, 15, "#0B3A78", true));
+        labels.addView(text(DriverPremiumUi.time(firstNonEmpty(item.optString("created_at"), "—")), 11, "#64748B", false));
+        header.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+        String method = channel(item);
+        if (!method.isEmpty()) header.addView(ui.paymentBadge(method));
+        card.addView(header);
+    }
+
+    private void addReceiptFooter(LinearLayout card, String label) {
+        card.addView(ui.line());
+        LinearLayout footer = new LinearLayout(this);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        footer.setMinimumHeight(dp(32));
+        footer.addView(ui.text(label, 13, ui.accentInk(), true), new LinearLayout.LayoutParams(0, -2, 1));
+        footer.addView(ui.text("›", 20, ui.accentInk(), true));
+        card.addView(footer);
     }
 
     private View receiptCard(JSONObject item) {
@@ -289,13 +321,13 @@ public class DriverReceiptHistoryActivity extends Activity {
 
         LinearLayout c = card();
         c.setPadding(dp(12), dp(10), dp(12), dp(10));
+        ui.ripple(c);
         c.setOnClickListener(v -> openDetail(item));
 
-        String service=item.optInt("is_food",0)==1?"TransFood / TransShop":"TransRide";
-        c.addView(text(firstNonEmpty(nestedReceipt(item).optString("service_type"),service)+" · Selesai",15,"#0B3A78",true));
-        paymentBadge(c,item);
+        JSONObject detail = nestedReceipt(item);
+        String service = item.optInt("is_food", detail.optInt("is_food")) == 1 ? "TransFood" : "TransRide";
+        addReceiptHeading(c, item, firstNonEmpty(item.optString("service_type"), detail.optString("service_type"), service));
         c.addView(referenceText(firstNonEmpty(item.optString("order_code"),item.optString("order_id"),"-")));
-        c.addView(text(firstNonEmpty(item.optString("created_at"),"-"),11,"#64748B",false));
         c.addView(transactionDivider());
         double gross=value(item,"total_pendapatan"),cuts=value(item,"total_potongan");
         JSONArray mutations=item.optJSONArray("grouped_wallet_entries");
@@ -310,30 +342,19 @@ public class DriverReceiptHistoryActivity extends Activity {
         }
         c.addView(row("Nilai order",rupiah(gross),"#0F172A",false));
         c.addView(row("Potongan total order","− "+rupiah(cuts),"#DC2626",true));
-        JSONObject detail=nestedReceipt(item);
         if(detail.optLong("fee_reserved")>0&&detail.has("fee_net_wallet_change_at_finish")){
             c.addView(row("Dicadangkan saat ambil",rupiah(detail.optLong("fee_reserved")),"#64748B",false));
-            c.addView(row("Selisih biaya saat selesai","− "+rupiah(detail.optLong("fee_net_wallet_change_at_finish")),"#DC2626",false));
+            double delta = detail.optDouble("fee_net_wallet_change_at_finish");
+            if (Double.isFinite(delta)) {
+                String sign = delta > 0 ? "− " : delta < 0 ? "+ " : "";
+                String ink = delta > 0 ? "#DC2626" : delta < 0 ? "#16A34A" : "#64748B";
+                c.addView(row("Selisih saat selesai", sign + rupiah(Math.abs(delta)), ink, false));
+            }
         }
         double net=item.has("driver_net")?item.optDouble("driver_net"):detail.has("driver_net")?detail.optDouble("driver_net"):Math.max(0,value(item,"ongkir")-cuts);
         c.addView(row("Pendapatan driver",rupiah(net),"#16A34A",true));
         c.addView(row("Saldo setelah order",rupiah(value(item,"sisa_saldo")),"#0F172A",false));
-        if(item.optJSONArray("grouped_wallet_entries")!=null){
-            TextView note=text("Biaya sudah termasuk dalam rincian order ini.",11,"#64748B",false);
-            note.setPadding(0,dp(6),0,0);c.addView(note);
-        }
-
-        LinearLayout footer = new LinearLayout(this);
-        footer.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
-        flp.setMargins(0, dp(12), 0, 0);
-        c.addView(footer, flp);
-        String badgeText = item.optInt("is_food", 0) == 1 ? "🍔 Food Order" : "🛵 Kurir Order";
-        TextView badge = text(badgeText, 12, "#0B7CFF", true);
-        badge.setPadding(dp(10), dp(6), dp(10), dp(6));
-        badge.setBackground(roundStroke("#EAF4FF", "#B9DBFF", dp(16), 1));
-        footer.addView(badge, new LinearLayout.LayoutParams(0, -2, 1));
-        footer.addView(text("→", 24, "#0B7CFF", true));
+        addReceiptFooter(c, "Lihat nota");
         return c;
     }
 
@@ -346,18 +367,16 @@ public class DriverReceiptHistoryActivity extends Activity {
 
         LinearLayout c = card();
         c.setPadding(dp(12), dp(10), dp(12), dp(10));
+        ui.ripple(c);
         c.setOnClickListener(v -> openDetail(item));
 
         String reference=firstNonEmpty(item.optString("reference"),"TRANSFER");
-        boolean appFee=DriverIncomeSummary.isAppFee(item.optString("type"),reference);
         boolean grouped=item.optBoolean("grouped_order_wallet",false);
         String type=item.optString("type");
         String title=grouped?"Mutasi saldo order":"transfer_in".equals(type)?"Transfer masuk"
                 :"transfer_out".equals(type)?"Transfer keluar":DriverWalletPresentation.title(type);
-        c.addView(text(title,15,"#0B3A78",true));
-        paymentBadge(c,item);
+        addReceiptHeading(c, item, title);
         c.addView(referenceText(grouped?item.optString("order_reference"):reference));
-        c.addView(text(firstNonEmpty(item.optString("created_at"),"-"),11,"#64748B",false));
         c.addView(transactionDivider());
         if(grouped){
             c.addView(row("Kredit pada riwayat","+ "+rupiah(item.optDouble("wallet_credit")),"#16A34A",false));
@@ -370,30 +389,12 @@ public class DriverReceiptHistoryActivity extends Activity {
         }
         c.addView(row("Saldo setelah transaksi",rupiah(item.optDouble("balance_after",0)),"#0F172A",false));
 
-        LinearLayout footer = new LinearLayout(this);
-        footer.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
-        flp.setMargins(0, dp(12), 0, 0);
-        c.addView(footer, flp);
-        String badgeText = grouped ? "Rincian satu order" : appFee ? "Fee Aplikasi" : title;
-        String fill = incoming ? "#ECFDF5" : "#FFF7F7";
-        String stroke = incoming ? "#86EFAC" : "#FECACA";
-        String color = incoming ? "#047857" : "#DC2626";
-        TextView badge = text(badgeText, 12, color, true);
-        badge.setPadding(dp(10), dp(6), dp(10), dp(6));
-        badge.setBackground(roundStroke(fill, stroke, dp(16), 1));
-        footer.addView(badge, new LinearLayout.LayoutParams(0, -2, 1));
-        footer.addView(text("→", 24, "#0B7CFF", true));
+        addReceiptFooter(c, "Lihat rincian mutasi");
         return c;
     }
 
     private View transactionDivider() {
-        View divider = new View(this);
-        divider.setBackgroundColor(DriverThemeTokens.color(this, "#E2E8F0"));
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, dp(1));
-        dlp.setMargins(0, dp(12), 0, dp(10));
-        divider.setLayoutParams(dlp);
-        return divider;
+        return ui.line();
     }
 
     private void openDetail(JSONObject item) {
@@ -413,11 +414,11 @@ public class DriverReceiptHistoryActivity extends Activity {
     }
     private LinearLayout row(String label, String value, String valueColor, boolean big) {
         LinearLayout r = new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);
-        TextView l = text(label,big?14:12,"#334155",false);
+        TextView l = text(label,12,"#64748B",false);
         r.addView(l,new LinearLayout.LayoutParams(0,-2,1));
-        TextView v=text(value,big?16:14,valueColor,true);v.setGravity(Gravity.RIGHT);v.setPadding(dp(8),0,0,0);
-        r.addView(v,new LinearLayout.LayoutParams(0,-2,1));
-        r.setPadding(0,dp(5),0,dp(5));return r;
+        TextView v=text(value,big?14:13,valueColor,true);v.setGravity(Gravity.END);v.setPadding(dp(8),0,0,0);
+        r.addView(v,new LinearLayout.LayoutParams(-2,-2));
+        r.setPadding(0,dp(3),0,dp(3));return r;
     }
 
     private void renderEmpty(String icon, String title, String sub) {
@@ -468,11 +469,20 @@ public class DriverReceiptHistoryActivity extends Activity {
     }
     private String enc(String v) { try { return URLEncoder.encode(v == null ? "" : v, "UTF-8"); } catch (Exception e) { return ""; } }
     private void showInfo(String title, String msg) { try { PremiumDialogs.builder(this).setTitle(title).setMessage(msg).setPositiveButton("OK", null).show(); } catch (Exception ignored) {} }
-    private LinearLayout card() { LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setBackground(roundStroke("#FFFFFF", "#D7E6F8", dp(24), 1)); c.setElevation(dp(2)); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, 0, 0, dp(10)); c.setLayoutParams(lp); return c; }
-    private TextView text(String s, int sp, String color, boolean bold) { TextView t = new TextView(this); t.setText(s); t.setTextSize(sp); t.setTextColor(DriverThemeTokens.color(this, color)); if (bold) t.setTypeface(Typeface.DEFAULT_BOLD); return t; }
-    private Button outlineButton(String s) { Button b = new Button(this); b.setText(s); b.setAllCaps(false); b.setTextColor(DriverThemeTokens.color(this, "#0B7CFF")); b.setTextSize(14); b.setTypeface(Typeface.DEFAULT_BOLD); b.setBackground(roundStroke("#FFFFFF", "#9DCAFF", dp(17), 1)); return b; }
-    private GradientDrawable roundStroke(String c, String s, int r, int w) { GradientDrawable g = new GradientDrawable(); g.setColor(DriverThemeTokens.color(this, c)); g.setCornerRadius(r); g.setStroke(dp(w), DriverThemeTokens.color(this, s)); return g; }
-    private GradientDrawable roundGradient(String a, String b, int r) { GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{DriverThemeTokens.color(this, a), DriverThemeTokens.color(this, b)}); g.setCornerRadius(r); return g; }
+    private LinearLayout card() {
+        LinearLayout card = ui.card();
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(9);
+        card.setLayoutParams(params);
+        return card;
+    }
+
+    private TextView text(String value, int size, String color, boolean bold) {
+        int ink = DriverThemeTokens.textColor(this, color);
+        if ("#16A34A".equals(color)) ink = ui.positiveInk();
+        if ("#DC2626".equals(color)) ink = ui.negativeInk();
+        return ui.text(value, size, ink, bold);
+    }
     private String rupiah(double v) { return "Rp " + NumberFormat.getNumberInstance(new Locale("id", "ID")).format((long) v); }
     private String firstNonEmpty(String... vals) { if (vals == null) return ""; for (String v: vals) if (v != null && v.trim().length() > 0 && !"null".equalsIgnoreCase(v.trim())) return v.trim(); return ""; }
     private int dp(int v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }

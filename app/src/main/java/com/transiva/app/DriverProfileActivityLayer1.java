@@ -1,25 +1,23 @@
 package com.transiva.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Bundle;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewOutlineProvider;
 import android.widget.Button;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.ScrollView;
+import android.widget.RatingBar;
 import android.widget.TextView;
 
 import com.transiva.app.driver.data.DriverApiClient;
-import com.transiva.app.driver.ui.DriverBottomNavigation;
 
 import org.json.JSONObject;
 
@@ -58,10 +56,8 @@ abstract class DriverProfileActivityLayer1 extends Activity {
     protected TextView balanceValue;
     protected TextView noteValue;
     protected TextView ratingValue;
-    protected TextView ratingCountValue;
-    protected TextView ratingStarsValue;
+    protected RatingBar ratingStars;
     protected TextView bpjsStatusValue;
-    protected TextView bpjsSummaryValue;
     protected TextView performanceModeValue;
     protected TextView performanceRecommendedValue;
     protected Button performanceAutoButton;
@@ -95,27 +91,22 @@ abstract class DriverProfileActivityLayer1 extends Activity {
 
         double driverRating = profile.optDouble("rating", 0);
         int ratingCount = profile.optInt("rating_count", profile.optInt("review_count", 0));
-        if (ratingValue != null) ratingValue.setText(String.format(Locale.US, "%.1f", driverRating));
-        if (ratingCountValue != null) {
-            ratingCountValue.setText(ratingCount > 0
-                    ? ratingCount + " penilaian customer"
-                    : "Belum ada penilaian");
-        }
-        if (ratingStarsValue != null) ratingStarsValue.setText(stars(driverRating));
+        bindRating(driverRating, ratingCount);
 
         boolean bpjsActive = readFlag(profile, "bpjs_active", "bpjs_is_active");
         if (bpjsStatusValue != null) {
             bpjsStatusValue.setText(bpjsActive ? "Aktif" : "Tidak Aktif");
-            bpjsStatusValue.setTextColor(Color.parseColor(bpjsActive ? "#0E9F4B" : "#C62828"));
-        }
-        if (bpjsSummaryValue != null) {
-            bpjsSummaryValue.setText(first(profile.optString("bpjs_number"), profile.optString("bpjs_no"), "Belum diisi"));
+            bpjsStatusValue.setTextColor(Color.parseColor(bpjsActive
+                    ? (DriverThemeTokens.isDark(this) ? "#86EFAC" : "#067647")
+                    : (DriverThemeTokens.isDark(this) ? "#FCA5A5" : "#B42318")));
         }
 
         boolean online = profile.optInt("is_online", 0) == 1;
         boolean busy = profile.optInt("is_busy", 0) == 1;
         onlineValue.setText(online ? "Online" : "Offline");
-        onlineValue.setTextColor(Color.parseColor(online ? "#0E9F4B" : "#64748B"));
+        onlineValue.setTextColor(online
+                ? Color.parseColor(DriverThemeTokens.isDark(this) ? "#86EFAC" : "#067647")
+                : DriverThemeTokens.textSecondary(this));
         busyValue.setText(busy ? "Sedang Menangani Order" : "Tersedia");
         onlineSinceValue.setText(formatDate(profile.optString("online_since")));
         lastOrderValue.setText(formatDate(profile.optString("last_order_at")));
@@ -125,7 +116,7 @@ abstract class DriverProfileActivityLayer1 extends Activity {
         locationValue.setText(latitude.isEmpty() || longitude.isEmpty() ? "-" : latitude + ", " + longitude);
 
         String accuracy = clean(profile.optString("location_accuracy"));
-        accuracyValue.setText(accuracy.isEmpty() ? "-" : accuracy + " meter");
+        accuracyValue.setText(accuracy.isEmpty() ? "-" : accuracy + " m");
         String speed = clean(profile.optString("location_speed"));
         speedValue.setText(speed.isEmpty() ? "-" : speed + " m/s");
 
@@ -219,11 +210,17 @@ abstract class DriverProfileActivityLayer1 extends Activity {
         return "#C96A05";
     }
 
-    protected String stars(double rating) {
-        int filled = (int) Math.round(Math.max(0, Math.min(5, rating)));
-        StringBuilder value = new StringBuilder(5);
-        for (int i = 1; i <= 5; i++) value.append(i <= filled ? '★' : '☆');
-        return value.toString();
+    private void bindRating(double rating, int count) {
+        if (ratingValue == null) return;
+        boolean hasRating = rating > 0 && rating <= 5;
+        String score = hasRating ? String.format(Locale.forLanguageTag("id-ID"), "%.1f", rating) : "—";
+        String reviews = count > 0 ? count + " penilaian" : "Belum ada penilaian";
+        SpannableString badge = new SpannableString(score + "\n" + reviews);
+        badge.setSpan(new android.text.style.RelativeSizeSpan(0.73f), badge.toString().indexOf('\n') + 1,
+                badge.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        ratingValue.setText(badge);
+        if (ratingStars != null) ratingStars.setRating(hasRating ? (float) rating : 0f);
+        ratingValue.setContentDescription(hasRating ? "Rating driver " + score + ", " + reviews : reviews);
     }
 
     protected String formatDate(String value) {
@@ -268,33 +265,29 @@ abstract class DriverProfileActivityLayer1 extends Activity {
     protected LinearLayout whiteCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(15), dp(15), dp(15), dp(15));
-        card.setBackground(roundStroke("#FFFFFF", "#E1EAF5", 18, 1));
-        card.setElevation(dp(1));
+        card.setPadding(dp(12), dp(8), dp(12), dp(6));
+        card.setBackground(roundStroke("#FFFFFF", "#D9E2EE", 15, 1));
         return card;
     }
 
-    protected View sectionTitle(String title, String subtitle) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(text(title, 16, "#0B3A78", true));
-        box.addView(text(subtitle, 10, "#718096", false));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(0, 0, 0, dp(9));
-        box.setLayoutParams(lp);
-        return box;
+    protected TextView sectionTitle(String title) {
+        TextView heading = text(title, 15, "#0B3A78", true);
+        heading.setPadding(0, dp(3), 0, dp(4));
+        return heading;
     }
 
     protected TextView addInfoRow(LinearLayout parent, String label, String value) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(11), 0, dp(10));
-        TextView left = text(label, 11, "#64748B", false);
+        row.setPadding(0, dp(5), 0, dp(5));
+        TextView left = text(label, 12, "#64748B", false);
         row.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView right = text(value, 11, "#0B3A78", true);
+        TextView right = text(value, 12, "#0B3A78", true);
         right.setGravity(Gravity.END);
-        right.setMaxWidth(dp(190));
-        row.addView(right);
+        right.setMaxWidth(dp(180));
+        LinearLayout.LayoutParams valueLp = new LinearLayout.LayoutParams(-2, -2);
+        valueLp.setMarginStart(dp(8));
+        row.addView(right, valueLp);
         parent.addView(row);
         return right;
     }
@@ -330,25 +323,14 @@ abstract class DriverProfileActivityLayer1 extends Activity {
     protected TextView badge(String value, String background, String color) {
         TextView badge = text(value, 9, color, true);
         badge.setGravity(Gravity.CENTER);
-        badge.setPadding(dp(9), dp(5), dp(9), dp(5));
+        badge.setPadding(dp(8), dp(4), dp(8), dp(4));
         badge.setBackground(round(background, 14));
         return badge;
     }
 
-    protected Button dangerButton(String value) {
-        Button button = new Button(this);
-        button.setText(value);
-        button.setAllCaps(false);
-        button.setTextSize(13);
-        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        button.setTextColor(Color.WHITE);
-        button.setBackground(gradient("#EF4444", "#DC2626", 14));
-        return button;
-    }
-
     protected LinearLayout.LayoutParams sectionLp() {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(0, dp(14), 0, 0);
+        lp.setMargins(0, dp(8), 0, 0);
         return lp;
     }
 
@@ -364,14 +346,14 @@ abstract class DriverProfileActivityLayer1 extends Activity {
 
     protected GradientDrawable round(String fill, int radius) {
         GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(Color.parseColor(fill));
+        drawable.setColor(DriverThemeTokens.color(this, fill));
         drawable.setCornerRadius(dp(radius));
         return drawable;
     }
 
     protected GradientDrawable roundStroke(String fill, String stroke, int radius, int width) {
         GradientDrawable drawable = round(fill, radius);
-        drawable.setStroke(dp(width), Color.parseColor(stroke));
+        drawable.setStroke(dp(width), DriverThemeTokens.color(this, stroke));
         return drawable;
     }
 
@@ -440,7 +422,6 @@ abstract class DriverProfileActivityLayer1 extends Activity {
     protected abstract void applyPerformanceMode(DevicePerformanceProfile.UserMode mode);
     protected abstract void updatePerformanceCard();
     protected abstract void stylePerformanceButton(Button button, boolean active);
-    protected abstract View buildRatingCard();
     protected abstract View buildDriverInfoCard();
     protected abstract View buildStatusCard();
     protected abstract View buildBpjsCard();

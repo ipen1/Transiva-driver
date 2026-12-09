@@ -1,20 +1,21 @@
 package com.transiva.app;
 
-import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewOutlineProvider;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.RatingBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -23,33 +24,53 @@ import com.transiva.app.driver.ui.DriverBottomNavigation;
 
 import org.json.JSONObject;
 
-import java.text.NumberFormat;
-import java.util.Locale;
 public class DriverProfileActivity extends DriverProfileActivityLayer1 {
     private DriverUiScope uiScope;
-    private LinearLayout performanceOptions, accountDetails, locationDetails, documentDetails;
-    private ScrollView profileScroll;
-    private boolean hasProfile;
-    private boolean expandedPerformance, expandedAccount, expandedLocation, expandedDocuments;
+    private final DriverPremiumUi ui = new DriverPremiumUi(this);
+    private View expandableRow(String label, int icon, View summary, LinearLayout details, int section) {
+        String key = "expanded_" + section;
+        LinearLayout row = actionRow();
+        addSectionIcon(row, icon);
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.addView(text(label, 14, "#0B3A78", true));
+        if (summary != null) {
+            summary.setPadding(0, dp(3), 0, 0);
+            labels.addView(summary);
+        }
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
 
-    private void toggle(LinearLayout target, boolean show) { if(target!=null) target.setVisibility(show?View.VISIBLE:View.GONE); }
-    private TextView expandLink(String label, LinearLayout target, int which) {
-        TextView link=text(label+"  ▾",12,"#0B7CFF",true);
-        link.setPadding(0,dp(9),0,dp(3));
-        link.setOnClickListener(v->{
-            boolean open=target.getVisibility()!=View.VISIBLE;
-            toggle(target,open);link.setText(label+(open?"  ▴":"  ▾"));
-            if(which==0)expandedPerformance=open;
-            if(which==1)expandedAccount=open;
-            if(which==2)expandedLocation=open;
-            if(which==3)expandedDocuments=open;
-            getPreferences(MODE_PRIVATE).edit().putBoolean("expanded_"+which,open).apply();
+        TextView arrow = text("", 17, "#0B7CFF", true);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(arrow);
+
+        boolean initial = getPreferences(MODE_PRIVATE).getBoolean(key, false);
+        showDetails(row, arrow, details, initial);
+        row.setOnClickListener(view -> {
+            boolean expanded = details.getVisibility() != View.VISIBLE;
+            showDetails(row, arrow, details, expanded);
+            getPreferences(MODE_PRIVATE).edit().putBoolean(key, expanded).apply();
+            row.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
         });
-        boolean initial=getPreferences(MODE_PRIVATE).getBoolean("expanded_"+which,false);
-        toggle(target,initial);link.setText(label+(initial?"  ▴":"  ▾"));
-        return link;
+        return row;
     }
 
+    private void showDetails(View row, TextView arrow, LinearLayout details, boolean expanded) {
+        details.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        arrow.setText(expanded ? "⌃" : "⌄");
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            row.setStateDescription(expanded ? "Diperluas" : "Diciutkan");
+        }
+    }
+
+    private LinearLayout actionRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinHeight(dp(48));
+        row.setFocusable(true);
+        row.setForeground(new RippleDrawable(ColorStateList.valueOf(0x220B7CFF), null, round("#FFFFFF", 10)));
+        return row;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -111,7 +132,7 @@ public class DriverProfileActivity extends DriverProfileActivityLayer1 {
         shell.setOrientation(LinearLayout.VERTICAL);
         page.addView(shell, new FrameLayout.LayoutParams(-1, -1));
 
-        ScrollView scroll = new ScrollView(this); profileScroll=scroll;
+        ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -123,13 +144,12 @@ public class DriverProfileActivity extends DriverProfileActivityLayer1 {
 
         content.addView(buildHeader());
         content.addView(buildIdentityCard(), sectionLp());
-        content.addView(buildPerformanceCard(), sectionLp());
-        content.addView(buildRatingCard(), sectionLp());
-        content.addView(buildDriverInfoCard(), sectionLp());
         content.addView(buildStatusCard(), sectionLp());
+        content.addView(buildPerformanceCard(), sectionLp());
+        content.addView(buildDriverInfoCard(), sectionLp());
         content.addView(buildBpjsCard(), sectionLp());
         content.addView(buildDocumentCard(), sectionLp());
-        content.addView(buildSecurityCard());
+        content.addView(buildSecurityCard(), sectionLp());
 
         shell.addView(
                 DriverBottomNavigation.build(this, DriverBottomNavigation.ActiveItem.PROFILE),
@@ -147,72 +167,106 @@ public class DriverProfileActivity extends DriverProfileActivityLayer1 {
     protected View buildHeader() {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), 0, dp(4), 0);
+        row.setBackground(ui.hero());
 
-        LinearLayout titleBox = new LinearLayout(this);
-        titleBox.setOrientation(LinearLayout.VERTICAL);
-        titleBox.addView(text("Akun Driver", 24, "#0B3A78", true));
-        titleBox.addView(text("Profil, kendaraan, dokumen, dan status kerja", 11, "#718096", false));
-        row.addView(titleBox, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(text("Akun Driver", 21, "#FFFFFF", true),
+                new LinearLayout.LayoutParams(0, -2, 1));
 
-        TextView refresh = text("↻", 25, "#0B7CFF", true);
+        TextView refresh = text("↻", 23, "#FFFFFF", true);
         refresh.setGravity(Gravity.CENTER);
-        refresh.setBackground(roundStroke("#FFFFFF", "#DCE8F6", 16, 1));
+        ui.ripple(refresh);
+        refresh.setContentDescription("Muat ulang profil");
+        refresh.setFocusable(true);
         refresh.setOnClickListener(view -> loadProfile());
-        row.addView(refresh, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        row.addView(refresh, new LinearLayout.LayoutParams(dp(48), dp(48)));
         return row;
     }
 
     protected View buildIdentityCard() {
-        LinearLayout card=new LinearLayout(this);
-        card.setOrientation(LinearLayout.HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(14),dp(13),dp(14),dp(13));
-        card.setBackground(gradient("#075EF4","#22A4FF",20));
-        FrameLayout frame=new FrameLayout(this);
-        frame.setBackground(roundStroke("#FFFFFF","#FFFFFF",40,2));
-        avatarView=new ImageView(this);avatarView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(12), dp(12), dp(10));
+        card.setBackground(ui.hero());
+
+        LinearLayout main = new LinearLayout(this);
+        main.setGravity(Gravity.CENTER_VERTICAL);
+        avatarView = new ImageView(this);
+        avatarView.setScaleType(ImageView.ScaleType.CENTER_CROP);
         avatarView.setImageResource(drawableOrFallback("ic_nav_profile"));
-        avatarView.setBackground(round("#EAF4FF",40));
+        avatarView.setBackground(round("#EAF4FF", 32));
         avatarView.setClipToOutline(true);
-        frame.addView(avatarView,new FrameLayout.LayoutParams(-1,-1));
-        card.addView(frame,new LinearLayout.LayoutParams(dp(70),dp(70)));
-        LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(0,-2,1);ilp.leftMargin=dp(12);
-        card.addView(info,ilp);
-        nameView=text(first(session.getName(),session.getUsername(),"Driver"),19,"#FFFFFF",true);
-        nameView.setSingleLine(false);info.addView(nameView);
-        usernameView=text("@"+first(session.getUsername(),"driver"),11,"#EAF5FF",false);
+        main.addView(avatarView, new LinearLayout.LayoutParams(dp(48), dp(48)));
+
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(0, -2, 1);
+        infoLp.setMarginStart(dp(10));
+        main.addView(info, infoLp);
+        nameView = text(first(session.getName(), session.getUsername(), "Driver"), 17, "#FFFFFF", true);
+        info.addView(nameView);
+        usernameView = text("@" + first(session.getUsername(), "driver"), 12, "#EAF5FF", false);
         info.addView(usernameView);
-        LinearLayout badges=new LinearLayout(this);badges.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(-1,-2);blp.topMargin=dp(6);
-        info.addView(badges,blp);
-        verificationBadge=badge("Memuat","#FFFFFF","#0B7CFF");badges.addView(verificationBadge);
-        driverTypeBadge=badge("Driver","#FFE08A","#5C3A00");
-        LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-2,-2);tlp.leftMargin=dp(5);
-        badges.addView(driverTypeBadge,tlp);
+
+        LinearLayout rating = new LinearLayout(this);
+        rating.setOrientation(LinearLayout.VERTICAL);
+        rating.setGravity(Gravity.CENTER);
+        rating.setPadding(dp(7), dp(5), dp(7), dp(5));
+        rating.setBackground(ui.surface(0x33001D50, Color.TRANSPARENT, 12));
+        ratingValue = text("—", 15, "#FFFFFF", true);
+        ratingValue.setGravity(Gravity.CENTER);
+        ratingValue.setContentDescription("Rating driver sedang dimuat");
+        rating.addView(ratingValue);
+        ratingStars = new RatingBar(this, null, android.R.attr.ratingBarStyleSmall);
+        ratingStars.setNumStars(5);
+        ratingStars.setStepSize(0.5f);
+        ratingStars.setIsIndicator(true);
+        ratingStars.setProgressTintList(ColorStateList.valueOf(0xFFFFD76D));
+        ratingStars.setSecondaryProgressTintList(ColorStateList.valueOf(0x88FFFFFF));
+        ratingStars.setProgressBackgroundTintList(ColorStateList.valueOf(0x88FFFFFF));
+        ratingStars.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        rating.addView(ratingStars, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams ratingLp = new LinearLayout.LayoutParams(-2, -2);
+        ratingLp.setMarginStart(dp(8));
+        main.addView(rating, ratingLp);
+        card.addView(main);
+
+        LinearLayout badges = new LinearLayout(this);
+        badges.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams badgesLp = new LinearLayout.LayoutParams(-1, -2);
+        badgesLp.topMargin = dp(8);
+        card.addView(badges, badgesLp);
+        verificationBadge = badge("Memuat", "#FFFFFF", "#0B3A78");
+        verificationBadge.setTextColor(Color.parseColor("#0B3A78"));
+        badges.addView(verificationBadge);
+        driverTypeBadge = badge("Driver", "#EAF5FF", "#0B3A78");
+        driverTypeBadge.setTextColor(Color.parseColor("#0B3A78"));
+        driverTypeBadge.setSingleLine(true);
+        driverTypeBadge.setEllipsize(TextUtils.TruncateAt.END);
+        driverTypeBadge.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams typeLp = new LinearLayout.LayoutParams(0, -2, 1);
+        typeLp.setMarginStart(dp(6));
+        badges.addView(driverTypeBadge, typeLp);
         return card;
     }
 
     protected View buildPerformanceCard() {
         LinearLayout card = whiteCard();
-        card.addView(sectionTitle("Performa Aplikasi", "Mode aktif dan rekomendasi perangkat"));
-
-        performanceModeValue = text("Mendeteksi perangkat…", 14, "#0B3A78", true);
-        card.addView(performanceModeValue);
-        performanceRecommendedValue = text("", 10, "#64748B", false);
-        LinearLayout.LayoutParams recLp = new LinearLayout.LayoutParams(-1, -2);
-        recLp.setMargins(0, dp(4), 0, dp(11));
-        card.addView(performanceRecommendedValue, recLp);
-
-        performanceOptions=new LinearLayout(this);
+        performanceModeValue = text("Mendeteksi perangkat…", 12, "#64748B", false);
+        LinearLayout performanceOptions = new LinearLayout(this);
         performanceOptions.setOrientation(LinearLayout.VERTICAL);
-        card.addView(expandLink("Ubah pengaturan",performanceOptions,0));
+        performanceRecommendedValue = text("", 12, "#64748B", false);
+        LinearLayout.LayoutParams recLp = new LinearLayout.LayoutParams(-1, -2);
+        recLp.bottomMargin = dp(8);
+        performanceOptions.addView(performanceRecommendedValue, recLp);
+        card.addView(expandableRow("Performa Aplikasi", android.R.drawable.ic_menu_manage, performanceModeValue, performanceOptions, 0));
         card.addView(performanceOptions);
         LinearLayout row1 = new LinearLayout(this);
         row1.setGravity(Gravity.CENTER_VERTICAL);
         performanceAutoButton = performanceButton("Auto");
         performanceLowButton = performanceButton("Low · Hemat baterai");
-        row1.addView(performanceAutoButton, new LinearLayout.LayoutParams(0, dp(46), 1));
-        LinearLayout.LayoutParams lowLp = new LinearLayout.LayoutParams(0, dp(46), 1);
+        row1.addView(performanceAutoButton, new LinearLayout.LayoutParams(0, dp(48), 1));
+        LinearLayout.LayoutParams lowLp = new LinearLayout.LayoutParams(0, dp(48), 1);
         lowLp.setMargins(dp(8), 0, 0, 0);
         row1.addView(performanceLowButton, lowLp);
         performanceOptions.addView(row1);
@@ -221,8 +275,8 @@ public class DriverProfileActivity extends DriverProfileActivityLayer1 {
         row2.setGravity(Gravity.CENTER_VERTICAL);
         performanceNormalButton = performanceButton("Normal");
         performanceHighButton = performanceButton("High");
-        row2.addView(performanceNormalButton, new LinearLayout.LayoutParams(0, dp(46), 1));
-        LinearLayout.LayoutParams highLp = new LinearLayout.LayoutParams(0, dp(46), 1);
+        row2.addView(performanceNormalButton, new LinearLayout.LayoutParams(0, dp(48), 1));
+        LinearLayout.LayoutParams highLp = new LinearLayout.LayoutParams(0, dp(48), 1);
         highLp.setMargins(dp(8), 0, 0, 0);
         row2.addView(performanceHighButton, highLp);
         LinearLayout.LayoutParams row2Lp = new LinearLayout.LayoutParams(-1, -2);
@@ -244,7 +298,7 @@ public class DriverProfileActivity extends DriverProfileActivityLayer1 {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextSize(10);
+        b.setTextSize(12);
         b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         b.setPadding(dp(5), 0, dp(5), 0);
         return b;
@@ -282,7 +336,7 @@ public class DriverProfileActivity extends DriverProfileActivityLayer1 {
         String activeLabel = selected == DevicePerformanceProfile.UserMode.AUTO
                 ? "Auto → " + DevicePerformanceProfile.title(recommended)
                 : DevicePerformanceProfile.title(selected);
-        performanceModeValue.setText("Aktif: " + activeLabel);
+        performanceModeValue.setText(activeLabel);
         performanceRecommendedValue.setText("Rekomendasi perangkat: " + DevicePerformanceProfile.title(recommended)
                  + " · target navigasi " + (NavigationCompatibilityProfile.resolve(this,"auto").visualFrameMs<=8?"60–120":"60") + " FPS · GPS " + effective.navigationGpsMs + " ms");
         stylePerformanceButton(performanceAutoButton, selected == DevicePerformanceProfile.UserMode.AUTO);
@@ -299,94 +353,81 @@ public class DriverProfileActivity extends DriverProfileActivityLayer1 {
                 : roundStroke("#F8FBFF", "#D7E6F8", 13, 1));
     }
 
-    protected View buildRatingCard() {
-        LinearLayout card = whiteCard();
-        card.addView(sectionTitle("Rating Driver", "Ulasan customer"));
-
-        LinearLayout summary = new LinearLayout(this);
-        summary.setGravity(Gravity.CENTER_VERTICAL);
-        summary.setPadding(dp(4), dp(8), dp(4), dp(8));
-
-        LinearLayout scoreBox = new LinearLayout(this);
-        scoreBox.setOrientation(LinearLayout.VERTICAL);
-        ratingValue = text("0.0", 25, "#0B3A78", true);
-        ratingValue.setGravity(Gravity.CENTER);
-        scoreBox.addView(ratingValue);
-        ratingCountValue = text("Belum ada penilaian", 10, "#718096", false);
-        ratingCountValue.setGravity(Gravity.CENTER);
-        scoreBox.addView(ratingCountValue);
-        summary.addView(scoreBox, new LinearLayout.LayoutParams(0, -2, 1));
-
-        ratingStarsValue = text("☆☆☆☆☆", 21, "#FFB300", true);
-        ratingStarsValue.setGravity(Gravity.CENTER);
-        summary.addView(ratingStarsValue, new LinearLayout.LayoutParams(0, -2, 1));
-        card.addView(summary);
-
-        TextView info = text("Rating diperbarui dari review TransRide, TransCar, TransFood, dan TransSend.", 9, "#718096", false);
-        info.setGravity(Gravity.CENTER);
-        info.setPadding(0, dp(8), 0, 0);
-        card.addView(info);
-        return card;
-    }
-
     protected View buildDriverInfoCard() {
-        LinearLayout card=whiteCard();
-        card.addView(sectionTitle("Informasi Driver","Identitas dan kendaraan"));
-        phoneValue=addInfoRow(card,"Nomor HP","-");
-        plateValue=addInfoRow(card,"Nomor Polisi","-");
-        statusValue=addInfoRow(card,"Verifikasi","-");
-        accountDetails=new LinearLayout(this);accountDetails.setOrientation(LinearLayout.VERTICAL);
-        emailValue=addInfoRow(accountDetails,"Email","-");
-        verifiedAtValue=addInfoRow(accountDetails,"Terverifikasi Sejak","-");
-        balanceValue=addInfoRow(accountDetails,"Saldo Driver","Rp0");
-        noteValue=addInfoRow(accountDetails,"Catatan Verifikasi","-");
-        card.addView(expandLink("Detail akun",accountDetails,1));
+        LinearLayout card = whiteCard();
+        plateValue = text("—", 12, "#64748B", false);
+        LinearLayout accountDetails = new LinearLayout(this);
+        accountDetails.setOrientation(LinearLayout.VERTICAL);
+        phoneValue = addInfoRow(accountDetails, "Nomor HP", "-");
+        statusValue = addInfoRow(accountDetails, "Verifikasi", "-");
+        emailValue = addInfoRow(accountDetails, "Email", "-");
+        verifiedAtValue = addInfoRow(accountDetails, "Terverifikasi Sejak", "-");
+        balanceValue = addInfoRow(accountDetails, "Saldo Driver", "Rp0");
+        noteValue = addInfoRow(accountDetails, "Catatan Verifikasi", "-");
+        card.addView(expandableRow("Informasi Driver", android.R.drawable.ic_menu_myplaces, plateValue, accountDetails, 1));
         card.addView(accountDetails);
         return card;
     }
+
     protected View buildStatusCard() {
-        LinearLayout card=whiteCard();
-        card.addView(sectionTitle("Status & Lokasi","Informasi operasional saat ini"));
-        onlineValue=addInfoRow(card,"Status","Offline");
-        busyValue=addInfoRow(card,"Ketersediaan","Tersedia");
-        accuracyValue=addInfoRow(card,"Akurasi GPS","-");
-        locationDetails=new LinearLayout(this);locationDetails.setOrientation(LinearLayout.VERTICAL);
-        onlineSinceValue=addInfoRow(locationDetails,"Online Sejak","-");
-        lastOrderValue=addInfoRow(locationDetails,"Order Terakhir","-");
-        locationValue=addInfoRow(locationDetails,"Koordinat","-");
-        speedValue=addInfoRow(locationDetails,"Kecepatan","-");
-        card.addView(expandLink("Detail lokasi",locationDetails,2));
+        LinearLayout card = whiteCard();
+        LinearLayout locationDetails = new LinearLayout(this);
+        locationDetails.setOrientation(LinearLayout.VERTICAL);
+        onlineSinceValue = addInfoRow(locationDetails, "Online Sejak", "-");
+        lastOrderValue = addInfoRow(locationDetails, "Order Terakhir", "-");
+        locationValue = addInfoRow(locationDetails, "Koordinat", "-");
+        speedValue = addInfoRow(locationDetails, "Kecepatan", "-");
+        card.addView(expandableRow("Status & Lokasi", R.drawable.ic_trip_correct_location, null, locationDetails, 2));
+
+        LinearLayout summary = new LinearLayout(this);
+        summary.setPadding(0, 0, 0, dp(8));
+        onlineValue = statusMetric(summary, "Status", "Offline");
+        busyValue = statusMetric(summary, "Ketersediaan", "Tersedia");
+        accuracyValue = statusMetric(summary, "Akurasi GPS", "—");
+        card.addView(summary);
         card.addView(locationDetails);
         return card;
     }
 
+    private TextView statusMetric(LinearLayout summary, String label, String initialValue) {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setPaddingRelative(0, 0, dp(5), 0);
+        TextView caption = text(label, 11, "#64748B", false);
+        caption.setPadding(0, 0, 0, dp(4));
+        column.addView(caption);
+        TextView value = text(initialValue, 12, "#0B3A78", true);
+        column.addView(value);
+        summary.addView(column, new LinearLayout.LayoutParams(0, -2, 1));
+        return value;
+    }
+
     protected View buildBpjsCard() {
         LinearLayout card = whiteCard();
-        card.setClickable(true);
-        card.setFocusable(true);
-        card.addView(sectionTitle("BPJS Ketenagakerjaan", "Status kepesertaan"));
-        bpjsStatusValue = addInfoRow(card, "Status Kepesertaan", "Tidak Aktif");
-        bpjsSummaryValue = text("Belum diisi",10,"#718096",false);
-        bpjsSummaryValue.setVisibility(View.GONE);card.addView(bpjsSummaryValue);
+        LinearLayout row = actionRow();
+        addSectionIcon(row, android.R.drawable.ic_lock_lock);
+        row.addView(text("BPJS Ketenagakerjaan", 14, "#0B3A78", true),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        bpjsStatusValue = text("—", 12, "#64748B", true);
+        bpjsStatusValue.setPaddingRelative(dp(5), 0, dp(8), 0);
+        row.addView(bpjsStatusValue);
+        row.addView(text("›", 19, "#0B7CFF", true));
 
-        TextView open = text("Lihat kartu & detail BPJS  ›", 11, "#0B7CFF", true);
-        open.setPadding(0, dp(13), 0, 0);
-        card.addView(open);
-
-        card.setOnClickListener(view -> {
+        row.setOnClickListener(view -> {
             Intent intent = new Intent(this, DriverBpjsActivity.class);
             if (latestProfile != null) {
                 intent.putExtra("bpjs_profile_json", latestProfile.toString());
             }
             startActivity(intent);
         });
+        card.addView(row);
         return card;
     }
 
     protected View buildDocumentCard() {
         LinearLayout card=whiteCard();
-        card.addView(sectionTitle("Kendaraan & Dokumen","Dokumen tersimpan di server"));
-        documentDetails=new LinearLayout(this);documentDetails.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout documentDetails = new LinearLayout(this);
+        documentDetails.setOrientation(LinearLayout.VERTICAL);
         LinearLayout images=new LinearLayout(this);images.setOrientation(LinearLayout.HORIZONTAL);
         ktpView=documentImage("Foto KTP");
         images.addView(documentBox(ktpView,"KTP"),documentLp(false));
@@ -395,21 +436,51 @@ public class DriverProfileActivity extends DriverProfileActivityLayer1 {
         documentDetails.addView(images);
         TextView hint=text("Ketuk foto untuk melihat ukuran penuh.",9,"#718096",false);
         documentDetails.addView(hint);
-        card.addView(expandLink("Lihat dokumen",documentDetails,3));
+        card.addView(expandableRow("Kendaraan & Dokumen", R.drawable.ic_trip_details, null, documentDetails, 3));
         card.addView(documentDetails);
         return card;
     }
 
+    private void addSectionIcon(LinearLayout row, int resource) {
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(resource);
+        icon.setColorFilter(ui.accentInk());
+        icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(22), dp(22));
+        params.setMarginEnd(dp(8));
+        row.addView(icon, params);
+    }
+
     protected View buildSecurityCard() {
         LinearLayout card = whiteCard();
-        card.addView(sectionTitle("Keamanan", "Kelola sesi aplikasi driver"));
-        Button diagnostics = dangerButton("Diagnostik Notifikasi");
-        diagnostics.setOnClickListener(view -> startActivity(new android.content.Intent(this,FcmRegistrationDiagnosticsActivity.class)));
-        card.addView(diagnostics,new LinearLayout.LayoutParams(-1,dp(50)));
-        Button logout = dangerButton("Keluar dari Akun");
+        card.addView(sectionTitle("Keamanan"));
+        TextView diagnostics = securityAction("Diagnostik Notifikasi", R.drawable.ic_notification_bell, false);
+        diagnostics.setOnClickListener(view -> startActivity(new Intent(this, FcmRegistrationDiagnosticsActivity.class)));
+        card.addView(diagnostics);
+        TextView logout = securityAction("Keluar dari Akun", android.R.drawable.ic_lock_power_off, true);
         logout.setOnClickListener(view -> confirmLogout());
-        card.addView(logout, new LinearLayout.LayoutParams(-1, dp(50)));
+        LinearLayout.LayoutParams logoutLp = new LinearLayout.LayoutParams(-1, -2);
+        logoutLp.topMargin = dp(4);
+        card.addView(logout, logoutLp);
         return card;
+    }
+
+    private TextView securityAction(String label, int icon, boolean destructive) {
+        boolean dark = DriverThemeTokens.isDark(this);
+        String dangerText = dark ? "#FCA5A5" : "#B42318";
+        TextView action = text(label, 13, destructive ? dangerText : "#0B3A78", true);
+        action.setMinHeight(dp(48));
+        action.setGravity(Gravity.CENTER_VERTICAL);
+        action.setFocusable(true);
+        action.setPaddingRelative(dp(10), dp(6), dp(10), dp(6));
+        action.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
+        action.setCompoundDrawablePadding(dp(8));
+        action.setCompoundDrawableTintList(ColorStateList.valueOf(action.getCurrentTextColor()));
+        String dangerFill = dark ? "#39222B" : "#FFF1F1";
+        action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x220B7CFF),
+                round(destructive ? dangerFill : "#F2F7FF", 10), null));
+        return action;
     }
 
     protected void loadProfile() {
