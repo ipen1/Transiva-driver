@@ -48,7 +48,7 @@ final class TransSimpelRoutePresentation {
             phaseTitle.setSpan(new android.text.style.ForegroundColorSpan(DriverThemeTokens.accent(host.activity)),0,1,0);
             host.routeTitle.setText(phaseTitle);
         } else host.routeTitle.setText(waiting ? "Pesanan dalam antrean" : "Rute Trans Simpel");
-        boolean canShowMap=ordered && (hasLocation(route.optJSONObject("pickup"))
+        boolean canShowMap=(ordered || editable || waiting) && (hasLocation(route.optJSONObject("pickup"))
                 || hasLocation(route.optJSONObject("delivery")) || hasLocation(route.optJSONObject("driver_position")));
         host.tripMenu.setVisibility(assigned?View.VISIBLE:View.GONE);
         host.mapToggle.setVisibility(canShowMap?View.VISIBLE:View.GONE);
@@ -88,7 +88,7 @@ final class TransSimpelRoutePresentation {
             boolean valid = place != null && NavigationTargetPolicy.valid(place.optDouble("lat"), place.optDouble("lng"));
             boolean current=valid && point.equals(navigation);
             View correct = actions.getChildAt(0);
-            boolean canCorrect=assigned && valid && host.canEditPoint("pickup".equals(point)
+            boolean canCorrect=(assigned || editable) && valid && host.canEditPoint("pickup".equals(point)
                     ? TransSimpelRoutePanel.PICKUP : TransSimpelRoutePanel.DELIVERY);
             correct.setVisibility(canCorrect?View.VISIBLE:View.GONE);
             correct.setEnabled(!host.busy);

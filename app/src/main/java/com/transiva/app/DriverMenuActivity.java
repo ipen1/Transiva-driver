@@ -5,6 +5,7 @@ import android.graphics.Color;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -12,12 +13,15 @@ import android.widget.Switch;
 import android.widget.TextView;
 
 import com.transiva.app.driver.domain.DriverDashboardState;
+import com.transiva.app.driver.data.DriverApiClient;
 import com.transiva.app.driver.ui.DriverBottomNavigation;
 import com.transiva.app.driver.ui.DriverPageTransition;
 
 /** Full-screen companion to the map dashboard, using the same dashboard data and actions. */
 public final class DriverMenuActivity extends DriverDashboardActivity {
     private TextView avatar;
+    private ImageView avatarPhoto;
+    private boolean photoRequested;
     private Switch foregroundOffers;
 
     @Override protected View buildScreen() {
@@ -80,6 +84,7 @@ public final class DriverMenuActivity extends DriverDashboardActivity {
     @Override protected void onResume() {
         super.onResume();
         if (foregroundOffers != null) DashboardOfferForeground.refreshSetting(this, foregroundOffers);
+        if (avatar!=null) updateAvatar(nameText.getText().toString());
     }
 
     @Override public void showDashboard(DriverDashboardState state) {
@@ -122,7 +127,14 @@ public final class DriverMenuActivity extends DriverDashboardActivity {
         avatar = text("", 24, "#FFFFFF", true);
         avatar.setGravity(Gravity.CENTER);
         avatar.setBackground(gradient("#005AD8", "#188EFF", dp(28)));
-        profile.addView(avatar, new LinearLayout.LayoutParams(dp(54), dp(54)));
+        FrameLayout badge=new FrameLayout(this);
+        badge.setBackground(gradient("#005AD8", "#188EFF", dp(28)));
+        badge.setClipToOutline(true);
+        badge.addView(avatar,new FrameLayout.LayoutParams(-1,-1));
+        avatarPhoto=new ImageView(this);
+        avatarPhoto.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        badge.addView(avatarPhoto,new FrameLayout.LayoutParams(-1,-1));
+        profile.addView(badge,new LinearLayout.LayoutParams(dp(54),dp(54)));
         LinearLayout copy = column();
         copy.setPadding(dp(11), 0, 0, 0);
         nameText = text(first(session.getName(), session.getUsername(), "Driver"), 22, "#0B3A78", true);
@@ -141,6 +153,28 @@ public final class DriverMenuActivity extends DriverDashboardActivity {
         String value = name.trim();
         avatar.setText(value.isEmpty() ? "D" : value.substring(0, value.offsetByCodePoints(0, 1))
                 .toUpperCase(java.util.Locale.ROOT));
+        String cached=DriverProfileMediaCache.resolve(this,session,"driver_photo",session.getDriverPhoto());
+        if (!cached.isEmpty()) showAvatarPhoto(cached);
+        else if (!photoRequested && dashboardScope!=null) {
+            photoRequested=dashboardScope.execute(() -> {
+                DriverApiClient api=new DriverApiClient(session);
+                try {
+                    org.json.JSONObject profile=api.get(DriverProfileActivityLayer1.PROFILE_ENDPOINT+System.currentTimeMillis()).body.optJSONObject("profile");
+                    if (profile!=null) dashboardScope.post(() -> showAvatarPhoto(DriverProfileMediaCache.resolve(
+                            this,session,"driver_photo",first(profile.optString("driver_photo"),profile.optString("profile_photo"),""))));
+                } catch (Exception ignored) {
+                    // The profile initial stays visible while no image is available.
+                } finally { api.shutdown(); }
+            });
+        }
+    }
+
+    private void showAvatarPhoto(String value) {
+        String url=DriverProfileMediaCache.absoluteUrl(value);
+        if (!url.isEmpty() && !url.equals(avatarPhoto.getTag())) {
+            avatarPhoto.setImageDrawable(null);
+            RemoteImageLoader.loadCenterCrop(avatarPhoto,url,0);
+        }
     }
 
     @Override protected void buildWalletAndPerformance() {

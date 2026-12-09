@@ -29,6 +29,14 @@ public final class DriverProfileMediaCache {
         return clean(prefs(c).getString(key, ""));
     }
 
+    static String absoluteUrl(String value) {
+        String path=clean(value);
+        if (path.isEmpty() || "null".equalsIgnoreCase(path)) return "";
+        if (path.startsWith("https://") || path.startsWith("http://")) return path;
+        while (path.startsWith("/")) path=path.substring(1);
+        return "https://transiva.my.id/" + (path.startsWith("uploads/")?"server/":"") + path;
+    }
+
     public static void clearFor(Context c, SessionManager session) {
         String prefix = userKey(session) + ":";
         SharedPreferences p = prefs(c);
@@ -37,5 +45,5 @@ public final class DriverProfileMediaCache {
         e.apply();
     }
 
-    private static String clean(String s) { return s == null ? "" : s.trim(); }
+    private static String clean(String s) { return s == null || "null".equalsIgnoreCase(s.trim()) ? "" : s.trim(); }
 }

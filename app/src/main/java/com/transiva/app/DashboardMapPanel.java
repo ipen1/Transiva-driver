@@ -102,8 +102,8 @@ final class DashboardMapPanel {
         FrameLayout.LayoutParams topParams = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
         topParams.setMargins(dp(12), dp(10), dp(12), 0);
         controls.addView(top, topParams);
-        FrameLayout.LayoutParams fcmParams=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
-        fcmParams.setMarginEnd(dp(12));
+        FrameLayout.LayoutParams fcmParams=new FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.START);
+        fcmParams.setMarginStart(dp(76));
         fcmParams.topMargin=dp(66);
         controls.addView(FcmReadinessBanner.create(host),fcmParams);
 

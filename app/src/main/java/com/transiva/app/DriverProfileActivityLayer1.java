@@ -147,22 +147,7 @@ abstract class DriverProfileActivityLayer1 extends Activity {
     }
 
     protected String absoluteUrl(String value) {
-        String clean = clean(value);
-        if (clean.isEmpty()) return "";
-        if (clean.startsWith("http://") || clean.startsWith("https://")) return clean;
-        while (clean.startsWith("/")) clean = clean.substring(1);
-
-        // Path foto driver dari API disimpan relatif sebagai uploads/drivers/....
-        // Folder fisiknya berada di public_html/server/uploads/drivers, jadi
-        // URL publik harus melewati /server/. Tetap dukung nilai lama yang
-        // sudah mengandung server/ agar tidak terjadi double prefix.
-        if (clean.startsWith("uploads/")) {
-            return "https://transiva.my.id/server/" + clean;
-        }
-        if (clean.startsWith("server/")) {
-            return "https://transiva.my.id/" + clean;
-        }
-        return "https://transiva.my.id/" + clean;
+        return DriverProfileMediaCache.absoluteUrl(value);
     }
 
     protected boolean readFlag(JSONObject object, String... keys) {

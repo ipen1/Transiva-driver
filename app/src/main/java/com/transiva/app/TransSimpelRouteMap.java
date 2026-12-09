@@ -168,12 +168,13 @@ final class TransSimpelRouteMap {
         }
         updateVehicleMarker(bounds,key);
         JSONObject ecosystem=route.optJSONObject("ecosystem");
-        org.json.JSONArray stops=ecosystem==null?null:ecosystem.optJSONArray("waypoints");
+        org.json.JSONArray stops=ecosystem==null?route.optJSONArray("stops"):ecosystem.optJSONArray("waypoints");
         StringBuilder stopKey=new StringBuilder();
         for (int index=0;stops!=null && index<stops.length();index++) {
             JSONObject waypoint=stops.optJSONObject(index);
             if (waypoint==null) continue;
-            double lat=waypoint.optDouble("latitude"),lng=waypoint.optDouble("longitude");
+            double lat=waypoint.optDouble("latitude",waypoint.optDouble("lat")),
+                    lng=waypoint.optDouble("longitude",waypoint.optDouble("lng"));
             if (!NavigationTargetPolicy.valid(lat,lng)) continue;
             com.google.android.gms.maps.model.LatLng position=new com.google.android.gms.maps.model.LatLng(lat,lng);
             stopKey.append(position);

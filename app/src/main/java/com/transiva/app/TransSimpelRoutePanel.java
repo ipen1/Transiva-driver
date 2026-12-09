@@ -337,7 +337,7 @@ final class TransSimpelRoutePanel {
 
     private void refresh() {
         if (active && !busy && available) {
-            try { send("get",new JSONObject().put("map_live",expanded && mapExpanded).put("map",route!=null && expanded && mapExpanded && routeMap.needsPath())); }
+            try { send("get",new JSONObject().put("map_live",expanded && mapExpanded).put("map",route!=null && route.optJSONObject("pickup")!=null && route.optJSONObject("delivery")!=null && expanded && mapExpanded && routeMap.needsPath())); }
             catch (org.json.JSONException ignored) { }
         }
     }

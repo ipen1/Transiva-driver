@@ -4,9 +4,8 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
 import android.view.View;
-import android.widget.TextView;
+import android.widget.ImageView;
 
 import org.json.JSONObject;
 
@@ -20,12 +19,10 @@ final class FcmReadinessBanner {
 
     static View create(DriverDashboardActivity host) {
         DriverPremiumUi ui = new DriverPremiumUi(host);
-        TextView badge = ui.text("●  FCM · Menyiapkan",13,DriverThemeTokens.textPrimary(host),true);
+        ImageView badge = ui.icon(R.drawable.ic_driver_fcm,DriverThemeTokens.accent(host));
+        badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        badge.setContentDescription("Status FCM sedang disiapkan");
         badge.setTag(TAG);
-        badge.setGravity(Gravity.CENTER_VERTICAL);
-        badge.setPaddingRelative(ui.dp(12),ui.dp(5),ui.dp(12),ui.dp(5));
-        badge.setMinHeight(ui.dp(38));
-        badge.setMaxWidth(ui.dp(208));
         badge.setElevation(ui.dp(4));
         ui.ripple(badge);
         badge.setOnClickListener(v -> host.startActivity(new Intent(host,FcmRegistrationDiagnosticsActivity.class)));
@@ -36,7 +33,7 @@ final class FcmReadinessBanner {
         if (!(host instanceof DriverDashboardActivity)) return;
         detach(host);
         View root = host.findViewById(android.R.id.content);
-        TextView badge = root == null ? null : root.findViewWithTag(TAG);
+        ImageView badge = root == null ? null : root.findViewWithTag(TAG);
         if (badge==null) return;
         Runnable task = new Runnable() {
             @Override public void run() {
@@ -54,7 +51,7 @@ final class FcmReadinessBanner {
         if (task!=null) MAIN.removeCallbacks(task);
     }
 
-    private static void update(Activity host,TextView badge) {
+    private static void update(Activity host,ImageView badge) {
         JSONObject state=FcmTokenCoordinator.diagnostics(host);
         boolean dark=DriverThemeTokens.isDark(host);
         boolean disabled=state.optBoolean("verification_build");
@@ -79,11 +76,10 @@ final class FcmReadinessBanner {
             ink=dark?0xffffd584:0xff754406;
             fill=dark?0xff403321:0xfffff5dc;
         }
-        String text="●  FCM · "+title;
-        if (text.contentEquals(badge.getText()) && badge.getBackground()!=null) return;
-        badge.setText(text);
-        badge.setTextColor(ink);
-        badge.setContentDescription("Status FCM: "+title+". Ketuk untuk membuka diagnostik notifikasi.");
+        String description="Status FCM: "+title+". Ketuk untuk membuka diagnostik notifikasi.";
+        if (description.contentEquals(badge.getContentDescription()) && badge.getBackground()!=null) return;
+        badge.setColorFilter(ink);
+        badge.setContentDescription(description);
         badge.setBackground(new DriverPremiumUi(host).surface(fill,0,12));
     }
 }
