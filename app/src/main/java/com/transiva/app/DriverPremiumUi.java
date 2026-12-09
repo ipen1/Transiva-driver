@@ -5,9 +5,11 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -29,7 +31,7 @@ final class DriverPremiumUi {
     }
 
     int accentInk() {
-        return DriverThemeTokens.isDark(context) ? Color.rgb(128, 184, 255) : Color.rgb(8, 82, 176);
+        return DriverThemeTokens.isDark(context) ? Color.rgb(128, 184, 255) : Color.rgb(6, 98, 211);
     }
 
     int positiveInk() {
@@ -61,29 +63,63 @@ final class DriverPremiumUi {
     LinearLayout card() {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(12), dp(10), dp(12), dp(10));
-        card.setBackground(surface(DriverThemeTokens.surface(context), DriverThemeTokens.border(context), 15));
+        card.setPadding(dp(12), dp(8), dp(12), dp(8));
+        card.setBackground(surface(DriverThemeTokens.surface(context), DriverThemeTokens.divider(context), 14));
         return card;
     }
 
     GradientDrawable hero() {
         GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.rgb(5, 100, 223), Color.rgb(9, 54, 155)});
+                new int[]{0xFF066FE8, 0xFF0057DA, 0xFF0739B2});
         bg.setCornerRadius(dp(18));
         return bg;
     }
 
+    TextView amount(String value, int size, int ink) {
+        TextView amount = text(value, size, ink, true);
+        RupiahGoldText.usePlainColor(amount);
+        return amount;
+    }
+
+    ImageView icon(int resource, int tint) {
+        ImageView icon = new ImageView(context);
+        icon.setImageResource(resource);
+        icon.setColorFilter(tint);
+        icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return icon;
+    }
+
     TextView chip(String label, boolean selected, boolean strong) {
-        int fill = selected && strong ? Color.rgb(6, 91, 210) : DriverThemeTokens.surfaceAlt(context);
+        int fill = selected && strong ? 0xFF076DE8 : DriverThemeTokens.surfaceAlt(context);
         int ink = selected && strong ? Color.WHITE : selected ? accentInk() : DriverThemeTokens.textPrimary(context);
         TextView chip = text(label, 12, ink, selected);
         chip.setGravity(Gravity.CENTER);
-        chip.setPadding(dp(9), dp(6), dp(9), dp(6));
-        chip.setMinHeight(dp(48));
+        chip.setMinHeight(dp(42));
         chip.setSelected(selected);
-        chip.setBackground(surface(fill, selected && !strong ? accentInk() : Color.TRANSPARENT, 12));
-        ripple(chip);
+        GradientDrawable pill = surface(fill, selected && !strong ? accentInk() : Color.TRANSPARENT, 16);
+        chip.setBackground(new RippleDrawable(ColorStateList.valueOf(0x260B7CFF),
+                new InsetDrawable(pill, 0, dp(5), 0, dp(5)), null));
+        chip.setPadding(dp(9), dp(6), dp(9), dp(6));
+        chip.setFocusable(true);
         return chip;
+    }
+
+    LinearLayout disclosure(String label, int leadingIcon) {
+        LinearLayout row = new LinearLayout(context);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(40));
+        if (leadingIcon != 0) {
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(18), dp(18));
+            iconParams.setMarginEnd(dp(8));
+            row.addView(icon(leadingIcon, accentInk()), iconParams);
+        }
+        TextView caption = text(label, 13, accentInk(), true);
+        row.addView(caption, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(icon(R.drawable.ic_driver_premium_next, accentInk()),
+                new LinearLayout.LayoutParams(dp(16), dp(16)));
+        ripple(row);
+        return row;
     }
 
     TextView paymentBadge(String method) {
@@ -118,7 +154,7 @@ final class DriverPremiumUi {
         View line = new View(context);
         line.setBackgroundColor(DriverThemeTokens.divider(context));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(1));
-        params.setMargins(0, dp(5), 0, dp(5));
+        params.setMargins(0, dp(4), 0, dp(4));
         line.setLayoutParams(params);
         return line;
     }

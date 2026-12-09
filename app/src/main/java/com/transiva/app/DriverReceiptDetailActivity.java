@@ -124,8 +124,8 @@ public class DriverReceiptDetailActivity extends Activity {
             LinearLayout net = sectionCard();
             net.setBackground(roundGradient("#086443", "#074936", dp(16)));
             net.addView(text("Pendapatan bersih driver", 12, "#D9FBE9", true));
-            TextView amount = text(rupiah(explicitNet ? num("driver_net") : Math.max(0, num("ongkir") - cuts)),
-                    28, "#FFFFFF", true);
+            TextView amount = ui.amount(rupiah(explicitNet ? num("driver_net") : Math.max(0, num("ongkir") - cuts)),
+                    28, Color.WHITE);
             amount.setPadding(0, dp(4), 0, 0);
             net.addView(amount);
             root.addView(net);
@@ -325,7 +325,7 @@ public class DriverReceiptDetailActivity extends Activity {
         else hero.setBackground(roundGradient("#AB251C", "#842019", dp(16)));
         hero.addView(text(title, 13, "#FFFFFF", true));
         String displayed = amount == 0 ? rupiah(0) : (incoming ? "+ " : "− ") + rupiah(Math.abs(amount));
-        TextView value = text(displayed, 27, "#FFFFFF", true);
+        TextView value = ui.amount(displayed, 27, Color.WHITE);
         value.setPadding(0, dp(4), 0, 0);
         hero.addView(value);
         root.addView(hero);
@@ -362,7 +362,7 @@ public class DriverReceiptDetailActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(4), 0, dp(4));
         row.addView(ui.text(label, 12, labelInk, total), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView amount = ui.text(value, total ? 16 : 13, valueInk, true);
+        TextView amount = ui.amount(value, total ? 16 : 13, valueInk);
         amount.setGravity(Gravity.END);
         amount.setMaxWidth(dp(180));
         amount.setTextIsSelectable(true);

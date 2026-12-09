@@ -3,11 +3,11 @@ package com.transiva.app;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -77,33 +77,37 @@ public class DriverActivityHistoryActivity extends Activity {
     private View buildScreen() {
         FrameLayout page = new FrameLayout(this); page.setBackgroundColor(DriverThemeTokens.background(this));
         LinearLayout shell = new LinearLayout(this); shell.setOrientation(LinearLayout.VERTICAL); page.addView(shell, new FrameLayout.LayoutParams(-1,-1));
+        TextView heading = text("Aktivitas", 22, "#0B3A78", true);
+        heading.setPadding(dp(14), dp(8), dp(14), dp(7));
+        shell.addView(heading);
         ScrollView scroll = new ScrollView(this); mainScroll=scroll; scroll.setFillViewport(true); shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(14),dp(14),dp(14),dp(24)); scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
-        content.addView(text("Aktivitas",24,"#0B3A78",true),sectionLp());
+        LinearLayout content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(14),dp(3),dp(14),dp(18)); scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
         LinearLayout hero=card();hero.setBackground(ui.hero());
-        hero.setPadding(dp(14),dp(12),dp(14),dp(12));
+        hero.setPadding(dp(12),dp(11),dp(12),dp(10));
         hero.addView(text("Pendapatan hari ini",12,"#EAF4FF",false));
-        todayEarning=text("Rp0",29,"#FFFFFF",true);hero.addView(todayEarning);
+        todayEarning=ui.amount("Rp0",28,Color.WHITE);
+        todayEarning.setPadding(0,dp(4),0,0);hero.addView(todayEarning);
         LinearLayout metrics=new LinearLayout(this);
         todayTrips=metric(metrics,"Trip hari ini");onlineTime=metric(metrics,"Waktu online");todayDistance=metric(metrics,"Jarak hari ini");
         hero.addView(metrics);content.addView(hero,sectionLp());
         LinearLayout stats = card();
         stats.setPadding(dp(12),0,dp(12),0);
-        TextView toggle = text("Statistik lainnya  ▾",14,"#0B3A78",true);
-        styleDisclosure(toggle);
+        LinearLayout toggle = ui.disclosure("Statistik lainnya", R.drawable.ic_driver_premium_stats);
         stats.addView(toggle);
+        toggle.getChildAt(toggle.getChildCount()-1).setRotation(90);
         extraStats=new LinearLayout(this);extraStats.setOrientation(LinearLayout.VERTICAL);extraStats.setVisibility(View.GONE);
         rating=stat(extraStats,"Rating");runningCount=stat(extraStats,"Total berjalan");
         finishedCount=stat(extraStats,"Total selesai");canceledCount=stat(extraStats,"Total dibatalkan");
-        stats.addView(extraStats);toggle.setOnClickListener(v->{boolean open=extraStats.getVisibility()!=View.VISIBLE;extraStats.setVisibility(open?View.VISIBLE:View.GONE);toggle.setText(open?"Statistik lainnya  ▴":"Statistik lainnya  ▾");});
+        stats.addView(extraStats);toggle.setOnClickListener(v->{boolean open=extraStats.getVisibility()!=View.VISIBLE;extraStats.setVisibility(open?View.VISIBLE:View.GONE);toggle.getChildAt(toggle.getChildCount()-1).setRotation(open ? -90 : 90);});
         content.addView(stats,sectionLp());
-        content.addView(text("Riwayat perjalanan",17,"#0B3A78",true));
+        content.addView(text("Riwayat perjalanan",18,"#0B3A78",true));
         filterRow=new LinearLayout(this);dateRow=new LinearLayout(this);
-        HorizontalScrollView fs=new HorizontalScrollView(this);fs.setHorizontalScrollBarEnabled(false);fs.addView(filterRow);content.addView(fs,sectionLp());
+        HorizontalScrollView fs=new HorizontalScrollView(this);fs.setHorizontalScrollBarEnabled(false);fs.addView(filterRow);content.addView(fs);
         HorizontalScrollView ds=new HorizontalScrollView(this);ds.setHorizontalScrollBarEnabled(false);
-        ds.setFillViewport(false);ds.addView(dateRow);content.addView(ds,sectionLp());buildFilters();
+        ds.setFillViewport(false);ds.addView(dateRow);content.addView(ds);buildFilters();
         ds.setContentDescription("Geser horizontal untuk memilih tanggal lainnya");
-        stateText=text("Menghubungkan ke database…",11,"#64748B",false);content.addView(stateText,sectionLp());
+        stateText=text("Memuat aktivitas…",11,"#64748B",false);
+        stateText.setPadding(0,dp(3),0,0);content.addView(stateText,sectionLp());
         progress=new ProgressBar(this);progress.setVisibility(View.GONE);content.addView(progress,new LinearLayout.LayoutParams(-1,dp(24)));
         listBox=new LinearLayout(this);listBox.setOrientation(LinearLayout.VERTICAL);content.addView(listBox);
         moreButton=text("Muat 10 aktivitas berikutnya  ↓",13,"#0B7CFF",true);moreButton.setGravity(Gravity.CENTER);moreButton.setPadding(dp(8),dp(12),dp(8),dp(12));moreButton.setVisibility(View.GONE);
@@ -138,12 +142,6 @@ public class DriverActivityHistoryActivity extends Activity {
         return chip;
     }
 
-    private void styleDisclosure(TextView toggle) {
-        toggle.setGravity(Gravity.CENTER_VERTICAL);
-        toggle.setMinHeight(dp(48));
-        ui.ripple(toggle);
-    }
-
     private void buildFilters(){
         filterRow.removeAllViews();dateRow.removeAllViews();
         for(String f:new String[]{"Semua","Berjalan","Selesai","Dibatalkan"}){
@@ -153,7 +151,7 @@ public class DriverActivityHistoryActivity extends Activity {
             TextView t=chip(f,f.equals(dateFilter),false);
             if ("Pilih tanggal".equals(f)) {
                 t.setText("");
-                t.setCompoundDrawablesRelativeWithIntrinsicBounds(android.R.drawable.ic_menu_my_calendar, 0, 0, 0);
+                t.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_driver_premium_calendar, 0, 0, 0);
                 t.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(ui.accentInk()));
                 t.setContentDescription("Pilih tanggal");
             }
@@ -262,16 +260,21 @@ public class DriverActivityHistoryActivity extends Activity {
         amounts.setGravity(Gravity.END);
         amounts.addView(ui.badge(status, ink, fill));
         double price = order.optDouble("driver_earning", order.optDouble("price", 0));
-        if (price > 0) amounts.addView(text(rupiah(price),15,"#0B3A78",true));
+        if (price > 0) {
+            TextView amount = ui.amount(rupiah(price), 15, DriverThemeTokens.textPrimary(this));
+            amount.setPadding(0, dp(3), 0, 0);
+            amounts.addView(amount);
+        }
         header.addView(amounts);
         card.addView(header);
 
-        card.addView(routeStop("◯", "Titik jemput", first(order.optString("pickup_address"), "—")));
-        card.addView(routeStop("●", "Tujuan", first(order.optString("destination_address"),order.optString("delivery_address"), "—")));
+        card.addView(routeStop(true, "Titik jemput", first(order.optString("pickup_address"), "—")));
+        card.addView(routeStop(false, "Tujuan", first(order.optString("destination_address"),order.optString("delivery_address"), "—")));
 
         card.addView(ui.line());
-        TextView toggle = text("Lihat detail  ›", 13, "#0B7CFF", true);
-        styleDisclosure(toggle);
+        LinearLayout toggle = ui.disclosure("Lihat detail", 0);
+        TextView detailLabel = (TextView) toggle.getChildAt(0);
+        View detailArrow = toggle.getChildAt(1);
         card.addView(toggle);
 
         LinearLayout detail = new LinearLayout(this);
@@ -285,19 +288,29 @@ public class DriverActivityHistoryActivity extends Activity {
         toggle.setOnClickListener(v -> {
             boolean open = detail.getVisibility() != View.VISIBLE;
             detail.setVisibility(open ? View.VISIBLE : View.GONE);
-            toggle.setText(open ? "Tutup detail  ⌃" : "Lihat detail  ›");
+            detailLabel.setText(open ? "Tutup detail" : "Lihat detail");
+            detailArrow.setRotation(open ? -90 : 0);
         });
         return card;
     }
 
-    private View routeStop(String dot, String label, String address) {
+    private View routeStop(boolean pickup, String label, String address) {
         LinearLayout stop = new LinearLayout(this);
         stop.setGravity(Gravity.TOP);
-        TextView marker = ui.text(dot, 13, ui.accentInk(), true);
-        marker.setGravity(Gravity.CENTER_HORIZONTAL);
-        marker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        stop.addView(marker, new LinearLayout.LayoutParams(dp(22), -2));
+        LinearLayout markers = new LinearLayout(this);
+        markers.setOrientation(LinearLayout.VERTICAL);
+        markers.setGravity(Gravity.CENTER_HORIZONTAL);
+        int resource = pickup ? R.drawable.ic_driver_premium_circle : R.drawable.ic_driver_premium_pin;
+        ImageView marker = ui.icon(resource, ui.accentInk());
+        markers.addView(marker, new LinearLayout.LayoutParams(dp(16), dp(16)));
+        if (pickup) {
+            View line = new View(this);
+            line.setBackgroundColor(DriverThemeTokens.border(this));
+            markers.addView(line, new LinearLayout.LayoutParams(dp(1), 0, 1));
+        }
+        stop.addView(markers, new LinearLayout.LayoutParams(dp(22), -1));
         TextView place = text(address, 12, "#0B3A78", false);
+        place.setPadding(0, dp(2), 0, dp(3));
         place.setContentDescription(label + ", " + address);
         stop.addView(place, new LinearLayout.LayoutParams(0, -2, 1));
         return stop;
@@ -305,8 +318,10 @@ public class DriverActivityHistoryActivity extends Activity {
 
     private View empty(String message){ LinearLayout c=card(); c.setGravity(Gravity.CENTER); TextView t=text(message,12,"#718096",false); t.setGravity(Gravity.CENTER); c.addView(t); return c; }
     private LinearLayout card(){ return ui.card(); }
-    private LinearLayout.LayoutParams sectionLp(){ LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.setMargins(0,0,0,dp(10)); return p; }
-    private TextView text(String s,int size,String color,boolean bold){ TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(DriverThemeTokens.textColor(this, color)); t.setTypeface(Typeface.DEFAULT,bold?Typeface.BOLD:Typeface.NORMAL); t.setPadding(0,dp(2),0,dp(2)); return t; }
+    private LinearLayout.LayoutParams sectionLp(){ LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.setMargins(0,0,0,dp(7)); return p; }
+    private TextView text(String value,int size,String color,boolean bold) {
+        return ui.text(value, size, DriverThemeTokens.textColor(this,color), bold);
+    }
     private String statusLabel(String s){ s=s.toLowerCase(Locale.US); if(s.contains("cancel"))return "Dibatalkan"; if(s.contains("finish")||s.contains("complete")||s.equals("done")||s.equals("delivered"))return "Selesai"; return "Berjalan"; }
     private String formatMinutes(int m){ if(m<60)return m+" mnt"; return (m/60)+"j "+(m%60)+"m"; }
     private String rupiah(double v){ return NumberFormat.getCurrencyInstance(new Locale("id","ID")).format(v).replace(",00",""); }

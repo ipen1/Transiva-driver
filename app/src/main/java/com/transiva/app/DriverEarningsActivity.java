@@ -163,9 +163,9 @@ public class DriverEarningsActivity extends DriverEarningsActivityLayer1 {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(14), dp(12), dp(14), dp(20));
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
-        content.addView(text("Transaksi", 24, "#0B3A78", true));
+        content.addView(text("Transaksi", 22, "#0B3A78", true));
         walletSync = text("Saldo terakhir • menunggu pembaruan", 12, "#64748B", false);
-        walletSync.setMinHeight(dp(44));
+        walletSync.setMinHeight(dp(34));
         walletSync.setGravity(Gravity.CENTER_VERTICAL);
         ui.ripple(walletSync);
         walletSync.setOnClickListener(v -> loadRealtimeWallet());
@@ -173,22 +173,22 @@ public class DriverEarningsActivity extends DriverEarningsActivityLayer1 {
 
         LinearLayout wallet = ui.card();
         wallet.setBackground(ui.hero());
-        wallet.setPadding(dp(14), dp(14), dp(14), dp(12));
+        wallet.setPadding(dp(14), dp(12), dp(14), dp(10));
         TextView balanceLabel = text("Saldo Driver", 13, "#EAF5FF", true);
-        balanceLabel.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_dashboard_wallet, 0, 0, 0);
+        balanceLabel.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_driver_premium_wallet, 0, 0, 0);
         balanceLabel.setCompoundDrawablePadding(dp(8));
         balanceLabel.setGravity(Gravity.CENTER_VERTICAL);
         wallet.addView(balanceLabel);
 
-        balanceText = text(rupiah(parseLong(session.getBalance())), 31, "#FFFFFF", true);
+        balanceText = ui.amount(rupiah(parseLong(session.getBalance())), 31, Color.WHITE);
         LinearLayout.LayoutParams balanceLp = new LinearLayout.LayoutParams(-1, -2);
-        balanceLp.setMargins(0, dp(5), 0, dp(12));
+        balanceLp.setMargins(0, dp(4), 0, dp(7));
         wallet.addView(balanceText, balanceLp);
 
         LinearLayout actions = new LinearLayout(this);
-        addWalletAction(ui, actions, "↓", "Deposit", DriverTopUpActivity.class);
-        addWalletAction(ui, actions, "↑", "Tarik Saldo", DriverWithdrawActivity.class);
-        addWalletAction(ui, actions, "→", "Transfer", DriverTransferActivity.class);
+        addWalletAction(ui, actions, R.drawable.ic_driver_premium_deposit, "Deposit", DriverTopUpActivity.class);
+        addWalletAction(ui, actions, R.drawable.ic_driver_premium_withdraw, "Tarik Saldo", DriverWithdrawActivity.class);
+        addWalletAction(ui, actions, R.drawable.ic_driver_premium_transfer, "Transfer", DriverTransferActivity.class);
         wallet.addView(actions);
         content.addView(wallet);
 
@@ -203,9 +203,9 @@ public class DriverEarningsActivity extends DriverEarningsActivityLayer1 {
         LinearLayout history = ui.card();
         history.setOrientation(LinearLayout.HORIZONTAL);
         history.setGravity(Gravity.CENTER_VERTICAL);
-        history.setMinimumHeight(dp(58));
+        history.setMinimumHeight(dp(54));
         ImageView receipt = new ImageView(this);
-        receipt.setImageResource(R.drawable.ic_trip_details);
+        receipt.setImageResource(R.drawable.ic_driver_premium_receipt);
         receipt.setColorFilter(ui.accentInk());
         receipt.setPadding(dp(7), dp(7), dp(7), dp(7));
         receipt.setBackground(ui.surface(DriverThemeTokens.surfaceAlt(this), Color.TRANSPARENT, 10));
@@ -220,7 +220,8 @@ public class DriverEarningsActivity extends DriverEarningsActivityLayer1 {
         TextView subtitle = text("Lihat mutasi dan bukti transaksi", 11, "#64748B", false);
         subtitle.setPadding(0, dp(3), 0, 0);
         labels.addView(subtitle);
-        history.addView(ui.text("›", 24, ui.accentInk(), true));
+        history.addView(ui.icon(R.drawable.ic_driver_premium_next, ui.accentInk()),
+                new LinearLayout.LayoutParams(dp(18),dp(18)));
         ui.ripple(history);
         history.setOnClickListener(v -> startActivity(new Intent(this, DriverReceiptHistoryActivity.class)));
         content.addView(history, sectionParams());
@@ -236,18 +237,23 @@ public class DriverEarningsActivity extends DriverEarningsActivityLayer1 {
         return params;
     }
 
-    private void addWalletAction(DriverPremiumUi ui, LinearLayout parent, String arrow,
+    private void addWalletAction(DriverPremiumUi ui, LinearLayout parent, int actionIcon,
                                  String label, Class<? extends Activity> destination) {
         LinearLayout action = new LinearLayout(this);
         action.setOrientation(LinearLayout.VERTICAL);
         action.setGravity(Gravity.CENTER);
         action.setPadding(dp(4), dp(4), dp(4), dp(4));
         action.setMinimumHeight(dp(58));
-        TextView icon = ui.text(arrow, 21, Color.WHITE, true);
-        icon.setGravity(Gravity.CENTER);
-        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        icon.setBackground(ui.surface(0x38FFFFFF, Color.TRANSPARENT, 10));
-        action.addView(icon, new LinearLayout.LayoutParams(dp(35), dp(32)));
+        if (parent.getChildCount() > 0) {
+            View divider = new View(this);
+            divider.setBackgroundColor(0x42FFFFFF);
+            LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(dp(1), dp(34));
+            dividerLp.gravity = Gravity.CENTER_VERTICAL;
+            parent.addView(divider, dividerLp);
+        }
+        ImageView icon = ui.icon(actionIcon, Color.WHITE);
+        icon.setBackground(ui.surface(0x38FFFFFF, Color.TRANSPARENT, 9));
+        action.addView(icon, new LinearLayout.LayoutParams(dp(34), dp(31)));
         TextView caption = text(label, 12, "#FFFFFF", true);
         caption.setPadding(0, dp(5), 0, 0);
         caption.setGravity(Gravity.CENTER);
@@ -267,7 +273,7 @@ public class DriverEarningsActivity extends DriverEarningsActivityLayer1 {
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         column.setPadding(dp(4), 0, dp(4), 0);
-        TextView amount = ui.text("Rp0", 14, ink, true);
+        TextView amount = ui.amount("Rp0", 14, ink);
         amount.setGravity(Gravity.CENTER);
         column.addView(amount);
         TextView caption = text(label, 11, "#64748B", false);

@@ -5,8 +5,6 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.text.SpannableString;
-import android.text.Spanned;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewOutlineProvider;
@@ -56,6 +54,7 @@ abstract class DriverProfileActivityLayer1 extends Activity {
     protected TextView balanceValue;
     protected TextView noteValue;
     protected TextView ratingValue;
+    protected TextView ratingCountValue;
     protected RatingBar ratingStars;
     protected TextView bpjsStatusValue;
     protected TextView performanceModeValue;
@@ -215,10 +214,8 @@ abstract class DriverProfileActivityLayer1 extends Activity {
         boolean hasRating = rating > 0 && rating <= 5;
         String score = hasRating ? String.format(Locale.forLanguageTag("id-ID"), "%.1f", rating) : "—";
         String reviews = count > 0 ? count + " penilaian" : "Belum ada penilaian";
-        SpannableString badge = new SpannableString(score + "\n" + reviews);
-        badge.setSpan(new android.text.style.RelativeSizeSpan(0.73f), badge.toString().indexOf('\n') + 1,
-                badge.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        ratingValue.setText(badge);
+        ratingValue.setText(score);
+        if (ratingCountValue != null) ratingCountValue.setText(reviews);
         if (ratingStars != null) ratingStars.setRating(hasRating ? (float) rating : 0f);
         ratingValue.setContentDescription(hasRating ? "Rating driver " + score + ", " + reviews : reviews);
     }
@@ -265,8 +262,8 @@ abstract class DriverProfileActivityLayer1 extends Activity {
     protected LinearLayout whiteCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(12), dp(8), dp(12), dp(6));
-        card.setBackground(roundStroke("#FFFFFF", "#D9E2EE", 15, 1));
+        card.setPadding(dp(12), dp(3), dp(12), dp(3));
+        card.setBackground(roundStroke("#FFFFFF", "#E3EAF4", 14, 1));
         return card;
     }
 
@@ -330,7 +327,7 @@ abstract class DriverProfileActivityLayer1 extends Activity {
 
     protected LinearLayout.LayoutParams sectionLp() {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(0, dp(8), 0, 0);
+        lp.setMargins(0, dp(6), 0, 0);
         return lp;
     }
 
