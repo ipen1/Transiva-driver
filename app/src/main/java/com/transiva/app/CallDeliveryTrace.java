@@ -90,9 +90,20 @@ final class CallDeliveryTrace {
     static JSONArray json(String s){try{return new JSONArray(s);}catch(Exception bad){return new JSONArray();}}
     static JSONArray tail(JSONArray a,int start)throws JSONException{JSONArray b=new JSONArray();for(int i=start;i<a.length();i++)b.put(a.get(i));return b;}
     static String value(Map<String,String>d,String k){String v=d.get(k);return v==null?"":v.trim();}
+    static int pendingForSession(Context context) {
+        FcmTokenCoordinator.Owner owner=FcmTokenCoordinator.owner(context);
+        if (owner==null) return 0;
+        JSONArray queue=json(prefs(context).getString("pending","[]"));
+        int count=0;
+        for (int i=0;i<queue.length();i++) {
+            JSONObject entry=queue.optJSONObject(i);
+            if (entry!=null && owner.session.equals(entry.optString("owner"))) count++;
+        }
+        return count;
+    }
     static String report(Context c){
         FcmTokenCoordinator.Owner current=FcmTokenCoordinator.owner(c);String owner=current==null?"":current.session;
-        android.content.SharedPreferences p=prefs(c);StringBuilder out=new StringBuilder();JSONArray h=json(p.getString("history","[]"));
+        android.content.SharedPreferences p=prefs(c);StringBuilder out=new StringBuilder();JSONArray h=!owner.isEmpty()&&owner.equals(p.getString("history_owner",""))?json(p.getString("history","[]")):new JSONArray();
         for(int i=0;i<h.length();i++)try{JSONObject e=h.getJSONObject(i);out.append(java.text.DateFormat.getTimeInstance().format(new Date(e.optLong("at")))).append(" ").append(e.optString("transport")).append(" / ").append(e.optString("stage"));if(!e.optString("reason").isEmpty())out.append(" (").append(e.optString("reason")).append(")");out.append("\n");}catch(Exception ignored){}
         int pending=0;JSONArray queue=json(p.getString("pending","[]"));for(int i=0;i<queue.length();i++)if(owner.equals(queue.optJSONObject(i)==null?"":queue.optJSONObject(i).optString("owner")))pending++;
         out.append("Receipt tertunda: ").append(pending).append("\nReceipt terkirim terakhir: ");

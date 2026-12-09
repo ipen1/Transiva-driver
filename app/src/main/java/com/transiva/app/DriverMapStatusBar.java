@@ -17,15 +17,28 @@ final class DriverMapStatusBar {
     private final DriverDashboardActivity host;
     private final TextView status;
     private final TextView balance;
-    private final android.widget.ImageView walletIcon;
+    private final android.widget.ImageView walletIcon, avatar;
     private final TextView warning;
     private ValueAnimator pulse;
     private boolean resumed;
     private boolean ready;
     private boolean critical;
+    private boolean avatarRequested;
 
     DriverMapStatusBar(DriverDashboardActivity host, LinearLayout row) {
         this.host = host;
+        DriverPremiumUi ui=new DriverPremiumUi(host);
+        avatar=new android.widget.ImageView(host);
+        avatar.setBackground(ui.surface(DriverThemeTokens.surfaceAlt(host),0,50));
+        avatar.setClipToOutline(true);
+        avatar.setImageResource(android.R.drawable.ic_menu_myplaces);
+        android.widget.FrameLayout avatarFrame=ui.avatarFrame(avatar);
+        avatarFrame.setContentDescription("Buka Akun Driver");
+        avatarFrame.setOnClickListener(v->host.startActivity(new android.content.Intent(host,DriverProfileActivity.class)));
+        LinearLayout.LayoutParams avatarSize=new LinearLayout.LayoutParams(dp(29),dp(29));
+        avatarSize.setMarginEnd(dp(6));
+        row.addView(avatarFrame,avatarSize);
+        bindAvatar();
         TextView title = host.text("Transiva Driver", 16, "#0B3A78", true);
         title.setTextColor(DriverThemeTokens.textPrimary(host));
         title.setMaxLines(2);
@@ -66,6 +79,19 @@ final class DriverMapStatusBar {
         row.addView(status, new LinearLayout.LayoutParams(-2, dp(44)));
     }
 
+    private void bindAvatar() {
+        String media=DriverProfileMediaCache.resolve(host,host.session,"driver_photo",host.session.getDriverPhoto());
+        if (!media.isEmpty()) showAvatar(media);
+        else if (!avatarRequested && host.dashboardScope!=null) {
+            avatarRequested=DriverProfileMediaCache.fetchAvatar(host,host.session,host.dashboardScope,this::showAvatar);
+        }
+    }
+
+    private void showAvatar(String media) {
+        String url=DriverProfileMediaCache.absoluteUrl(media);
+        if (!url.isEmpty() && !url.equals(avatar.getTag())) RemoteImageLoader.loadCenterCrop(avatar,url,0);
+    }
+
     void present(boolean online, long amount) {
         ready = true;
         int color = online ? 0xff095cb9 : 0xffb42330;
@@ -98,6 +124,7 @@ final class DriverMapStatusBar {
     }
 
     void setResumed(boolean value) {
+        if (value) bindAvatar();
         resumed = value;
         updatePulse();
     }

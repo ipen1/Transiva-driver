@@ -24,7 +24,7 @@ final class TransSimpelRoutePresentation {
         JSONObject waitingState=assigned?route.optJSONObject("smart_waiting"):null;
         host.waitingSwitch.bind(waitingState);
         host.waitingText.bind(waitingState);
-        host.tripAction.setVisibility(assigned && !host.nextStep().isEmpty()?View.VISIBLE:View.GONE);
+        host.tripAction.setVisibility(assigned && !route.optBoolean("regular_trip") && !host.nextStep().isEmpty()?View.VISIBLE:View.GONE);
         JSONObject cancel=route.optJSONObject("food_cancel_request");
         boolean awaitingCancellation=cancel!=null && "pending".equals(cancel.optString("state"));
         host.tripAction.setEnabled(!host.busy && !host.cancellingFood);
@@ -51,11 +51,16 @@ final class TransSimpelRoutePresentation {
         boolean canShowMap=(ordered || editable || waiting) && (hasLocation(route.optJSONObject("pickup"))
                 || hasLocation(route.optJSONObject("delivery")) || hasLocation(route.optJSONObject("driver_position")));
         host.tripMenu.setVisibility(assigned?View.VISIBLE:View.GONE);
+        JSONObject target=TransSimpelNextPoint.point(route,navigation);
+        boolean canNavigate=target!=null && NavigationTargetPolicy.valid(
+                target.optDouble(navigation.startsWith("waypoint_")?"latitude":"lat"),
+                target.optDouble(navigation.startsWith("waypoint_")?"longitude":"lng"));
+        host.quickNav.setVisibility(canNavigate?View.VISIBLE:View.GONE);
         host.mapToggle.setVisibility(canShowMap?View.VISIBLE:View.GONE);
         host.mapToggle.setText(host.mapExpanded?"Tutup peta":"Buka peta");
         if (canShowMap && host.expanded && host.mapExpanded) host.routeMap.render(route);
         else host.routeMap.removeMap();
-        host.briefButton.setVisibility(host.tivaBrief!=null || (route!=null && "ordered".equals(route.optString("state"))) ? View.VISIBLE : View.GONE);
+        host.briefButton.setVisibility(host.tivaBrief!=null || ordered && !route.optBoolean("regular_trip") ? View.VISIBLE : View.GONE);
         host.briefButton.setText("shop".equals(host.kind())?"Belanja":"food".equals(host.kind())?"Menu":"Detail");
         if (awaitingCancellation) host.routeTitle.append("\nPembatalan sedang diperiksa toko");
         if ("food".equals(host.kind()) && !route.optString("merchant_status").isEmpty()) {

@@ -54,13 +54,14 @@ import java.util.Date;
 import java.util.Locale;
 public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
     @Override protected boolean isSimpelRoom() {
-        return simpelPanel!=null || super.isSimpelRoom();
+        return super.isSimpelRoom() || "Trans Simpel".equalsIgnoreCase(orderType);
     }
 
     private TransSimpelRoutePanel simpelPanel;
     private LinearLayout chatRoot,chatHeader;
     private View routeAnchor;
     private boolean chatResumed;
+    private String routeContact="";
 
     @Override protected void onResume() {
         super.onResume();
@@ -93,7 +94,8 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
         if(!chatScope.alive()){finish();return;}
         readIntent();
         String simpelId=TransSimpelRoutePanel.contactId(orderId,roomId);
-        if (!simpelId.isEmpty()) {
+        if (!readOnly && (!simpelId.isEmpty() || !orderId.isEmpty())) {
+            routeContact=simpelId;
             simpelPanel=new TransSimpelRoutePanel(this,simpelId,orderId,orderSource);
             simpelPanel.restore(savedInstanceState);
         }
@@ -121,23 +123,40 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
     }
 
     @Override protected void handleResponse(JSONObject response, boolean reset) {
+        String previousStatus=orderStatus;
         super.handleResponse(response, reset);
-        if (simpelPanel!=null || !response.optBoolean("success")
-                || !"Trans Simpel".equals(response.optString("service_type"))) return;
-
-        String contact=TransSimpelRoutePanel.contactId(orderId,roomId);
-        simpelPanel=new TransSimpelRoutePanel(this,contact,
-                response.optString("simpel_order_id",orderId),response.optString("simpel_source",orderSource));
-        attachRoutePanel();
-        if (chatResumed) simpelPanel.resume();
+        if (readOnly) {
+            if (simpelPanel!=null) {
+                simpelPanel.close();
+                chatRoot.removeView(simpelPanel.view());
+                simpelPanel=null;
+            }
+            return;
+        }
+        if (!response.optBoolean("success")) return;
+        String contact=TransSimpelRoutePanel.contactId(first(response.optString("simpel_order_id"),orderId),roomId);
+        if (!contact.isEmpty() && !contact.equals(routeContact)) {
+            if (simpelPanel!=null) {
+                simpelPanel.close();
+                chatRoot.removeView(simpelPanel.view());
+            }
+            simpelPanel=null;
+        }
+        if (simpelPanel==null) {
+            routeContact=contact;
+            simpelPanel=new TransSimpelRoutePanel(this,contact,
+                    first(response.optString("simpel_order_id"),orderId),first(response.optString("simpel_source"),orderSource));
+            attachRoutePanel();
+            if (chatResumed) simpelPanel.resume();
+        } else if (chatResumed && !previousStatus.equals(orderStatus)) simpelPanel.recheck();
     }
 
     private void attachRoutePanel() {
         if (simpelPanel==null || routeAnchor==null) return;
-        if (chatHeader!=null) chatChrome.styleSimpelBar(chatHeader);
+        if (chatHeader!=null && isSimpelRoom()) chatChrome.styleSimpelBar(chatHeader);
         chatRoot.setPadding(dp(8),dp(5),dp(8),dp(6));
         if (statusText!=null) statusText.setMaxLines(1);
-        if (inputCard!=null) chatChrome.styleSimpelComposer(inputCard);
+        if (inputCard!=null && isSimpelRoom()) chatChrome.styleSimpelComposer(inputCard);
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
         params.topMargin=dp(5);
         chatRoot.addView(simpelPanel.view(),chatRoot.indexOfChild(routeAnchor)+1,params);
@@ -169,6 +188,7 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
 
         orderSource = first(
                 getIntent().getStringExtra("order_source"),
+                getIntent().getStringExtra("source"),
                 "orders"
         );
         readOnly = getIntent().getBooleanExtra("read_only", false)
@@ -264,7 +284,7 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
         input.setHint("Ketik pesan…");
         chatChrome.addDraft(inputCard, input);
         chatChrome.addDraftActions(inputCard);
-        if (simpelPanel!=null) chatChrome.styleSimpelComposer(inputCard);
+        if (isSimpelRoom()) chatChrome.styleSimpelComposer(inputCard);
         voiceButton = chatChrome.voiceButton();
         setupVoiceRecorder();
         chatChrome.setComposerAvailable(!readOnly);

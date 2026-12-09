@@ -34,6 +34,8 @@ final class TransSimpelRoutePanel {
     final java.util.Map<String, LinearLayout> pointActions = new java.util.HashMap<>();
     boolean expanded = true;
     private int availablePanelHeight;
+    private View resizeParent;
+    private View.OnLayoutChangeListener resizeListener;
     final boolean dark;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable poll = this::refresh;
@@ -67,7 +69,7 @@ final class TransSimpelRoutePanel {
     private boolean available=true;
 
     final TextView routeTitle;
-    final Button mapToggle, tripMenu;
+    final Button mapToggle, tripMenu, quickNav;
     boolean mapExpanded=true;
     final TransSimpelRouteMap routeMap;
 
@@ -86,7 +88,7 @@ final class TransSimpelRoutePanel {
         });
         this.id = id;
         this.linkedOrder=linkedOrder;
-        this.linkedSource=linkedSource;
+        this.linkedSource=linkedSource!=null && linkedSource.toLowerCase(java.util.Locale.ROOT).contains("pickup")?"pickup_orders":"orders";
         network = new DriverUiScope(activity);
         session = new SessionManager(activity);
         view = new LinearLayout(activity);
@@ -154,6 +156,10 @@ final class TransSimpelRoutePanel {
         tripMenu=widgets.button("Menu lengkap",this::openTripMenu);
         tripMenu.setVisibility(View.GONE);
         routeTools.addView(tripMenu,new LinearLayout.LayoutParams(0,-2,1));
+        quickNav=widgets.button("Navigasi",()->{if(route!=null)navigate(TransSimpelNextPoint.target(route));});
+        quickNav.setVisibility(View.GONE);
+        widgets.styleToolbar(quickNav);
+        view.addView(quickNav,new LinearLayout.LayoutParams(-1,-2));
         routeMap = new TransSimpelRouteMap(activity, view, routeScroll, widgets);
         for (Button tool : new Button[]{briefButton,mapToggle,tripMenu}) {
             widgets.styleToolbar(tool);
@@ -164,7 +170,7 @@ final class TransSimpelRoutePanel {
         tripAction.setMaxWidth(dp(175));
         tripAction.setVisibility(View.GONE);
         shell.addView(heading,new LinearLayout.LayoutParams(-1,-2));
-        view.addView(routeTools,new LinearLayout.LayoutParams(-1,-2));
+        view.addView(routeTools,0,new LinearLayout.LayoutParams(-1,-2));
         shell.addView(routeScroll,new LinearLayout.LayoutParams(-1,-2));
 
         pickupAddress = widgets.addressLine("Jemput","pickup",view,pointActions,
@@ -238,20 +244,23 @@ final class TransSimpelRoutePanel {
     View view() { return panel; }
 
     void fitOnResize(View parent) {
-        parent.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+        resizeParent=parent;
+        resizeListener=(v,l,t,r,b,ol,ot,or,ob)->{
             if (availablePanelHeight!=b-t) {
                 availablePanelHeight=b-t;
                 routeMap.resize(availablePanelHeight);
                 routeScroll.requestLayout();
             }
-        });
+        };
+        parent.addOnLayoutChangeListener(resizeListener);
     }
 
     void resume() {
         active=true;
+        available=true;
         queueBadge.resume();
         routeMap.resume();
-        if (route!=null) render(route);
+        if (route!=null) render(route); else widgets.loadingRoute(panel,routeTitle,routeScroll,routeGrip);
         refresh();
     }
 
@@ -264,7 +273,7 @@ final class TransSimpelRoutePanel {
         main.removeCallbacks(poll);
     }
 
-    void close() { pause(); routeMap.removeMap(); network.close(); }
+    void close() { pause(); routeMap.removeMap(); network.close(); if (resizeParent!=null) resizeParent.removeOnLayoutChangeListener(resizeListener); }
 
     void restore(Bundle state) {
         if (state == null) return;
@@ -320,7 +329,7 @@ final class TransSimpelRoutePanel {
     }
 
     private String roomId() {
-        String room=activity.getIntent().getStringExtra("room_id");
+        String room=CallPeerIdentity.first(route==null?"":route.optString("chat_room_id"),activity.getIntent().getStringExtra("room_id"));
         return room!=null&&!room.isEmpty()?room:id.isEmpty()?"":"ROOM-"+id;
     }
 
@@ -335,6 +344,7 @@ final class TransSimpelRoutePanel {
         }
     }
 
+    void recheck() { available=true; refresh(); }
     private void refresh() {
         if (active && !busy && available) {
             try { send("get",new JSONObject().put("map_live",expanded && mapExpanded).put("map",route!=null && route.optJSONObject("pickup")!=null && route.optJSONObject("delivery")!=null && expanded && mapExpanded && routeMap.needsPath())); }
@@ -346,7 +356,7 @@ final class TransSimpelRoutePanel {
         int revision=update.optInt("revision");
         if (route!=null && revision<route.optInt("revision")) return;
         if (route!=null && !route.isNull("total") && update.isNull("total")) quotedRevision=-1;
-        route=update;
+        route=update; routeGrip.setEnabled(true); routeScroll.setVisibility(expanded?View.VISIBLE:View.GONE);
         presentation.render(route, revision);
     }
 
@@ -356,7 +366,7 @@ final class TransSimpelRoutePanel {
     }
 
     String kind() {
-        return tivaBrief==null?"":tivaBrief.optString("kind");
+        return tivaBrief!=null?tivaBrief.optString("kind"):route!=null && route.has("merchant_status")?"food":"";
     }
 
     private void calculateIfReady() {
@@ -458,7 +468,7 @@ final class TransSimpelRoutePanel {
                 JSONObject body=data==null?new JSONObject():data;
                 body.put("action",action).put("contact_id",id);
                 if ("get".equals(action) && id.isEmpty()) {
-                    body.put("order_id",linkedOrder).put("source",linkedSource);
+                    body.put("order_id",linkedOrder).put("source",linkedSource).put("trip_chat",true);
                 }
                 JSONObject reply=request(body);
                 if (!reply.optBoolean("success")) throw new IllegalStateException(reply.optString("message","Permintaan belum berhasil."));
@@ -477,8 +487,10 @@ final class TransSimpelRoutePanel {
         readingRoute=false;
         if (activity.isFinishing() || activity.isDestroyed()) return;
         if (reply!=null && !reply.optBoolean("available",true)) {
-            available=false;
+            available=!id.isEmpty();
             panel.setVisibility(View.GONE);
+            routeMap.removeMap();
+            if (active && available) main.postDelayed(poll,5000L);
             return;
         }
         boolean briefChanged=false;

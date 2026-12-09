@@ -10,6 +10,7 @@ import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -58,6 +59,16 @@ final class DriverPremiumUi {
         shape.setCornerRadius(dp(radius));
         if (stroke != Color.TRANSPARENT) shape.setStroke(dp(1), stroke);
         return shape;
+    }
+
+    FrameLayout avatarFrame(View photo) {
+        FrameLayout frame=new FrameLayout(context);
+        GradientDrawable ring=surface(0xFFF0F7FF,0xFF82B9F2,100);
+        ring.setShape(GradientDrawable.OVAL);
+        frame.setBackground(ring);
+        frame.setPadding(dp(2),dp(2),dp(2),dp(2));
+        frame.addView(photo,new FrameLayout.LayoutParams(-1,-1));
+        return frame;
     }
 
     LinearLayout card() {

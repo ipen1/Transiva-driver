@@ -109,7 +109,7 @@ final class TransSimpelRouteMap {
         map.setClipToOutline(true);
         LinearLayout.LayoutParams mapSize=new LinearLayout.LayoutParams(-1,height);
         mapSize.bottomMargin=dp(3);
-        view.addView(map,1,mapSize);
+        view.addView(map,2,mapSize);
         lifecycle=new TripMapLifecycle();
         lifecycle.bind(map);
         lifecycle.start();

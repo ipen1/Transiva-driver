@@ -21,6 +21,13 @@ final class TransSimpelRouteWidgets {
     private final Activity activity;
     private final boolean dark;
 
+    void loadingRoute(View panel,TextView title,View details,Button disclosure) {
+        panel.setVisibility(View.VISIBLE);
+        title.setText("Memuat rute perjalanan…");
+        details.setVisibility(View.GONE);
+        disclosure.setEnabled(false);
+    }
+
     TransSimpelRouteWidgets(Activity activity) {
         this.activity = activity;
         this.dark = DriverThemeTokens.isDark(activity);

@@ -52,6 +52,7 @@ public class DriverMerchantChatActivity extends Activity {
     private int lastId=0;
     private boolean loading=false,sending=false,stopped=false;
     private SessionManager session;
+    private TransSimpelRoutePanel routePanel;
 
     private final BroadcastReceiver chatPush = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -69,6 +70,11 @@ public class DriverMerchantChatActivity extends Activity {
         orderId=safe(getIntent().getStringExtra("order_id"));
         orderDbId=safe(getIntent().getStringExtra("order_db_id"));
         merchantName=first(getIntent().getStringExtra("merchant_name"),"Merchant");
+        String orderKey=first(orderId,orderDbId);
+        if (!orderKey.isEmpty()) {
+            routePanel=new TransSimpelRoutePanel(this,"",orderKey,"orders");
+            routePanel.restore(b);
+        }
         DriverSystemBars.setStatusBarColor(this, Color.parseColor("#0B7CFF"));
         build();
         if(orderId.isEmpty()&&orderDbId.isEmpty()){toast("ID order tidak ditemukan.");send.setEnabled(false);return;}
@@ -77,6 +83,7 @@ public class DriverMerchantChatActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         stopped=false;
+        if (routePanel!=null) routePanel.resume();
         if(hasWindowFocus()){focusedSince=android.os.SystemClock.elapsedRealtime();main.postDelayed(reportVisibleRead,1250);}
         ContextCompat.registerReceiver(this,chatPush,new IntentFilter(TransivaFirebaseService.ACTION_DRIVER_DATA_CHANGED),
                 ContextCompat.RECEIVER_NOT_EXPORTED);
@@ -85,10 +92,26 @@ public class DriverMerchantChatActivity extends Activity {
         main.postDelayed(refresh,WaveLoadGuard.jitter(DriverPollingCoordinator.interval(this, REFRESH_MS)));
     }
     @Override protected void onPause(){
+        if (routePanel!=null) routePanel.pause();
         stopped=true;focusedSince=0;main.removeCallbacks(reportVisibleRead);
         main.removeCallbacks(refresh);
         unregisterReceiver(chatPush);
         super.onPause();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (routePanel!=null) routePanel.save(out);
+    }
+
+    @Override protected void onDestroy() {
+        if (routePanel!=null) routePanel.close();
+        super.onDestroy();
+    }
+
+    @Override protected void onActivityResult(int request,int result,Intent data) {
+        if (routePanel!=null && routePanel.result(request,result,data)) return;
+        super.onActivityResult(request,result,data);
     }
 
     private void build(){
@@ -127,6 +150,11 @@ public class DriverMerchantChatActivity extends Activity {
         call.setOnClickListener(v->chooseCall());
         head.addView(call,new LinearLayout.LayoutParams(dp(48),dp(48)));
         page.addView(head);
+        if (routePanel!=null) {
+            page.addView(routePanel.view());
+            routePanel.fitOnResize(page);
+            DriverAppSettings.applyToView(this,routePanel.view());
+        }
 
         String[] templates={"Saya sudah sampai di resto","Pesanan sudah siap?","Saya tunggu di depan","Terima kasih"};
         quick=button("Pesan cepat  ▾",false);

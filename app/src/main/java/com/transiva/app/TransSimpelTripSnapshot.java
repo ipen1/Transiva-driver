@@ -15,9 +15,12 @@ final class TransSimpelTripSnapshot {
                 .put("restaurant_name",route.optString("merchant_name")).put("customer_note",route.optString("customer_note"))
                 .put("assignment_version",route.optString("assignment_version"))
                 .put("customer_received",route.optInt("customer_received")).put("price",route.optLong("total"))
-                .put("is_trans_simpel",1).put("ecosystem",route.optJSONObject("ecosystem"))
+                .put("is_trans_simpel",route.optBoolean("regular_trip")?0:1).put("ecosystem",route.optJSONObject("ecosystem"))
                 .put("smart_waiting",route.optJSONObject("smart_waiting"));
-        if (roomId!=null && !roomId.isEmpty()) order.put("room_id",roomId).put("simpel_room_id",roomId);
+        if (roomId!=null && !roomId.isEmpty()) {
+            order.put("room_id",roomId);
+            if (!route.optBoolean("regular_trip")) order.put("simpel_room_id",roomId);
+        }
         for (String name:new String[]{"pickup","delivery"}) {
             JSONObject point=route.optJSONObject(name);
             if (point!=null && NavigationTargetPolicy.valid(point.optDouble("lat"),point.optDouble("lng"))) {

@@ -195,7 +195,7 @@ public class DriverProfileActivity extends DriverProfileActivityLayer1 {
         avatarView.setImageResource(drawableOrFallback("ic_nav_profile"));
         avatarView.setBackground(round("#EAF4FF", 32));
         avatarView.setClipToOutline(true);
-        main.addView(avatarView, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        main.addView(ui.avatarFrame(avatarView), new LinearLayout.LayoutParams(dp(48), dp(48)));
 
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);

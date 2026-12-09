@@ -37,6 +37,23 @@ public final class DriverProfileMediaCache {
         return "https://transiva.my.id/" + (path.startsWith("uploads/")?"server/":"") + path;
     }
 
+    static boolean fetchAvatar(Context context,SessionManager session,DriverUiScope scope,
+                               java.util.function.Consumer<String> show) {
+        return scope.execute(()->{
+            com.transiva.app.driver.data.DriverApiClient api=new com.transiva.app.driver.data.DriverApiClient(session);
+            try {
+                org.json.JSONObject profile=api.get(DriverProfileActivityLayer1.PROFILE_ENDPOINT+System.currentTimeMillis())
+                        .body.optJSONObject("profile");
+                if (profile!=null) {
+                    String photo=CallPeerIdentity.first(profile.optString("driver_photo"),profile.optString("profile_photo"));
+                    scope.post(()->show.accept(resolve(context,session,"driver_photo",photo)));
+                }
+            } catch (Exception ignored) {
+                // Keep the existing placeholder if the profile request fails.
+            } finally { api.shutdown(); }
+        });
+    }
+
     public static void clearFor(Context c, SessionManager session) {
         String prefix = userKey(session) + ":";
         SharedPreferences p = prefs(c);

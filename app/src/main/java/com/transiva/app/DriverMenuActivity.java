@@ -13,7 +13,6 @@ import android.widget.Switch;
 import android.widget.TextView;
 
 import com.transiva.app.driver.domain.DriverDashboardState;
-import com.transiva.app.driver.data.DriverApiClient;
 import com.transiva.app.driver.ui.DriverBottomNavigation;
 import com.transiva.app.driver.ui.DriverPageTransition;
 
@@ -134,7 +133,7 @@ public final class DriverMenuActivity extends DriverDashboardActivity {
         avatarPhoto=new ImageView(this);
         avatarPhoto.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         badge.addView(avatarPhoto,new FrameLayout.LayoutParams(-1,-1));
-        profile.addView(badge,new LinearLayout.LayoutParams(dp(54),dp(54)));
+        profile.addView(new DriverPremiumUi(this).avatarFrame(badge),new LinearLayout.LayoutParams(dp(54),dp(54)));
         LinearLayout copy = column();
         copy.setPadding(dp(11), 0, 0, 0);
         nameText = text(first(session.getName(), session.getUsername(), "Driver"), 22, "#0B3A78", true);
@@ -156,16 +155,7 @@ public final class DriverMenuActivity extends DriverDashboardActivity {
         String cached=DriverProfileMediaCache.resolve(this,session,"driver_photo",session.getDriverPhoto());
         if (!cached.isEmpty()) showAvatarPhoto(cached);
         else if (!photoRequested && dashboardScope!=null) {
-            photoRequested=dashboardScope.execute(() -> {
-                DriverApiClient api=new DriverApiClient(session);
-                try {
-                    org.json.JSONObject profile=api.get(DriverProfileActivityLayer1.PROFILE_ENDPOINT+System.currentTimeMillis()).body.optJSONObject("profile");
-                    if (profile!=null) dashboardScope.post(() -> showAvatarPhoto(DriverProfileMediaCache.resolve(
-                            this,session,"driver_photo",first(profile.optString("driver_photo"),profile.optString("profile_photo"),""))));
-                } catch (Exception ignored) {
-                    // The profile initial stays visible while no image is available.
-                } finally { api.shutdown(); }
-            });
+            photoRequested=DriverProfileMediaCache.fetchAvatar(this,session,dashboardScope,this::showAvatarPhoto);
         }
     }
 
