@@ -66,7 +66,7 @@ public class DriverProfileActivity extends DriverProfileActivityLayer1 {
     private LinearLayout actionRow() {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinHeight(dp(48));
+        row.setMinimumHeight(dp(48));
         row.setFocusable(true);
         row.setForeground(new RippleDrawable(ColorStateList.valueOf(0x220B7CFF), null, round("#FFFFFF", 10)));
         return row;
