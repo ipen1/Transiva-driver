@@ -36,8 +36,8 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
     private TextView pickupLine, deliveryLine;
     private TripMapChatPreview chatPreview;
     private int premiumTop = -1, premiumBottom = -1;
-    private boolean mapFirstRide;
-    @Override protected boolean premiumRideTrip() { return mapFirstRide; }
+    private final TripMapLifecycle tripMapLifecycle = new TripMapLifecycle();
+    @Override protected boolean premiumRideTrip() { return order != null; }
     private View retainedMapSlot;
     private ScrollView premiumHeaderPanel;
     private View premiumDockPanel;
@@ -82,10 +82,8 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
             finish();
             return;
         }
-        if(order!=null)try{order.put("source",isPickupOrder()?"pickup_orders":"orders");if(!NavigationTargetPolicy.terminal(order)){session.put("current_order_source",isPickupOrder()?"pickup_orders":"orders");session.put("current_order_id",orderId());}}catch(org.json.JSONException e){NavigationDiagnostics.error(this,"TRIP_SOURCE_FAILED",e);}
+        if(order!=null)try{order.put("source",orderKind.equals("pickup")||isPickupOrder()?"pickup_orders":"orders");if(!NavigationTargetPolicy.terminal(order)){session.put("current_order_source",isPickupOrder()?"pickup_orders":"orders");session.put("current_order_id",orderId());}}catch(org.json.JSONException e){NavigationDiagnostics.error(this,"TRIP_SOURCE_FAILED",e);}
         actionSession = TripActionSession.get(this, order);
-        mapFirstRide = order != null
-                && (DeliveryTripPresentation.special(order) || isFoodOrder() || isRideService(order.optString("order_type")) || isRideService(order.optString("service_name")));
         queueBadge = new DriverTripQueueBadge(this);
         buildBase();
         if(order == null){ renderEmpty();
@@ -99,11 +97,11 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
             if(valid(lastDriverLat,lastDriverLng)) requestStableRoute(true);
         }, 250L);
     }
-    @Override protected void onStart(){super.onStart();try{if(mapView!=null)mapView.onStart();}catch(RuntimeException e){NavigationDiagnostics.error(this,"TRIP_MAP_START_FAILED",e);}}
-    @Override protected void onStop(){try{if(mapView!=null)mapView.onStop();}catch(RuntimeException e){NavigationDiagnostics.error(this,"TRIP_MAP_STOP_FAILED",e);}super.onStop();}
-    @Override protected void onResume(){ super.onResume(); adoptActionSession(); if(isFinishing())return; if(queueBadge!=null)queueBadge.resume(); NavigationDisplayPolicy.prefer(this,NavigationCompatibilityProfile.resolve(this,"auto").visualFrameMs); if(frameTelemetry==null)frameTelemetry=new NavigationFrameTelemetry(this,"trip");frameTelemetry.start(); if(tripLiveRoutes!=null)tripLiveRoutes.active(true); if(tripVehicleMotion!=null)tripVehicleMotion.active(true); realtimeTripRunning=true;if(orderSignal!=null)orderSignal.active(true);tripStateFresh=actionSession!=null&&actionSession.fresh();refreshButtons(); mainHandler.removeCallbacks(realtimeTripPoll); mainHandler.post(realtimeTripPoll); try{ if(mapView!=null) mapView.onResume(); }catch(Exception e){ TransivaDiagnostics.error(this,"order","TRIP_MAP_RESUME_FAILED",e); } if(order != null) startLocationWatch(); if(communicationController!=null) communicationController.onStart(); if(chatPreview!=null && itinerary.isShown())chatPreview.start(); }
-    @Override protected void onPause(){ if(queueBadge!=null)queueBadge.pause(); if(premiumLayout!=null){premiumLayout.detailsDrag.reset();premiumLayout.fare.dismiss();} if(chatPreview!=null)chatPreview.stop(); if(orderSignal!=null)orderSignal.active(false); if(frameTelemetry!=null)frameTelemetry.close(); if(tripLiveRoutes!=null)tripLiveRoutes.active(false); if(tripVehicleMotion!=null)tripVehicleMotion.active(false); tripStateFresh=false;tripSliding=false;tripTouchingMap=false;realtimeGeneration++;realtimeBusy=false;if(realtimeClient!=null)realtimeClient.shutdown(); destinationExtension.close(); realtimeTripRunning=false; mainHandler.removeCallbacks(realtimeTripPoll); if(communicationController!=null) communicationController.onStop(); stopLocationWatch(); try{ if(mapView!=null) mapView.onPause(); }catch(Exception e){ TransivaDiagnostics.error(this,"order","TRIP_MAP_PAUSE_FAILED",e); } super.onPause(); }
-    @Override protected void onDestroy(){ if(tripVehicleMotion!=null)tripVehicleMotion.close(); if(tripLiveRoutes!=null)tripLiveRoutes.close(); realtimeGeneration++;if(realtimeClient!=null)realtimeClient.shutdown(); tripRouteGeneration++; if(tripRequestOwner!=null)tripRequestOwner.close();if(tripRouteScope!=null)tripRouteScope.close(); if(communicationController!=null) communicationController.onStop(); stopLocationWatch(); try{ if(mapView != null) mapView.onDestroy(); }catch(Exception e){ TransivaDiagnostics.error(this,"order","TRIP_MAP_DESTROY_FAILED",e); } super.onDestroy(); }
+    @Override protected void onStart(){super.onStart();try{tripMapLifecycle.start();}catch(RuntimeException e){NavigationDiagnostics.error(this,"TRIP_MAP_START_FAILED",e);}}
+    @Override protected void onStop(){try{tripMapLifecycle.stop();}catch(RuntimeException e){NavigationDiagnostics.error(this,"TRIP_MAP_STOP_FAILED",e);}super.onStop();}
+    @Override protected void onResume(){ super.onResume(); adoptActionSession(); if(isFinishing())return; if(queueBadge!=null)queueBadge.resume(); NavigationDisplayPolicy.prefer(this,NavigationCompatibilityProfile.resolve(this,"auto").visualFrameMs); if(frameTelemetry==null)frameTelemetry=new NavigationFrameTelemetry(this,"trip");frameTelemetry.start(); if(tripLiveRoutes!=null)tripLiveRoutes.active(true); if(tripVehicleMotion!=null)tripVehicleMotion.active(true); realtimeTripRunning=true;if(orderSignal!=null)orderSignal.active(true);tripStateFresh=actionSession!=null&&actionSession.fresh();refreshButtons(); mainHandler.removeCallbacks(realtimeTripPoll); mainHandler.post(realtimeTripPoll); try{ tripMapLifecycle.resume(); }catch(Exception e){ TransivaDiagnostics.error(this,"order","TRIP_MAP_RESUME_FAILED",e); } if(order != null) startLocationWatch(); if(communicationController!=null) communicationController.onStart(); if(chatPreview!=null && itinerary.isShown())chatPreview.start(); }
+    @Override protected void onPause(){ if(queueBadge!=null)queueBadge.pause(); if(premiumLayout!=null){premiumLayout.detailsDrag.reset();premiumLayout.fare.dismiss();} if(chatPreview!=null)chatPreview.stop(); if(orderSignal!=null)orderSignal.active(false); if(frameTelemetry!=null)frameTelemetry.close(); if(tripLiveRoutes!=null)tripLiveRoutes.active(false); if(tripVehicleMotion!=null)tripVehicleMotion.active(false); tripStateFresh=false;tripSliding=false;tripTouchingMap=false;realtimeGeneration++;realtimeBusy=false;if(realtimeClient!=null)realtimeClient.shutdown(); destinationExtension.close(); realtimeTripRunning=false; mainHandler.removeCallbacks(realtimeTripPoll); if(communicationController!=null) communicationController.onStop(); stopLocationWatch(); try{ tripMapLifecycle.pause(); }catch(Exception e){ TransivaDiagnostics.error(this,"order","TRIP_MAP_PAUSE_FAILED",e); } super.onPause(); }
+    @Override protected void onDestroy(){ if(tripVehicleMotion!=null)tripVehicleMotion.close(); if(tripLiveRoutes!=null)tripLiveRoutes.close(); realtimeGeneration++;if(realtimeClient!=null)realtimeClient.shutdown(); tripRouteGeneration++; if(tripRequestOwner!=null)tripRequestOwner.close();if(tripRouteScope!=null)tripRouteScope.close(); if(communicationController!=null) communicationController.onStop(); stopLocationWatch(); try{ tripMapLifecycle.destroy(); }catch(Exception e){ TransivaDiagnostics.error(this,"order","TRIP_MAP_DESTROY_FAILED",e); } super.onDestroy(); }
     @Override public void onLowMemory(){ super.onLowMemory(); try{ if(mapView!=null) mapView.onLowMemory(); }catch(Exception ignored){ TransivaDiagnostics.error(this,"order","NON_FATAL_EXCEPTION",ignored); } }
     private void adoptActionSession() {
         if (actionSession == null || order == null) return;
@@ -183,7 +181,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
                             String signature=fresh.optString("status")+"|"+fresh.optString("assignment_version")+"|"+fresh.optString("customer_received")+"|"+fresh.optString("price")+"|"+NavigationTargetPolicy.revision(fresh)+"|"+fresh.optString("delivery_lat")+"|"+fresh.optString("delivery_lng")+"|"+String.valueOf(fresh.optJSONObject("ecosystem"))+"|"+String.valueOf(fresh.optJSONObject("destination_extension"))+"|"+String.valueOf(fresh.optJSONObject("extra_fare_request"))+"|"+fresh.optString("price_change_status")+"|"+waitingActionKey(fresh)+"|"+(routeSnapshot==null?"":routeSnapshot.optString("route_hash")+":"+routeSnapshot.optLong("version"))+(isFoodOrder()||DeliveryTripPresentation.special(order)?fresh.optString("note")+String.valueOf(fresh.optJSONObject("shopping_plan")):"");
                             JSONObject waiting=fresh.optJSONObject("smart_waiting");order.put("smart_waiting",waiting);bindWaiting(waiting);
                             if(signature.equals(realtimeSignature)){refreshButtons();return;}realtimeSignature=signature;
-                            order=fresh;saveActiveOrder();renderOrder();refreshButtons();requestStableRoute(false);
+                            order=TripActionSession.merge(order,fresh);saveActiveOrder();renderOrder();refreshButtons();requestStableRoute(false);
                             String next=status();if(NavigationTargetPolicy.terminal(order)){NavigationSessionStore.clear(this);NavigationGuidanceService.stop(this);DriverGuardianManager.invalidate(this);}
                         }
                         refreshButtons();
@@ -278,16 +276,11 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
             }
         }
         if(order != null){
-            orderKind = first(getIntent().getStringExtra("order_kind"), order.optString("order_kind"), order.optString("source"), order.optString("source_table"), order.optString("type"), pref("driver_active_order_kind"), "orders").toLowerCase(Locale.US);
+            orderKind = first(getIntent().getStringExtra("order_kind"), getIntent().getStringExtra("order_table"), order.optString("order_kind"), order.optString("source"), order.optString("source_table"), order.optString("type"), pref("driver_active_order_kind"), "orders").toLowerCase(Locale.US);
             orderKind = orderKind.contains("pickup") ? "pickup" : "order";
             driverType = resolveDriverTypeFromOrder();
             saveActiveOrder();
         }
-    }
-    static boolean isRideService(String raw) {
-        String name = raw.toLowerCase(Locale.US).replaceAll("[^a-z]", "");
-        return java.util.Arrays.asList("transride", "transbike", "transcar", "ride", "bike", "car")
-                .stream().anyMatch(type -> name.equals(type) || (type.startsWith("trans") && name.startsWith(type)));
     }
     protected void buildBase(){
         if (premiumRideTrip()) { buildPremiumBase(); return; }
@@ -331,6 +324,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         chatPreview = FoodTripChatFactory.trip(this, premiumMap, () -> order,
                 () -> premiumHeaderPanel.getBottom(), () -> premiumDockPanel.getTop() - dp(46));
         setContentView(premiumMap);
+        addMapCard();
         DriverAppSettings.apply(this);
     }
     void showPremiumDetails() {
@@ -404,10 +398,9 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         if(actionDock!=null)actionDock.removeAllViews();
         addLocationCard("Jemput", pickupAddress(), true);
         addLocationCard("Pengantaran", deliveryAddress(), false);
-        if(!"arrived_delivery".equals(status()) || extensionNeedsArrival())addMapCard();
+        if (!tripDetailsScreen()) addMapCard();
         if (tripDetailsScreen()) addFoodOrNoteCard();
         addActions();
-        if("arrived_delivery".equals(status()) && !extensionNeedsArrival())addMapCard();
         if (!tripDetailsScreen() && !premiumRideTrip()) {
             Button details = outline("Detail pesanan");
             details.setOnClickListener(v -> showPremiumDetails());
@@ -586,13 +579,13 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
             c.setPadding(0, 0, 0, 0);
             c.setElevation(0);
         } else c.addView(text("Peta perjalanan", 15, "#0B3A78", true));
+        try { MapsInitializer.initialize(getApplicationContext(), MapsInitializer.Renderer.LATEST, null); } catch (Throwable ignored) { TransivaDiagnostics.error(this,"order","NON_FATAL_EXCEPTION",ignored); }
         mapView = new MapView(this);
         mapView.onCreate(null);
-        try { MapsInitializer.initialize(getApplicationContext(), MapsInitializer.Renderer.LATEST, null); } catch (Throwable ignored) { TransivaDiagnostics.error(this,"order","NON_FATAL_EXCEPTION",ignored); }
         final MapView createdMapView=mapView;
-        mapView.getMapAsync(map -> {
+        com.google.android.gms.maps.OnMapReadyCallback configure=map -> {
+            if(isFinishing()||isDestroyed()||mapView!=createdMapView||mapReady)return;
             DriverGoogleMapStyle.apply(this, map);
-            if(isFinishing()||isDestroyed()||mapView!=createdMapView)return;
             googleMap = map; mapReady = true;
             TransivaMapLayers.install(createdMapView, map);
             if (premiumRideTrip()) {
@@ -616,7 +609,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
             applyPendingRoute();
             updateMap();
             if(pendingPickupRoutePoints.isEmpty()) requestStableRoute(true);
-        });
+        };
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, dp(214)); mp.setMargins(0,dp(6),0,0);
         NavigationGestureContainer mapFrame=new NavigationGestureContainer(this);mapFrame.interaction(value->tripInteraction(true,value));mapFrame.addView(mapView,new FrameLayout.LayoutParams(-1,-1));
         tripFollowButton=text("◎  Ikuti",14,"#FFFFFF",true);tripFollowButton.setGravity(Gravity.CENTER);tripFollowButton.setBackground(round("#146DE8",dp(24)));tripFollowButton.setElevation(dp(4));tripFollowButton.setContentDescription("Ikuti posisi kendaraan pada peta perjalanan");
@@ -641,14 +634,15 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
             premiumMap.addView(c, 0, new FrameLayout.LayoutParams(-1, -1));
         } else add(c,0,0,0,dp(12));
         c.addView(mapFrame, mp);
-        if(realtimeTripRunning){mapView.onStart();mapView.onResume();}
+        tripMapLifecycle.bind(createdMapView);
+        createdMapView.getMapAsync(configure);
     }
     protected void initNativeTripMarkers(){
         if(googleMap==null) return;
-        double pLat=coord("pickup_lat","user_lat"), pLng=coord("pickup_lng","user_lng");
-        double dLat=coord("delivery_lat","destination_lat"), dLng=coord("delivery_lng","destination_lng");
-        if(valid(pLat,pLng)){LatLng position=new LatLng(pLat,pLng);if(pickupMarker==null)pickupMarker=googleMap.addMarker(new MarkerOptions().position(position).title("Pickup").icon((isFoodOrder()||DeliveryTripPresentation.special(order)) ? BitmapDescriptorFactory.fromBitmap(FoodTripMarker.bitmap(this,true,DeliveryTripPresentation.kind(order))) : BitmapDescriptorFactory.defaultMarker(premiumRideTrip() ? BitmapDescriptorFactory.HUE_ORANGE : BitmapDescriptorFactory.HUE_RED)));else pickupMarker.setPosition(position);}else if(pickupMarker!=null){pickupMarker.remove();pickupMarker=null;}
-        if(valid(dLat,dLng)){LatLng position=new LatLng(dLat,dLng);if(deliveryMarker==null)deliveryMarker=googleMap.addMarker(new MarkerOptions().position(position).title("Tujuan Akhir").icon((isFoodOrder()||DeliveryTripPresentation.special(order)) ? BitmapDescriptorFactory.fromBitmap(FoodTripMarker.bitmap(this,false,DeliveryTripPresentation.kind(order))) : BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_GREEN)));else deliveryMarker.setPosition(position);}else if(deliveryMarker!=null){deliveryMarker.remove();deliveryMarker=null;}
+        NavigationTargetPolicy.Target pickup=NavigationTargetPolicy.endpoint(order,false),delivery=NavigationTargetPolicy.endpoint(order,true);
+        double pLat=pickup.lat, pLng=pickup.lng, dLat=delivery.lat, dLng=delivery.lng;
+        if(pickup.valid()){LatLng position=new LatLng(pLat,pLng);if(pickupMarker==null)pickupMarker=googleMap.addMarker(new MarkerOptions().position(position).title("Pickup").icon((isFoodOrder()||DeliveryTripPresentation.special(order)) ? BitmapDescriptorFactory.fromBitmap(FoodTripMarker.bitmap(this,true,DeliveryTripPresentation.kind(order))) : BitmapDescriptorFactory.defaultMarker(premiumRideTrip() ? BitmapDescriptorFactory.HUE_ORANGE : BitmapDescriptorFactory.HUE_RED)));else pickupMarker.setPosition(position);}else if(pickupMarker!=null){pickupMarker.remove();pickupMarker=null;}
+        if(delivery.valid()){LatLng position=new LatLng(dLat,dLng);if(deliveryMarker==null)deliveryMarker=googleMap.addMarker(new MarkerOptions().position(position).title("Tujuan Akhir").icon((isFoodOrder()||DeliveryTripPresentation.special(order)) ? BitmapDescriptorFactory.fromBitmap(FoodTripMarker.bitmap(this,false,DeliveryTripPresentation.kind(order))) : BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_GREEN)));else deliveryMarker.setPosition(position);}else if(deliveryMarker!=null){deliveryMarker.remove();deliveryMarker=null;}
         for(Marker m:waypointMarkers){ try{m.remove();}catch(Exception ignored){} } waypointMarkers.clear();
         DriverEcosystemFeatures eco=DriverEcosystemFeatures.from(order);
         for(int i=0;i<eco.waypoints.length();i++){ JSONObject w=eco.waypoints.optJSONObject(i); if(w==null)continue; double wl=w.optDouble("latitude",0),wn=w.optDouble("longitude",0); if(!valid(wl,wn))continue; int seq=w.optInt("sequence",i+1); String note=first(w.optString("note"),w.optString("address"),""); Marker m=googleMap.addMarker(new MarkerOptions().position(new LatLng(wl,wn)).title("Stop "+seq+(note.isEmpty()?"":" • "+note)).icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_ORANGE))); if(m!=null)waypointMarkers.add(m); }

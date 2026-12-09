@@ -171,13 +171,14 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
         });
         header.addView(more,new LinearLayout.LayoutParams(dp(70),dp(48)));
         Button correctLocation=DriverLocationProposal.actionButton(this);
+        if ("delivery".equals(DriverLocationProposal.pointFor(order))) correctLocation.setText("Perbaiki Tujuan");
         correctLocation.setVisibility(DriverLocationProposal.available(order)?View.VISIBLE:View.GONE);
         correctLocation.setOnClickListener(v->DriverLocationProposal.show(this,session,order,trustedArrivalFix(),false));
         if (tripDetailsScreen()) options.addView(correctLocation,btnLp(6));
         else if (!premiumRideTrip()) actionDock.addView(correctLocation,new LinearLayout.LayoutParams(-1,-2));
         Button addStop=outline("Tambah persinggahan");
         addStop.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_trip_add_stop,0,0,0);
-        addStop.setVisibility(DriverLocationProposal.canEditRoute(order) ? View.VISIBLE : View.GONE);
+        addStop.setVisibility(DriverLocationProposal.canAddStop(order) ? View.VISIBLE : View.GONE);
         styleDockAction(addStop, R.drawable.ic_trip_add_stop, false);
         addStop.setMinHeight(dp(48));
         addStop.setOnClickListener(v->DriverLocationProposal.show(this,session,order,trustedArrivalFix(),true));

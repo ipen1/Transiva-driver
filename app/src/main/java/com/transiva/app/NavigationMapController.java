@@ -39,7 +39,8 @@ public final class NavigationMapController {
     private boolean viewResumed;
     private boolean created;
     private boolean destroyed;
-    private boolean secondaryTried;
+    private boolean secondaryTried, secondaryPending;
+    private int styleGeneration;
 
     public NavigationMapController(Activity activity, FrameLayout root, NavigationRuntimeConfig config,
                                    NavigationCompatibilityProfile profile, Listener listener) {
@@ -81,7 +82,10 @@ public final class NavigationMapController {
                     m.getUiSettings().setScrollGesturesEnabled(true);
                     m.getUiSettings().setAttributionEnabled(false);
                     m.getUiSettings().setLogoEnabled(false);
-                    loadStyle(config.primaryStyle, false);
+                    if (secondaryPending) {
+                        secondaryPending=false;
+                        trySecondary("NAV_PRIMARY_STYLE_TIMEOUT",new IllegalStateException("Map did not become available before timeout"));
+                    } else loadStyle(config.primaryStyle, false);
                 } catch (Throwable t) {
                     trySecondary("NAV_STYLE_START_FAILED", t);
                 }
@@ -99,9 +103,10 @@ public final class NavigationMapController {
 
     private void loadStyle(String uri, boolean secondary) {
         if (map == null || destroyed || activity.isFinishing()) return;
+        final int generation=++styleGeneration;
         try {
             map.setStyle(new Style.Builder().fromUri(uri), style -> {
-                if (destroyed || activity.isFinishing()) return;
+                if (destroyed || activity.isFinishing() || generation!=styleGeneration) return;
                 if (DriverThemeTokens.isDark(activity)) {
                     try { NavigationNightStyle.apply(style); }
                     catch (RuntimeException failure) { NavigationDiagnostics.error(activity, "NAV_NIGHT_STYLE_FAILED", failure); }
@@ -117,6 +122,10 @@ public final class NavigationMapController {
 
     public void trySecondary(String stage, Throwable primaryError) {
         if (destroyed || activity.isFinishing()) return;
+        if (map==null) {
+            secondaryPending=true;
+            return;
+        }
         if (secondaryTried) {
             safeFailure(stage, primaryError);
             return;

@@ -49,8 +49,8 @@ final class DriverLocationProposal {
 
     static String pointFor(JSONObject order) {
         String status=DriverOrderStateMachine.normalize(order.optString("status"));
-        if ("taken".equals(status)) return "pickup";
-        if ("on_delivery".equals(status)) return "delivery";
+        if ("taken".equals(status) && !FoodTripPresentation.isFood(order)) return "pickup";
+        if ("taken".equals(status) || "arrived_pickup".equals(status) || "on_delivery".equals(status)) return "delivery";
         return "";
     }
 
@@ -123,13 +123,12 @@ final class DriverLocationProposal {
             return;
         }
 
-        double lat=order.optDouble(phase+"_lat",order.optDouble("pickup".equals(phase)?"user_lat":"destination_lat"));
-        double lng=order.optDouble(phase+"_lng",order.optDouble("pickup".equals(phase)?"user_lng":"destination_lng"));
-        if(!NavigationTargetPolicy.valid(lat,lng)){
+        NavigationTargetPolicy.Target initial=NavigationTargetPolicy.endpoint(order,"delivery".equals(phase));
+        if(!initial.valid()){
             message(activity,"Titik awal belum tersedia.");
             return;
         }
-        new Picker(activity,session,order,latest,kind,new LatLng(lat,lng)).show();
+        new Picker(activity,session,order,latest,kind,new LatLng(initial.lat,initial.lng)).show();
     }
 
     private static final class Picker {

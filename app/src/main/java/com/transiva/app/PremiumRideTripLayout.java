@@ -64,6 +64,10 @@ final class PremiumRideTripLayout {
                     : android.R.style.Theme_Material_Light_NoActionBar;
             android.widget.PopupMenu menu = new android.widget.PopupMenu(
                     new android.view.ContextThemeWrapper(host, style), more);
+            menu.getMenu().add("Buka menu lengkap").setOnMenuItemClickListener(item -> {
+                host.showPremiumDetails();
+                return true;
+            });
             menu.getMenu().add("Catatan pelanggan").setOnMenuItemClickListener(item -> {
                 host.showCustomerNote();
                 return true;

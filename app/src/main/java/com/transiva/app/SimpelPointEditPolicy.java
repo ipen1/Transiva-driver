@@ -12,14 +12,17 @@ final class SimpelPointEditPolicy {
         switch (point) {
             case "pickup":
                 String service = route.optString("order_type");
-                return "taken".equals(phase) && !"food".equalsIgnoreCase(service) && !"transfood".equalsIgnoreCase(service);
+                return "taken".equals(phase) && !route.has("merchant_status")
+                        && !"food".equalsIgnoreCase(service) && !"transfood".equalsIgnoreCase(service);
             case "delivery":
                 return "taken".equals(phase) || "arrived_pickup".equals(phase) || "on_delivery".equals(phase);
             case "stop":
                 JSONObject ecosystem = route.optJSONObject("ecosystem");
                 JSONArray stops = ecosystem == null ? null : ecosystem.optJSONArray("waypoints");
                 int count = stops == null ? 0 : stops.length();
-                return "on_delivery".equals(phase) && route.isNull("location_proposal")
+                return ("taken".equals(phase) || "arrived_pickup".equals(phase) || "on_delivery".equals(phase))
+                        && !"QRIS".equalsIgnoreCase(route.optString("payment_label"))
+                        && route.isNull("location_proposal")
                         && count < route.optInt("max_stops", 2);
             default:
                 return false;

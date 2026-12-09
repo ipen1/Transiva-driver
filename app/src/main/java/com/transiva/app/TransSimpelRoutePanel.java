@@ -67,7 +67,7 @@ final class TransSimpelRoutePanel {
     private boolean available=true;
 
     final TextView routeTitle;
-    final Button mapToggle;
+    final Button mapToggle, tripMenu;
     boolean mapExpanded=true;
     final TransSimpelRouteMap routeMap;
 
@@ -151,8 +151,11 @@ final class TransSimpelRoutePanel {
         });
         mapToggle.setVisibility(View.GONE);
         routeTools.addView(mapToggle,new LinearLayout.LayoutParams(0,-2,1));
+        tripMenu=widgets.button("Menu lengkap",this::openTripMenu);
+        tripMenu.setVisibility(View.GONE);
+        routeTools.addView(tripMenu,new LinearLayout.LayoutParams(0,-2,1));
         routeMap = new TransSimpelRouteMap(activity, view, routeScroll, widgets);
-        for (Button tool : new Button[]{briefButton,mapToggle}) {
+        for (Button tool : new Button[]{briefButton,mapToggle,tripMenu}) {
             widgets.styleToolbar(tool);
             tool.setMaxLines(2);
         }
@@ -306,17 +309,7 @@ final class TransSimpelRoutePanel {
         double lng = point.optDouble(key.startsWith("waypoint_")?"longitude":"lng");
         if (!NavigationTargetPolicy.valid(lat, lng)) return;
         try {
-            JSONObject order = new JSONObject()
-                    .put("id", route.optLong("order_db_id")).put("order_id", route.optString("order_id"))
-                    .put("source", route.optString("source")).put("status", route.optString("order_status"))
-                    .put("order_type", route.optString("order_type")).put("driver_type", route.optString("driver_type"))
-                    .put("restaurant_name", route.optString("merchant_name"))
-                    .put("price", route.optLong("total")).put("ecosystem", route.optJSONObject("ecosystem"));
-            for (String name : new String[]{"pickup", "delivery"}) {
-                JSONObject location = route.optJSONObject(name);
-                if (location != null) order.put(name + "_lat", location.optDouble("lat"))
-                        .put(name + "_lng", location.optDouble("lng")).put(name + "_address", location.optString("address"));
-            }
+            JSONObject order=TransSimpelTripSnapshot.from(route,roomId());
             activity.startActivity(new Intent(activity, DriverNavigationActivity.class)
                     .putExtra("order_json", order.toString()).putExtra("target", key)
                     .putExtra("trip_point", key).putExtra("target_lat", lat).putExtra("target_lng", lng));
@@ -326,9 +319,25 @@ final class TransSimpelRoutePanel {
         }
     }
 
+    private String roomId() {
+        String room=activity.getIntent().getStringExtra("room_id");
+        return room!=null&&!room.isEmpty()?room:id.isEmpty()?"":"ROOM-"+id;
+    }
+
+    private void openTripMenu() {
+        if (route==null || !route.optBoolean("driver_has_order") || tripEnded() || route.optString("order_id").isEmpty()) return;
+        try {
+            JSONObject order=TransSimpelTripSnapshot.from(route,roomId());
+            activity.startActivity(new Intent(activity,DriverTripActivity.class)
+                    .putExtra("order_json",order.toString()).putExtra("order_kind",route.optString("source")));
+        } catch (org.json.JSONException | android.content.ActivityNotFoundException error) {
+            notice("Menu lengkap belum dapat dibuka.");
+        }
+    }
+
     private void refresh() {
         if (active && !busy && available) {
-            try { send("get",new JSONObject().put("map_live",expanded && mapExpanded).put("map",expanded && mapExpanded && routeMap.needsPath())); }
+            try { send("get",new JSONObject().put("map_live",expanded && mapExpanded).put("map",route!=null && expanded && mapExpanded && routeMap.needsPath())); }
             catch (org.json.JSONException ignored) { }
         }
     }
@@ -481,6 +490,7 @@ final class TransSimpelRoutePanel {
                 briefButton.setVisibility(tivaBrief!=null?View.VISIBLE:View.GONE);
             }
         }
+        boolean firstRoute=route==null;
         JSONObject updated=reply==null?null:reply.optJSONObject("route");
         if (updated!=null && (!wasReading || briefChanged || !sameSelection(updated,route))) render(updated);
         else if (!wasReading && route!=null) render(route);
@@ -512,7 +522,7 @@ final class TransSimpelRoutePanel {
             calculateIfReady();
             if (!busy && (route==null || "accepted".equals(route.optString("state"))
                     || "waiting_driver".equals(route.optString("state"))
-                    || ("ordered".equals(route.optString("state")) && !tripEnded()))) main.postDelayed(poll,5000);
+                    || ("ordered".equals(route.optString("state")) && !tripEnded()))) main.postDelayed(poll,firstRoute && route!=null ? 250L : 5000L);
         }
     }
 

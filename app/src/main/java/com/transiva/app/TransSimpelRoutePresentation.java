@@ -48,7 +48,9 @@ final class TransSimpelRoutePresentation {
             phaseTitle.setSpan(new android.text.style.ForegroundColorSpan(DriverThemeTokens.accent(host.activity)),0,1,0);
             host.routeTitle.setText(phaseTitle);
         } else host.routeTitle.setText(waiting ? "Pesanan dalam antrean" : "Rute Trans Simpel");
-        boolean canShowMap=ordered && route.optJSONObject("pickup")!=null && route.optJSONObject("delivery")!=null;
+        boolean canShowMap=ordered && (hasLocation(route.optJSONObject("pickup"))
+                || hasLocation(route.optJSONObject("delivery")) || hasLocation(route.optJSONObject("driver_position")));
+        host.tripMenu.setVisibility(assigned?View.VISIBLE:View.GONE);
         host.mapToggle.setVisibility(canShowMap?View.VISIBLE:View.GONE);
         host.mapToggle.setText(host.mapExpanded?"Tutup peta":"Buka peta");
         if (canShowMap && host.expanded && host.mapExpanded) host.routeMap.render(route);
@@ -128,6 +130,10 @@ final class TransSimpelRoutePresentation {
         boolean both=route.optJSONObject("pickup")!=null && route.optJSONObject("delivery")!=null;
         host.quoteRetry.setVisibility(editable && both && amount==0 && host.quotedRevision==revision ? View.VISIBLE : View.GONE);
         host.quoteRetry.setEnabled(!host.busy);
+    }
+
+    private static boolean hasLocation(JSONObject point) {
+        return point!=null && NavigationTargetPolicy.valid(point.optDouble("lat"),point.optDouble("lng"));
     }
 
     static String stepLabel(String step) {

@@ -16,6 +16,7 @@ final class TransSimpelRouteMap {
     private JSONObject route;
     private int availablePanelHeight;
     private boolean active, mapExplored;
+    private TripMapLifecycle lifecycle;
     private com.google.android.gms.maps.MapView mapView;
     private com.google.android.gms.maps.GoogleMap googleMap;
     private String mapBoundsKey="";
@@ -57,18 +58,22 @@ final class TransSimpelRouteMap {
 
     void resume() {
         active = true;
-        if (mapView != null) mapView.onResume();
+        if (lifecycle!=null) {
+            lifecycle.start();
+            lifecycle.resume();
+            if (!mapExplored) fit();
+        }
     }
 
     void pause() {
-        if (active && mapView != null) mapView.onPause();
+        if (lifecycle!=null) lifecycle.stop();
         active = false;
     }
 
     void removeMap() {
         if(mapView==null)return;
-        if(active)mapView.onPause();
-        mapView.onStop();mapView.onDestroy();
+        lifecycle.destroy();
+        lifecycle=null;
         view.removeView(mapView);
         mapExplored=false;
         mapView=null;fitControl=null;googleMap=null;mapBoundsKey="";mapRouteKey="";mapPath=null;mapMarkers.clear();vehicleMarker=null;vehicleIcons.clear();mapLine=null;
@@ -82,6 +87,7 @@ final class TransSimpelRouteMap {
     }
 
     private void showMap() {
+        if(!active) return;
         if(mapView!=null){ paintMap(); return; }
         com.google.android.gms.maps.MapView map=new com.google.android.gms.maps.MapView(activity) {
             @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
@@ -104,8 +110,10 @@ final class TransSimpelRouteMap {
         LinearLayout.LayoutParams mapSize=new LinearLayout.LayoutParams(-1,height);
         mapSize.bottomMargin=dp(3);
         view.addView(map,1,mapSize);
-        map.onStart();
-        if(active)map.onResume();
+        lifecycle=new TripMapLifecycle();
+        lifecycle.bind(map);
+        lifecycle.start();
+        lifecycle.resume();
         map.getMapAsync(google->{
             if(mapView!=map || activity.isFinishing() || activity.isDestroyed())return;
             DriverGoogleMapStyle.apply(activity, google);
@@ -159,7 +167,6 @@ final class TransSimpelRouteMap {
                     .icon(com.google.android.gms.maps.model.BitmapDescriptorFactory.defaultMarker(colors[index]))));
         }
         updateVehicleMarker(bounds,key);
-        if (mapMarkers.isEmpty() && vehicleMarker==null) return;
         JSONObject ecosystem=route.optJSONObject("ecosystem");
         org.json.JSONArray stops=ecosystem==null?null:ecosystem.optJSONArray("waypoints");
         StringBuilder stopKey=new StringBuilder();
@@ -175,6 +182,7 @@ final class TransSimpelRouteMap {
                     .position(position).title("Singgah "+waypoint.optInt("sequence",index+1))
                     .icon(com.google.android.gms.maps.model.BitmapDescriptorFactory.defaultMarker(35f))));
         }
+        if (mapMarkers.isEmpty() && vehicleMarker==null) return;
         key.append(stopKey);
         String routeKey=String.valueOf(route.optJSONObject("pickup"))+"|"
                 +String.valueOf(route.optJSONObject("delivery"))+"|"+stopKey;

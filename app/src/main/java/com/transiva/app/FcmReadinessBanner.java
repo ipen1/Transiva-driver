@@ -1,42 +1,89 @@
 package com.transiva.app;
+
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
-import android.os.*;
-import android.view.*;
-import android.widget.*;
-import java.util.WeakHashMap;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.TextView;
+
 import org.json.JSONObject;
-/** Nonblocking dashboard status. It disappears after registration and notification permission are ready. */
+
+import java.util.WeakHashMap;
+
+/** Inline registration status. A server acknowledgement is scoped to the current session. */
 final class FcmReadinessBanner {
-    private static final WeakHashMap<Activity,State> STATES=new WeakHashMap<>();
-    private static final Handler MAIN=new Handler(Looper.getMainLooper());
-    static void attach(Activity a){
-        // Type checks survive R8 class renaming.
-        if(!(a instanceof DriverDashboardActivity))return;
-        detach(a);if(FcmTokenCoordinator.disabled())return;
-        View root=a.findViewById(android.R.id.content);if(!(root instanceof FrameLayout))return;
-        State state=new State(a,(FrameLayout)root);STATES.put(a,state);state.tick.run();
+    private static final String TAG = "dashboard_fcm_status";
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final WeakHashMap<Activity,Runnable> TICKS = new WeakHashMap<>();
+
+    static View create(DriverDashboardActivity host) {
+        DriverPremiumUi ui = new DriverPremiumUi(host);
+        TextView badge = ui.text("●  FCM · Menyiapkan",13,DriverThemeTokens.textPrimary(host),true);
+        badge.setTag(TAG);
+        badge.setGravity(Gravity.CENTER_VERTICAL);
+        badge.setPaddingRelative(ui.dp(12),ui.dp(5),ui.dp(12),ui.dp(5));
+        badge.setMinHeight(ui.dp(38));
+        badge.setMaxWidth(ui.dp(208));
+        badge.setElevation(ui.dp(4));
+        ui.ripple(badge);
+        badge.setOnClickListener(v -> host.startActivity(new Intent(host,FcmRegistrationDiagnosticsActivity.class)));
+        return badge;
     }
-    static void detach(Activity a){State s=STATES.remove(a);if(s!=null){MAIN.removeCallbacks(s.tick);s.root.removeView(s.label);}}
-    private static final class State {
-        final Activity a;final FrameLayout root;final TextView label;final Runnable tick;
-        State(Activity activity,FrameLayout parent){
-            a=activity;root=parent;label=new TextView(a);float d=a.getResources().getDisplayMetrics().density;
-            label.setTextColor(Color.rgb(16,61,105));label.setTextSize(14);label.setMaxLines(3);label.setPadding((int)(14*d),(int)(10*d),(int)(14*d),(int)(10*d));label.setElevation(6*d);
-            GradientDrawable bg=new GradientDrawable();bg.setColor(Color.rgb(232,245,255));bg.setCornerRadius(12*d);bg.setStroke((int)Math.max(1,d),Color.rgb(129,186,233));label.setBackground(bg);
-            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);lp.leftMargin=lp.rightMargin=(int)(12*d);lp.bottomMargin=(int)(88*d);
-            label.setLayoutParams(lp);label.setVisibility(View.GONE);root.addView(label);
-            label.setOnClickListener(v->a.startActivity(new Intent(a,FcmRegistrationDiagnosticsActivity.class)));
-            tick=new Runnable(){public void run(){
-                if(a.isFinishing()||a.isDestroyed())return;
-                JSONObject j=FcmTokenCoordinator.diagnostics(a);
-                boolean permission=CallDeliveryTrace.notificationBlockReason(a,IncomingCallNotifier.SILENT).isEmpty();
-                String text=CallDeliveryPolicy.readiness(j.optBoolean("session_ready"),j.optBoolean("current_session_acknowledged"),permission,j.optString("last_error"));
-                label.setText(text);label.setContentDescription(text);label.setVisibility(text.isEmpty()?View.GONE:View.VISIBLE);
-                MAIN.postDelayed(this,2000);
-            }};
+
+    static void attach(Activity host) {
+        if (!(host instanceof DriverDashboardActivity)) return;
+        detach(host);
+        View root = host.findViewById(android.R.id.content);
+        TextView badge = root == null ? null : root.findViewWithTag(TAG);
+        if (badge==null) return;
+        Runnable task = new Runnable() {
+            @Override public void run() {
+                if (host.isFinishing() || host.isDestroyed()) return;
+                update(host,badge);
+                MAIN.postDelayed(this,3000L);
+            }
+        };
+        TICKS.put(host,task);
+        task.run();
+    }
+
+    static void detach(Activity host) {
+        Runnable task = TICKS.remove(host);
+        if (task!=null) MAIN.removeCallbacks(task);
+    }
+
+    private static void update(Activity host,TextView badge) {
+        JSONObject state=FcmTokenCoordinator.diagnostics(host);
+        boolean dark=DriverThemeTokens.isDark(host);
+        boolean disabled=state.optBoolean("verification_build");
+        boolean blocked=!CallDeliveryTrace.notificationBlockReason(host,TransivaFirebaseServiceLayer1.CH_NEW_ORDER).isEmpty();
+        boolean session=state.optBoolean("session_ready");
+        boolean registered=state.optBoolean("current_session_acknowledged");
+        String error=state.optString("last_error");
+        int http=state.optInt("last_http");
+        boolean terminal=!error.isEmpty()&&!FcmRegistrationPolicy.retryable(http,error);
+        String title;
+        int ink,fill;
+        if (disabled || blocked || !session || (!registered && terminal)) {
+            title=disabled?"Nonaktif di build ini":blocked?"Notifikasi diblokir":!session?"Sesi belum siap":"Registrasi gagal";
+            ink=dark?0xfffda8a8:0xffa92222;
+            fill=dark?0xff40262d:0xffffecec;
+        } else if (registered) {
+            title="Terdaftar";
+            ink=dark?0xff96edb8:0xff14613b;
+            fill=dark?0xff19392e:0xffe9f8ef;
+        } else {
+            title=error.isEmpty()?"Menyiapkan":"Menunggu sinkronisasi";
+            ink=dark?0xffffd584:0xff754406;
+            fill=dark?0xff403321:0xfffff5dc;
         }
+        String text="●  FCM · "+title;
+        if (text.contentEquals(badge.getText()) && badge.getBackground()!=null) return;
+        badge.setText(text);
+        badge.setTextColor(ink);
+        badge.setContentDescription("Status FCM: "+title+". Ketuk untuk membuka diagnostik notifikasi.");
+        badge.setBackground(new DriverPremiumUi(host).surface(fill,0,12));
     }
 }

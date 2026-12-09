@@ -57,6 +57,8 @@ public final class TripCommunicationController {
         try {
             String oid = orderId();
             String rid = roomId();
+            String contact = TransSimpelRoutePanel.contactId(null,rid);
+            if (!contact.isEmpty()) oid=contact;
             String customer = first(order.optString("participant_name"), order.optString("customer_name"),
                     order.optString("customer"), order.optString("username"), "Customer");
             String source = source();
@@ -156,7 +158,7 @@ public final class TripCommunicationController {
     }
 
     private String orderId() { return first(order.optString("order_id"), order.optString("id"), "-"); }
-    private String roomId() { return first(order.optString("room_id"), order.optString("chat_room_id"), "ROOM-" + orderId()); }
+    private String roomId() { return first(order.optString("simpel_room_id"), order.optString("room_id"), order.optString("chat_room_id"), "ROOM-" + orderId()); }
     private String source() { return first(order.optString("source"), order.optString("_transiva_table"), host.tripIsPickupOrder() ? "pickup_orders" : "orders"); }
     private static String clean(String s) { return s == null ? "" : s.trim(); }
     private static String first(String... v) { if (v != null) for (String s : v) if (s != null && !s.trim().isEmpty() && !"null".equalsIgnoreCase(s.trim())) return s.trim(); return ""; }

@@ -35,16 +35,26 @@ final class NavigationTargetPolicy {
                 double lat=w.optDouble("latitude",Double.NaN),lng=w.optDouble("longitude",Double.NaN);int seq=w.optInt("sequence",i+1);if(valid(lat,lng)&&seq<sequence){next=w;sequence=seq;}}
             if(next!=null)return new Target("waypoint_"+sequence,next.optDouble("latitude"),next.optDouble("longitude"));
         }
-        String mode=toDelivery?"delivery":"pickup";
-        double lat=coord(o,toDelivery?"delivery_lat":"pickup_lat",toDelivery?"destination_lat":"user_lat"),lng=coord(o,toDelivery?"delivery_lng":"pickup_lng",toDelivery?"destination_lng":"user_lng");
+        Target endpoint=endpoint(o,toDelivery);
         // Never reuse an old waypoint as the final delivery destination after the stop changes.
-        if(!valid(lat,lng)&&(preferred==null||!preferred.startsWith("waypoint_"))){lat=fallbackLat;lng=fallbackLng;}
-        return new Target(mode,lat,lng);
+        if (!endpoint.valid() && (preferred==null || !preferred.startsWith("waypoint_"))) {
+            return new Target(endpoint.mode,fallbackLat,fallbackLng);
+        }
+        return endpoint;
     }
     static Target resolveTripPoint(JSONObject order,String point) {
-        if ("pickup".equals(point)) return new Target("pickup",
-                coord(order,"pickup_lat","user_lat"),coord(order,"pickup_lng","user_lng"));
+        if ("pickup".equals(point)) return endpoint(order,false);
         return resolve(order,"delivery",Double.NaN,Double.NaN);
+    }
+    static Target endpoint(JSONObject order,boolean delivery) {
+        String mode=delivery?"delivery":"pickup";
+        if (order==null) return new Target(mode,Double.NaN,Double.NaN);
+        double lat=order.optDouble(mode+"_lat"), lng=order.optDouble(mode+"_lng");
+        if (!valid(lat,lng)) {
+            String alias=delivery?"destination":"user";
+            lat=order.optDouble(alias+"_lat"); lng=order.optDouble(alias+"_lng");
+        }
+        return new Target(mode,lat,lng);
     }
     static double coord(JSONObject o,String a,String b){if(o==null)return Double.NaN;double v=o.optDouble(a,Double.NaN);return Double.isFinite(v)?v:o.optDouble(b,Double.NaN);}
     static boolean valid(double lat,double lng){return Double.isFinite(lat)&&Double.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180&&!(lat==0&&lng==0);}
