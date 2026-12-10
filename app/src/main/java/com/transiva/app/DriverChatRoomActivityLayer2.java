@@ -370,7 +370,10 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
     }
 
     protected boolean isSimpelRoom() {
-        return !TransSimpelRoutePanel.contactId(orderId,roomId).isEmpty();
+        String service = orderType.trim().replace("_", "").replace(" ", "");
+        if ("ride".equalsIgnoreCase(service) || "transride".equalsIgnoreCase(service)) return false;
+        return "transsimpel".equalsIgnoreCase(service)
+                || !TransSimpelRoutePanel.contactId(orderId, roomId).isEmpty();
     }
 
     protected void addBubble(JSONObject message, boolean animate) {

@@ -123,28 +123,60 @@ final class ChatReplyUi {
     private final class ReplyRow extends LinearLayout {
         private final long messageId;
         private final Runnable reply;
-        private float x,y;
-        private boolean vertical;
-        ReplyRow(long id,Runnable reply){super(host);this.messageId=id;this.reply=reply;}
+        private float x, y;
+        private boolean dragging, vertical;
+        ReplyRow(long id, Runnable reply) {
+            super(host);
+            this.messageId = id;
+            this.reply = reply;
+            setClickable(id > 0);
+        }
+
         @Override public boolean dispatchTouchEvent(MotionEvent event) {
-            float delta=event.getX()-x;
-            switch(event.getActionMasked()){
-                case MotionEvent.ACTION_DOWN:x=event.getX();y=event.getY();vertical=false;break;
-                case MotionEvent.ACTION_MOVE:
-                    float dy=Math.abs(event.getY()-y);
-                    if(dy>dp(18)&&dy>Math.abs(delta)) vertical=true;
-                    if(!vertical&&delta>dp(22)&&delta>dy*1.4f) getParent().requestDisallowInterceptTouchEvent(true);
+            float delta = event.getRawX() - x;
+            float dy = Math.abs(event.getRawY() - y);
+            View content = getChildAt(0);
+            if (content == null || messageId <= 0) return super.dispatchTouchEvent(event);
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    content.animate().cancel();
+                    content.setTranslationX(0);
+                    x = event.getRawX();
+                    y = event.getRawY();
+                    dragging = vertical = false;
                     break;
-                case MotionEvent.ACTION_UP:
-                    if(!vertical&&delta>dp(54)&&Math.abs(event.getY()-y)<delta*.65f){
-                        MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);
-                        super.dispatchTouchEvent(cancel);cancel.recycle();reply.run();return true;
+                case MotionEvent.ACTION_MOVE:
+                    int slop = android.view.ViewConfiguration.get(host).getScaledTouchSlop();
+                    if (!dragging && dy > slop && dy > Math.abs(delta)) vertical = true;
+                    if (!vertical && !dragging && delta > slop && delta > dy * 1.4f) {
+                        dragging = true;
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                        MotionEvent cancel = MotionEvent.obtain(event);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancel);
+                        cancel.recycle();
+                    }
+                    if (dragging) {
+                        content.setTranslationX(Math.min(dp(76), Math.max(0, delta - slop)));
+                        return true;
                     }
                     break;
+                case MotionEvent.ACTION_CANCEL:
+                case MotionEvent.ACTION_UP:
+                    if (dragging) {
+                        dragging = false;
+                        getParent().requestDisallowInterceptTouchEvent(false);
+                        content.animate().translationX(0).setDuration(170)
+                                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+                        if (event.getActionMasked() == MotionEvent.ACTION_UP
+                                && delta >= dp(50) && dy < delta * .7f) reply.run();
+                        return true;
+                    }
+                    break;
+                default:
+                    break;
             }
-            boolean handled=super.dispatchTouchEvent(event);
-            if(event.getActionMasked()==MotionEvent.ACTION_DOWN)return true;
-            return handled;
+            return super.dispatchTouchEvent(event);
         }
     }
 }

@@ -133,7 +133,7 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
         completionPending=savedInstanceState!=null && savedInstanceState.getBoolean("simpel_completion_pending");
         completionEligible=!readOnly && !completionPending;
         String simpelId=TransSimpelRoutePanel.contactId(orderId,roomId);
-        if (!readOnly && (!simpelId.isEmpty() || !orderId.isEmpty())) {
+        if (!readOnly && isSimpelRoom()) {
             routeContact=simpelId;
             routeOrder=orderId;
             routeSource=orderSource;
@@ -168,7 +168,7 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
         super.handleResponse(response, reset);
         if (response.optBoolean("success") && isSimpelRoom()) onSimpelStatus(orderStatus);
         if (completionPending) return;
-        if (readOnly) {
+        if (readOnly || !isSimpelRoom()) {
             if (simpelPanel!=null) {
                 simpelPanel.close();
                 chatRoot.removeView(simpelPanel.view());

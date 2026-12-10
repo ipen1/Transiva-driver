@@ -58,6 +58,28 @@ final class TripBubbleMedia {
             });
         }
     }
+    void thumbnail(String raw, ImageView view) {
+        close();
+        work = new DriverUiScope(activity);
+        DriverUiScope scope = work;
+        long generation = version;
+        scope.execute(() -> {
+            for (String candidate : TripBubbleContent.mediaUrls(raw)) {
+                if (!scope.alive()) return;
+                try {
+                    Bitmap bitmap = decodeImage(download(scope, candidate, 6 * 1024 * 1024));
+                    if (bitmap == null) continue;
+                    scope.post(() -> {
+                        if (generation != version) return;
+                        view.setImageBitmap(bitmap);
+                        view.setVisibility(View.VISIBLE);
+                    });
+                    return;
+                } catch (Exception ignored) {}
+            }
+        });
+    }
+
     private void start(TextView play){
         try{
             MediaPlayer current=new MediaPlayer();player=current;

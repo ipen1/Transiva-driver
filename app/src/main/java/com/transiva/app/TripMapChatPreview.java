@@ -20,45 +20,111 @@ final class TripMapChatPreview {
     private final Runnable openCustomer;private Runnable openMerchant;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final LinearLayout bubble;
-    private final TextView heading,message;
-    private float downX,downY;
+    private final TextView message;
+    private final ImageView photo;
+    private final TripBubbleMedia media;
+    private float downX, downY, anchorX, swipeX;
+    private boolean dragging, settling;
     private DriverUiScope scope;private boolean registered,busy,nextMerchant;
     private TripBubbleStore.Message current;private String identity="",shown="";
 
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
     TripMapChatPreview(Activity activity,FrameLayout mapLayer,Supplier<JSONObject> order,Supplier<PointF> customer,
                        IntSupplier top,IntSupplier bottom,Runnable open){
         this.activity=activity;this.mapLayer=mapLayer;this.order=order;customerPin=customer;visibleTop=top;visibleBottom=bottom;openCustomer=open;
         bubble=new LinearLayout(activity);bubble.setOrientation(LinearLayout.VERTICAL);bubble.setPadding(dp(9),dp(5),dp(9),dp(5));bubble.setElevation(dp(6));
         int surface=DriverThemeTokens.surface(activity);
         android.graphics.drawable.GradientDrawable glass=DriverNavigationUi.roundRect(Color.argb(178,Color.red(surface),Color.green(surface),Color.blue(surface)),dp(17));glass.setStroke(dp(1),DriverThemeTokens.border(activity));bubble.setBackground(glass);
-        heading=new TextView(activity);heading.setTextSize(10);heading.setTypeface(null,Typeface.BOLD);
-        heading.setTextColor(DriverThemeTokens.accent(activity));heading.setSingleLine(true);
-        bubble.addView(heading,new LinearLayout.LayoutParams(-1,-2));
-        message=new TextView(activity);message.setTextSize(12);message.setMaxLines(2);
-        message.setEllipsize(TextUtils.TruncateAt.END);message.setTextColor(DriverThemeTokens.textPrimary(activity));
-        bubble.addView(message,new LinearLayout.LayoutParams(-1,-2));
-        TextView hint=new TextView(activity);
-        hint.setText("Ketuk untuk membuka chat");hint.setTextSize(9);hint.setSingleLine(true);
-        hint.setTextColor(DriverThemeTokens.textSecondary(activity));
-        bubble.addView(hint,new LinearLayout.LayoutParams(-1,-2));
-        mapLayer.addView(bubble,new FrameLayout.LayoutParams(dp(152),-2,Gravity.TOP|Gravity.LEFT));
+        photo = new ImageView(activity);
+        photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        android.graphics.drawable.GradientDrawable frame = DriverNavigationUi.roundRect(surface, dp(7));
+        frame.setStroke(1, DriverThemeTokens.border(activity));
+        photo.setBackground(frame);
+        photo.setClipToOutline(true);
+        photo.setPadding(1, 1, 1, 1);
+        photo.setVisibility(View.GONE);
+        bubble.addView(photo, new LinearLayout.LayoutParams(dp(104), dp(56)));
+        media = new TripBubbleMedia(activity, new LinearLayout(activity));
+
+        message = new TextView(activity);
+        message.setTextSize(12);
+        message.setMaxWidth(dp(114));
+        message.setMaxLines(2);
+        message.setEllipsize(TextUtils.TruncateAt.END);
+        message.setTextColor(DriverThemeTokens.textPrimary(activity));
+        bubble.addView(message, new LinearLayout.LayoutParams(-2, -2));
+        TextView hint = new TextView(activity);
+        hint.setText("Baca selengkapnya");
+        hint.setTextSize(10);
+        hint.setSingleLine(true);
+        hint.setTextColor(DriverThemeTokens.accent(activity));
+        bubble.addView(hint, new LinearLayout.LayoutParams(-2, -2));
+        mapLayer.addView(bubble,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT));
         bubble.setVisibility(View.INVISIBLE);
-        bubble.setOnClickListener(v->openRoom());
-        bubble.setOnTouchListener((v,event)->{
-            if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
-                downX=event.getRawX();downY=event.getRawY();
-                v.getParent().requestDisallowInterceptTouchEvent(true);
-                return true;
-            }
-            if(event.getActionMasked()==MotionEvent.ACTION_UP){
-                float dx=event.getRawX()-downX,dy=Math.abs(event.getRawY()-downY);
-                if(dx<-dp(34)&&dy<Math.abs(dx)*.65f)dismissCurrent();
-                else if(Math.abs(dx)<dp(18)&&dy<dp(18))v.performClick();
-                return true;
-            }
-            return true;
-        });
+        bubble.setOnClickListener(v -> openRoom());
+        bubble.setOnTouchListener((v,event) -> touch(event));
     }
+
+    private boolean touch(MotionEvent event) {
+        float dx = event.getRawX() - downX;
+        float dy = Math.abs(event.getRawY() - downY);
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                if (settling) return true;
+                bubble.animate().cancel();
+                bubble.setScaleX(1f);
+                bubble.setScaleY(1f);
+                bubble.setAlpha(1f);
+                downX = event.getRawX();
+                downY = event.getRawY();
+                dragging = true;
+                bubble.getParent().requestDisallowInterceptTouchEvent(true);
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (!dragging) return true;
+                swipeX = Math.min(0, dx);
+                bubble.setTranslationX(anchorX + swipeX);
+                bubble.setAlpha(Math.max(.3f, 1f + swipeX / Math.max(1, bubble.getWidth())));
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+            case MotionEvent.ACTION_UP:
+                if (!dragging) return true;
+                dragging = false;
+                bubble.getParent().requestDisallowInterceptTouchEvent(false);
+                if (event.getActionMasked() == MotionEvent.ACTION_UP && dx < -dp(32) && dy < -dx) {
+                    TripBubbleStore.Message dismissed = current;
+                    JSONObject activeOrder = order.get();
+                    if (dismissed != null) TripBubbleStore.dismiss(activity, activeOrder, dismissed);
+                    settling = true;
+                    bubble.animate().translationX(anchorX - bubble.getWidth() - dp(16)).alpha(0)
+                            .setDuration(185).withEndAction(() -> {
+                                settling = false;
+                                swipeX = 0;
+                                hide();
+                                restore();
+                            }).start();
+                } else if (event.getActionMasked() == MotionEvent.ACTION_UP
+                        && Math.abs(dx) < dp(10) && dy < dp(10)) {
+                    swipeX = 0;
+                    bubble.performClick();
+                } else {
+                    settling = true;
+                    bubble.animate().translationX(anchorX).alpha(1).setDuration(150)
+                            .withEndAction(() -> { settling = false; swipeX = 0; }).start();
+                }
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    private void hide() {
+        bubble.setVisibility(View.INVISIBLE);
+        media.close();
+        photo.setVisibility(View.GONE);
+        shown = "";
+    }
+
     TripMapChatPreview merchant(Supplier<PointF> point,Runnable open){merchantPin=point;openMerchant=open;return this;}
     private void openRoom(){if(scope==null||!scope.alive()||current==null)return;boolean merchant=current.merchant;dismissCurrent();if(merchant&&openMerchant!=null)openMerchant.run();else openCustomer.run();}
     private void dismissCurrent(){
@@ -66,8 +132,7 @@ final class TripMapChatPreview {
         TripBubbleStore.dismiss(activity,order.get(),current);
         current=TripBubbleStore.latest(activity,order.get());
         bubble.animate().cancel();
-        bubble.setVisibility(View.INVISIBLE);
-        shown="";
+        hide();
     }
     void start(){
         if(scope!=null)return;scope=new DriverUiScope(activity);
@@ -77,7 +142,11 @@ final class TripMapChatPreview {
     void stop(){
         if(scope!=null)scope.close();scope=null;busy=false;
         if(registered){try{activity.unregisterReceiver(updates);}catch(IllegalArgumentException ignored){}}registered=false;
-        main.removeCallbacksAndMessages(null);bubble.animate().cancel();message.animate().cancel();bubble.setScaleX(1);bubble.setScaleY(1);bubble.setRotation(0);bubble.setVisibility(View.INVISIBLE);shown="";
+        main.removeCallbacksAndMessages(null);
+        bubble.animate().cancel();
+        dragging=settling=false;
+        swipeX=0;
+        hide();
     }
     private final BroadcastReceiver updates=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent intent){
         String type=String.valueOf(intent.getStringExtra("type")).toLowerCase(Locale.US);
@@ -117,7 +186,8 @@ final class TripMapChatPreview {
                     if(previous!=null&&row.optLong("id")>previous.id)TripBubbleStore.ack(activity,order.get(),previous);
                     continue;
                 }
-                if(!"customer".equalsIgnoreCase(row.optString("sender_type")))continue;
+                // The shared merchant-driver endpoint stores the merchant as "customer".
+                if (!"customer".equalsIgnoreCase(row.optString("sender_type"))) continue;
                 boolean read=row.optBoolean("is_read")||row.optInt("is_read")!=0;
                 TripBubbleStore.offer(activity,order.get(),row.optLong("id"),row.optString("message"),merchant,read);
             }
@@ -126,35 +196,41 @@ final class TripMapChatPreview {
         main.postDelayed(poll,!merchant&&merchantPin!=null&&FoodTripPresentation.isFood(order.get())?250:7000);
     }
     private void restore(){
-        if(scope==null||!scope.alive())return;
+        if(scope==null||!scope.alive()||dragging||settling)return;
         String id=NavigationTargetPolicy.identity(order.get());
         if(!identity.equals(id)){identity=id;shown="";}
         current=TripBubbleStore.latest(activity,order.get());
         if(current==null||current.dismissed||NavigationTargetPolicy.terminal(order.get())){
-            bubble.setVisibility(View.INVISIBLE);shown="";return;
+            if (!shown.isEmpty()) hide();
+            return;
         }
         if(shown.equals(current.key()))return;
         shown=current.key();
-        heading.setText(current.merchant?"Pesan merchant":"Pesan pelanggan");
         String raw=current.raw;
+        media.close();
+        photo.setVisibility(View.GONE);
+        photo.setImageDrawable(null);
+        if (TripBubbleContent.image(raw)) media.thumbnail(raw, photo);
         String preview=TripBubbleContent.image(raw)?"Foto":TripBubbleContent.voice(raw)?"Pesan suara":TripBubbleContent.text(raw);
         if(raw.startsWith("[[STICKER"))preview="Stiker";
         message.setText(preview);
-        bubble.setContentDescription(heading.getText()+". "+preview+". Ketuk untuk membuka chat.");
+        bubble.setContentDescription(preview+". Baca selengkapnya.");
     }
     private final Runnable position=new Runnable(){@Override public void run(){
         if(scope==null||!scope.alive())return;restore();
-        if(current!=null&&!current.dismissed&&!NavigationTargetPolicy.terminal(order.get())){
+        if(!dragging&&!settling&&current!=null&&!current.dismissed&&!NavigationTargetPolicy.terminal(order.get())){
             PointF point=current.merchant&&merchantPin!=null?merchantPin.get():customerPin.get();
             int top=Math.max(dp(6),visibleTop.getAsInt()+dp(6)),bottom=Math.min(mapLayer.getHeight(),visibleBottom.getAsInt())-dp(6);
-            int width=Math.min(dp(154),Math.max(dp(100),mapLayer.getWidth()-dp(18)));
-            if(bubble.getLayoutParams().width!=width){bubble.getLayoutParams().width=width;bubble.requestLayout();shown="";}
-            int height=bubble.getHeight();boolean fits=height>0&&top+height<=bottom;
+            int width=bubble.getWidth();
+            int height=bubble.getHeight();
+            boolean fits=width>0&&height>0&&top+height<=bottom;
             if(fits){
                 boolean onMap=point!=null&&point.x>=0&&point.x<=mapLayer.getWidth()&&point.y>=top&&point.y<=bottom;
                 float x=onMap?point.x-width/2f:mapLayer.getWidth()-width-dp(9),y=top;
                 if(onMap){float above=point.y-height-dp(30);if(above>=top)y=above;else if(point.y+height+dp(10)<=bottom)y=point.y+dp(10);else x=point.x<mapLayer.getWidth()/2f?mapLayer.getWidth()-width-dp(9):dp(9);}
-                bubble.setTranslationX(Math.max(dp(8),Math.min(x,mapLayer.getWidth()-width-dp(8))));bubble.setTranslationY(y);
+                anchorX=Math.max(dp(8),Math.min(x,mapLayer.getWidth()-width-dp(8)));
+                bubble.setTranslationX(anchorX);
+                bubble.setTranslationY(y);
                 if(bubble.getVisibility()!=View.VISIBLE){
                     bubble.setVisibility(View.VISIBLE);bubble.setPivotX(width/2f);bubble.setPivotY(height);
                     if (Build.VERSION.SDK_INT<26 || android.animation.ValueAnimator.areAnimatorsEnabled()) {
