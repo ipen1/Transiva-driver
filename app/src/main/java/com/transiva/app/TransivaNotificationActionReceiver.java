@@ -172,6 +172,12 @@ public class TransivaNotificationActionReceiver extends BroadcastReceiver {
     private void openDriverTrip(Context context, JSONObject result, String orderDbId, String driverType) {
         try {
             JSONObject order = extractOrder(result);
+            Intent chat=order==null?null:DriverChatRoomActivity.simpelIntent(context,order,order.optString("source","orders"));
+            if (chat!=null) {
+                chat.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                new Handler(Looper.getMainLooper()).post(() -> context.startActivity(chat));
+                return;
+            }
             Intent openIntent = new Intent(context, DriverTripActivity.class);
             openIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             openIntent.putExtra("from_notification_action", "1");

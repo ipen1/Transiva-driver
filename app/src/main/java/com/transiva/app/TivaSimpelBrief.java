@@ -26,7 +26,18 @@ final class TivaSimpelBrief {
         int space=widgets.dp(14);
         LinearLayout card=column(activity);
         card.setPadding(space,widgets.dp(10),space,widgets.dp(6));
-        card.setBackground(widgets.surface(DriverThemeTokens.surface(activity),DriverThemeTokens.border(activity)));
+        android.graphics.drawable.GradientDrawable shell=widgets.surface(
+                DriverThemeTokens.surface(activity),DriverThemeTokens.border(activity));
+        int radius=widgets.dp(24);
+        shell.setCornerRadii(new float[]{radius,radius,radius,radius,0,0,0,0});
+        card.setBackground(shell);
+
+        View grip=new View(activity);
+        grip.setBackground(widgets.surface(DriverThemeTokens.border(activity),0));
+        LinearLayout.LayoutParams gripSize=new LinearLayout.LayoutParams(widgets.dp(32),widgets.dp(4));
+        gripSize.gravity=Gravity.CENTER_HORIZONTAL;
+        gripSize.bottomMargin=widgets.dp(8);
+        card.addView(grip,gripSize);
 
         String kind=value(brief,"kind");
         if (kind.isEmpty()) kind=value(route,"service_kind");
@@ -66,9 +77,9 @@ final class TivaSimpelBrief {
         Dialog dialog=new Dialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         Button close=widgets.button("Tutup",dialog::dismiss);
-        widgets.styleProgress(close);
-        LinearLayout.LayoutParams action=new LinearLayout.LayoutParams(-2,-2);
-        action.gravity=Gravity.END;
+        widgets.styleSecondary(close,false);
+        LinearLayout.LayoutParams action=new LinearLayout.LayoutParams(-1,-2);
+        action.topMargin=widgets.dp(6);
         card.addView(close,action);
         dialog.setContentView(card);
         dialog.show();
@@ -78,7 +89,9 @@ final class TivaSimpelBrief {
             window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             window.setDimAmount(.48f);
             int width=widgets.dp(activity.getResources().getConfiguration().screenWidthDp);
-            window.setLayout(Math.max(1,Math.min(widgets.dp(420),width-widgets.dp(28))),-2);
+            window.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+            window.setLayout(Math.max(1,Math.min(widgets.dp(540),width)),-2);
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
     }
 
@@ -87,8 +100,13 @@ final class TivaSimpelBrief {
         String detail=value(brief,"detail");
         if (detail.isEmpty()) detail=value(route,"service_detail");
         if (!detail.isEmpty()) {
-            String heading="food".equals(kind)?"Pesanan makanan":"send".equals(kind)?"Barang kiriman":"Daftar belanja";
-            addSection(activity,widgets,body,heading,detail);
+            String heading="food".equals(kind)?"Pesanan makanan":"send".equals(kind)?"Barang kiriman":
+                    "shop".equals(kind)?"Daftar belanja":"Catatan perjalanan";
+            TransSimpelOrderCard summary=new TransSimpelOrderCard(activity,widgets);
+            summary.bind(heading,detail,"food".equals(kind),false);
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,-2);
+            size.topMargin=widgets.dp(8);
+            body.addView(summary,size);
         }
         JSONObject eta=route==null?null:route.optJSONObject("delivery_estimate");
         if (eta==null && brief!=null) eta=brief.optJSONObject("delivery_estimate");

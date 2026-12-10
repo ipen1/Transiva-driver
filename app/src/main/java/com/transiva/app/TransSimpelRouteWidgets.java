@@ -87,7 +87,7 @@ final class TransSimpelRouteWidgets {
     void styleProgress(Button button) {
         button.setMaxLines(2);
         button.setEllipsize(null);
-        button.setBackground(compactSurface(dark?0xFF235184:0xFF143960,0,3,6));
+        button.setBackground(compactSurface(dark?0xFF1C5BA8:0xFF086BE5,0,3,5));
         compact(button,12,14);
         button.setTextColor(actionInk(Color.WHITE));
     }
@@ -270,6 +270,15 @@ final class TransSimpelRouteWidgets {
         compact(button,11,6);
         button.setMinHeight(dp(44));
         button.setMinimumHeight(dp(44));
+    }
+
+    void styleSecondary(Button button,boolean destructive) {
+        int ink=destructive?(dark?0xFFFFB1B0:0xFFA8343C):(dark?0xFFCEE5FF:0xFF1454AB);
+        int fill=destructive?Color.TRANSPARENT:(dark?0xFF203A56:0xFFEAF3FF);
+        button.setBackground(compactSurface(fill,0,1,6));
+        compact(button,12,12);
+        button.setTextColor(actionInk(ink));
+        button.setMaxLines(2);
     }
 
     void styleNavigation(Button button,boolean primary) {

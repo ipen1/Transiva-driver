@@ -50,13 +50,12 @@ final class TransSimpelRoutePresentation {
         } else host.routeTitle.setText(waiting ? "Pesanan dalam antrean" : "Rute Trans Simpel");
         boolean canShowMap=(ordered || editable || waiting) && (hasLocation(route.optJSONObject("pickup"))
                 || hasLocation(route.optJSONObject("delivery")) || hasLocation(route.optJSONObject("driver_position")));
-        host.tripMenu.setVisibility(assigned?View.VISIBLE:View.GONE);
         host.mapToggle.setVisibility(canShowMap?View.VISIBLE:View.GONE);
         host.mapToggle.setText(host.mapExpanded?"Tutup peta":"Buka peta");
         if (canShowMap && host.expanded && host.mapExpanded) host.routeMap.render(route);
         else host.routeMap.removeMap();
         host.briefButton.setVisibility(host.tivaBrief!=null || ordered && !route.optBoolean("regular_trip") ? View.VISIBLE : View.GONE);
-        host.briefButton.setText("shop".equals(host.kind())?"Belanja":"food".equals(host.kind())?"Menu":"Detail");
+        host.briefButton.setText("Rincian pesanan");
         if (awaitingCancellation) host.routeTitle.append("\nPembatalan sedang diperiksa toko");
         if ("food".equals(host.kind()) && !route.optString("merchant_status").isEmpty()) {
             String merchant=route.optString("merchant_status");
@@ -66,7 +65,6 @@ final class TransSimpelRoutePresentation {
                 host.routeTitle.append(ready.length()>=16?"\nEstimasi siap "+ready.substring(11,16):"\nToko menyiapkan pesanan");
             }
         }
-        boolean food="food".equals(host.kind());
         boolean hasStop=route.optJSONObject("stop")!=null;
         host.clearStop.setVisibility(editable && hasStop && host.canEditPoint(TransSimpelRoutePanel.STOP)?View.VISIBLE:View.GONE);
         host.clearStop.setEnabled(!host.busy);
@@ -96,7 +94,7 @@ final class TransSimpelRoutePresentation {
             link.setVisibility(current?View.VISIBLE:View.GONE);
             actions.setVisibility(current || canCorrect?View.VISIBLE:View.GONE);
         }
-        host.summary.setText(amount>0?(food?"Total makanan + ongkir ":ordered?"":"Estimasi ")+"Rp "
+        host.summary.setText(amount>0?(ordered?"Total ":"Estimasi ")+"Rp"
                 +NumberFormat.getIntegerInstance(new Locale("id","ID")).format(amount)+host.paymentLabel():"");
         if (!route.optBoolean("regular_trip") && (ordered || editable || waiting)) {
             String kind=host.kind();
@@ -107,12 +105,10 @@ final class TransSimpelRoutePresentation {
             String note=route.optString("customer_note").trim();
             if (detail.isEmpty()) detail=note.isEmpty()?"Belum ada catatan tambahan.":note;
             else if (!note.isEmpty() && !detail.equals(note)) detail+="\n"+note;
-            host.purchaseHint.setMaxLines(4);
-            host.purchaseHint.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            host.purchaseHint.setText(DriverTripInstruction.text(title,detail));
+            host.purchaseHint.bind(title,detail,"food".equals(kind),true);
             host.purchaseHint.setVisibility(View.VISIBLE);
             host.purchaseHint.setOnClickListener(v->TivaSimpelBrief.show(host.activity,host.tivaBrief,route));
-            if (amount>0 && "shop".equals(kind)) host.summary.setText("Ongkir  Rp "
+            if (amount>0 && "shop".equals(kind)) host.summary.setText("Ongkir Rp"
                     +NumberFormat.getIntegerInstance(new Locale("id","ID")).format(amount)+host.paymentLabel());
         } else host.purchaseHint.setVisibility(View.GONE);
         JSONObject proposal=route.optJSONObject("location_proposal");
@@ -120,9 +116,9 @@ final class TransSimpelRoutePresentation {
         if (waiting) host.summary.setText("Pesanan antre sampai perjalanan aktif selesai.");
         if (amount>0 && !waiting) {
             String captionText=host.summary.getText().toString();
-            int currency=captionText.indexOf("Rp ");
+            int currency=captionText.indexOf("Rp");
             if (currency>=0) {
-                int end=currency+3;
+                int end=currency+2;
                 while (end<captionText.length() && (Character.isDigit(captionText.charAt(end))
                         || captionText.charAt(end)=='.')) end++;
                 android.text.SpannableString value=new android.text.SpannableString(captionText);

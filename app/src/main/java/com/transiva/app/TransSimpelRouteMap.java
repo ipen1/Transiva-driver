@@ -83,7 +83,7 @@ final class TransSimpelRouteMap {
     private int mapHeight() {
         int height=availablePanelHeight>0 ? availablePanelHeight
                 : dp(activity.getResources().getConfiguration().screenHeightDp);
-        return Math.max(dp(100),Math.min(dp(176),Math.round(height*.22f)));
+        return Math.max(dp(92),Math.min(dp(132),Math.round(height*.18f)));
     }
 
     private void showMap() {

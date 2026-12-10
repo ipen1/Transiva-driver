@@ -300,6 +300,11 @@ abstract class DriverDashboardActivityLayer2 extends DriverDashboardActivityLaye
         try {
             session.put("current_order_source", order.source);
             session.put("current_order_id", order.id);
+            Intent chat=DriverChatRoomActivity.simpelIntent(this,order.raw,order.source);
+            if (chat!=null) {
+                startActivity(chat);
+                return;
+            }
             Intent intent = new Intent(this, DriverTripActivity.class);
             intent.putExtra("order_json", order.raw.toString());
             intent.putExtra("order_table", order.source);

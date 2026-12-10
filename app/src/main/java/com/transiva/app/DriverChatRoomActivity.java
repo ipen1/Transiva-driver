@@ -53,6 +53,21 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
+    static Intent simpelIntent(android.content.Context context,JSONObject order,String source) {
+        if (!TransSimpelChatDestination.matches(order)) return null;
+        String orderId=TransSimpelChatDestination.orderId(order);
+        if (orderId.isEmpty()) return null;
+        return new Intent(context,DriverChatRoomActivity.class)
+                .putExtra("order_id",orderId)
+                .putExtra("order_db_id",order.optString("id"))
+                .putExtra("room_id",TransSimpelChatDestination.roomId(order))
+                .putExtra("order_source",source)
+                .putExtra("order_type","Trans Simpel")
+                .putExtra("order_status",order.optString("status"))
+                .putExtra("participant_name",order.optString("customer_name"))
+                .putExtra("participant_photo",order.optString("customer_photo"));
+    }
+
     @Override protected boolean isSimpelRoom() {
         return super.isSimpelRoom() || "Trans Simpel".equalsIgnoreCase(orderType);
     }
@@ -162,6 +177,7 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
             return;
         }
         if (!response.optBoolean("success")) return;
+        if (isSimpelRoom()) statusText.setText("Trans Simpel · Driver");
         String linked=first(response.optString("simpel_order_id"),orderId);
         String source=first(response.optString("simpel_source"),orderSource);
         String contact=TransSimpelRoutePanel.contactId(linked,roomId);
@@ -293,7 +309,8 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
         participantText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleBox.addView(participantText);
 
-        statusText = text(readOnly ? "Riwayat percakapan" : "Menghubungkan chat…", 11, "#64748B", false);
+        String subtitle=readOnly?"Riwayat percakapan":isSimpelRoom()?"Trans Simpel · Driver":"Menghubungkan chat…";
+        statusText = text(subtitle, 11, "#64748B", false);
         statusText.setTextColor(0xFFDCEEFF);
         statusText.setMaxLines(2);
         statusText.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -315,7 +332,7 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
         messagesScroll.setFillViewport(true);
         LinearLayout.LayoutParams scrollLp =
                 new LinearLayout.LayoutParams(-1, 0, 1);
-        scrollLp.setMargins(0, dp(10), 0, dp(10));
+        scrollLp.setMargins(0, dp(6), 0, dp(6));
         root.addView(messagesScroll, scrollLp);
 
         messagesBox = new LinearLayout(this);

@@ -51,7 +51,7 @@ final class TransSimpelRoutePanel {
     final LinearLayout activeStops;
     final Button quoteRetry;
     final Button briefButton;
-    final TextView purchaseHint;
+    final TransSimpelOrderCard purchaseHint;
     JSONObject tivaBrief;
     final TextView pickupAddress;
     final TextView stopAddress;
@@ -68,7 +68,7 @@ final class TransSimpelRoutePanel {
     private boolean readingRoute;
 
     final TextView routeTitle;
-    final Button mapToggle, tripMenu;
+    final Button mapToggle;
     boolean mapExpanded=true;
     final TransSimpelRouteMap routeMap;
 
@@ -105,7 +105,7 @@ final class TransSimpelRoutePanel {
             @Override protected void onMeasure(int widthSpec,int heightSpec) {
                 int available=availablePanelHeight>0?availablePanelHeight
                         : dp(activity.getResources().getConfiguration().screenHeightDp);
-                int cap=Math.max(dp(48),Math.round(available*.50f));
+                int cap=Math.max(dp(48),Math.round(available*.55f));
                 if (MeasureSpec.getMode(heightSpec)!=MeasureSpec.UNSPECIFIED) cap=Math.min(cap,MeasureSpec.getSize(heightSpec));
                 super.onMeasure(widthSpec,MeasureSpec.makeMeasureSpec(cap,MeasureSpec.AT_MOST));
             }
@@ -140,7 +140,7 @@ final class TransSimpelRoutePanel {
         routeTools.setGravity(Gravity.CENTER_VERTICAL);
         widgets.flatDividers(routeTools,11);
         clearStop = widgets.button("Hapus", this::removeStop);
-        widgets.style(clearStop,"#F3F6FA","#41556C");
+        widgets.styleSecondary(clearStop,true);
         briefButton=widgets.button("Tiva AI  ›",()->TivaSimpelBrief.show(activity,tivaBrief,route));
         briefButton.setContentDescription("Buka ringkasan pesanan");
         briefButton.setVisibility(View.GONE);
@@ -152,11 +152,8 @@ final class TransSimpelRoutePanel {
         });
         mapToggle.setVisibility(View.GONE);
         routeTools.addView(mapToggle,new LinearLayout.LayoutParams(0,-2,1));
-        tripMenu=widgets.button("Menu lengkap",this::openTripMenu);
-        tripMenu.setVisibility(View.GONE);
-        routeTools.addView(tripMenu,new LinearLayout.LayoutParams(0,-2,1));
         routeMap = new TransSimpelRouteMap(activity, view, routeScroll, widgets);
-        for (Button tool : new Button[]{briefButton,mapToggle,tripMenu}) {
+        for (Button tool : new Button[]{briefButton,mapToggle}) {
             widgets.styleToolbar(tool);
             tool.setMaxLines(2);
         }
@@ -181,7 +178,8 @@ final class TransSimpelRoutePanel {
                 () -> route != null && canEditPoint(DELIVERY), () -> openPicker(DELIVERY),
                 () -> navigate("delivery"), () -> route == null ? "Belum diatur" : address("delivery"));
         addStop = widgets.button("+ Tambah persinggahan", () -> openPicker(STOP));
-        view.addView(addStop, new LinearLayout.LayoutParams(-1,-2));
+        widgets.styleSecondary(addStop,false);
+        view.addView(addStop, new LinearLayout.LayoutParams(-2,-2));
         tripFooter=new LinearLayout(activity);
         tripFooter.setGravity(Gravity.CENTER_VERTICAL);
         tripFooter.setPadding(dp(10),0,dp(5),0);
@@ -199,25 +197,27 @@ final class TransSimpelRoutePanel {
         widgets.adaptFooter(tripFooter,summary,tripAction);
         summary.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         summary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        purchaseHint=new TextView(activity);
-        DriverTripInstruction.style(purchaseHint);
-        purchaseHint.setText("Harga makanan atau belanja dibahas di chat.");
+        purchaseHint=new TransSimpelOrderCard(activity,widgets);
         purchaseHint.setVisibility(View.GONE);
-        view.addView(purchaseHint);
+        LinearLayout.LayoutParams orderCardSize=new LinearLayout.LayoutParams(-1,-2);
+        orderCardSize.topMargin=dp(2);
+        view.addView(purchaseHint,orderCardSize);
         view.addView(clearStop,new LinearLayout.LayoutParams(-2,dp(44)));
         quoteRetry = widgets.button("Hitung Ulang Ongkir", () -> {
             quotedRevision = -1;
             calculateIfReady();
         });
-        view.addView(quoteRetry,new LinearLayout.LayoutParams(-1,dp(44)));
+        widgets.styleSecondary(quoteRetry,false);
+        view.addView(quoteRetry,new LinearLayout.LayoutParams(-2,-2));
         waitingText=new SmartWaitingTextView(activity);
 
         waitingSwitch=new SmartWaitingSwitch(activity,()->TripArrivalLocation.verified(lastFix));
         waitingSwitch.setOnClickListener(v->requestWaiting());
         view.addView(waitingText.tripDetailRow(waitingSwitch),new LinearLayout.LayoutParams(-1,-2));
         cancelFood=widgets.button("Lepaskan pesanan makanan",this::releaseFoodOrder);
+        widgets.styleSecondary(cancelFood,true);
         cancelFood.setVisibility(View.GONE);
-        view.addView(cancelFood,new LinearLayout.LayoutParams(-1,-2));
+        view.addView(cancelFood,new LinearLayout.LayoutParams(-2,-2));
         waitingText.useProgressColors();
     }
 
@@ -325,17 +325,6 @@ final class TransSimpelRoutePanel {
     private String roomId() {
         String room=CallPeerIdentity.first(route==null?"":route.optString("chat_room_id"),activity.getIntent().getStringExtra("room_id"));
         return room!=null&&!room.isEmpty()?room:id.isEmpty()?"":"ROOM-"+id;
-    }
-
-    private void openTripMenu() {
-        if (route==null || !route.optBoolean("driver_has_order") || tripEnded() || route.optString("order_id").isEmpty()) return;
-        try {
-            JSONObject order=TransSimpelTripSnapshot.from(route,roomId());
-            activity.startActivity(new Intent(activity,DriverTripActivity.class)
-                    .putExtra("order_json",order.toString()).putExtra("order_kind",route.optString("source")));
-        } catch (org.json.JSONException | android.content.ActivityNotFoundException error) {
-            notice("Menu lengkap belum dapat dibuka.");
-        }
     }
 
     void recheck() { refresh(); }
