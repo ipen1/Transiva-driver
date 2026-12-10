@@ -29,6 +29,7 @@ final class TivaSimpelBrief {
         card.setBackground(widgets.surface(DriverThemeTokens.surface(activity),DriverThemeTokens.border(activity)));
 
         String kind=value(brief,"kind");
+        if (kind.isEmpty()) kind=value(route,"service_kind");
         TextView title=text(activity,"Detail perjalanan",17,true);
         title.setPadding(0,widgets.dp(3),0,widgets.dp(4));
         card.addView(title);
@@ -84,6 +85,7 @@ final class TivaSimpelBrief {
     private static void addOrderInfo(Activity activity,TransSimpelRouteWidgets widgets,LinearLayout body,
                                      JSONObject brief,JSONObject route,String kind) {
         String detail=value(brief,"detail");
+        if (detail.isEmpty()) detail=value(route,"service_detail");
         if (!detail.isEmpty()) {
             String heading="food".equals(kind)?"Pesanan makanan":"send".equals(kind)?"Barang kiriman":"Daftar belanja";
             addSection(activity,widgets,body,heading,detail);

@@ -262,6 +262,7 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
                 changed.putExtra("type", assignedFromChat ? "trip_assigned" : type);
                 changed.putExtra("order_id", orderId);
                 changed.putExtra("room_id", roomId);
+                if (assignedFromChat) changed.putExtra("contact_id", data.get("contact_id"));
                 changed.putExtra("source", data.get("source"));
                 sendBroadcast(changed);
             } catch (Throwable ignored) {

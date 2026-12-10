@@ -55,7 +55,8 @@ public final class TripCommunicationController {
 
     public void openCustomerChat() {
         try {
-            String oid = orderId();
+            String tripId = orderId();
+            String oid = tripId;
             String rid = roomId();
             String contact = TransSimpelRoutePanel.contactId(null,rid);
             if (!contact.isEmpty()) oid=contact;
@@ -66,7 +67,7 @@ public final class TripCommunicationController {
 
             DriverMessageUnreadRepository.markRead(host, oid, rid);
             host.getSharedPreferences("transiva", Context.MODE_PRIVATE).edit()
-                    .putString("active_order_id", oid)
+                    .putString("active_order_id", tripId)
                     .putString("active_chat_order_id", oid)
                     .putString("active_chat_room_id", rid)
                     .putString("active_chat_driver_name", driverUsername)
@@ -83,7 +84,7 @@ public final class TripCommunicationController {
             i.putExtra("customer_name", customer);
             i.putExtra("order_type", service);
             i.putExtra("order_status", host.tripStatus());
-            i.putExtra("order_source", source);
+            i.putExtra("order_source", contact.isEmpty()?source:"pickup_orders");
             i.putExtra("source", source);
             i.putExtra("read_only", false);
             host.startActivity(i);

@@ -60,25 +60,47 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
     private TransSimpelRoutePanel simpelPanel;
     private LinearLayout chatRoot,chatHeader;
     private View routeAnchor;
-    private boolean chatResumed;
+    private boolean chatResumed, completionEligible, completionPending;
+    private android.app.AlertDialog completionDialog;
+    private final android.content.BroadcastReceiver orderChanges=new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context context, Intent event) {
+            if (!"trip_assigned".equals(event.getStringExtra("type"))) return;
+            String contact=event.getStringExtra("contact_id");
+            String changedOrder=event.getStringExtra("order_id");
+            if ((contact!=null && !contact.isEmpty() && contact.equalsIgnoreCase(routeContact))
+                    || (!routeOrder.isEmpty() && routeOrder.equalsIgnoreCase(changedOrder))
+                    || FreshChatPush.sameRoom(roomId,event.getStringExtra("room_id"))) {
+                if (simpelPanel!=null) simpelPanel.recheck();
+                if (!readOnly) loadMessages(false);
+            }
+        }
+    };
+    private String routeOrder="", routeSource="";
     private String routeContact="";
 
     @Override protected void onResume() {
         super.onResume();
         chatResumed=true;
+        ContextCompat.registerReceiver(this,orderChanges,
+                new android.content.IntentFilter(TransivaFirebaseService.ACTION_DRIVER_DATA_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED);
+        if (completionPending) { showSimpelCompletion(); return; }
         if (simpelPanel!=null) simpelPanel.resume();
     }
     @Override protected void onPause() {
         chatResumed=false;
+        unregisterReceiver(orderChanges);
         if (simpelPanel!=null) simpelPanel.pause();
         super.onPause();
     }
     @Override protected void onDestroy() {
         if (simpelPanel!=null) simpelPanel.close();
+        if (completionDialog!=null) completionDialog.dismiss();
         super.onDestroy();
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putBoolean("simpel_completion_pending",completionPending || completionDialog!=null);
         if (simpelPanel!=null) simpelPanel.save(out);
     }
 
@@ -93,9 +115,13 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
         chatScope=new DriverUiScope(this);
         if(!chatScope.alive()){finish();return;}
         readIntent();
+        completionPending=savedInstanceState!=null && savedInstanceState.getBoolean("simpel_completion_pending");
+        completionEligible=!readOnly && !completionPending;
         String simpelId=TransSimpelRoutePanel.contactId(orderId,roomId);
         if (!readOnly && (!simpelId.isEmpty() || !orderId.isEmpty())) {
             routeContact=simpelId;
+            routeOrder=orderId;
+            routeSource=orderSource;
             simpelPanel=new TransSimpelRoutePanel(this,simpelId,orderId,orderSource);
             simpelPanel.restore(savedInstanceState);
         }
@@ -125,6 +151,8 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
     @Override protected void handleResponse(JSONObject response, boolean reset) {
         String previousStatus=orderStatus;
         super.handleResponse(response, reset);
+        if (response.optBoolean("success") && isSimpelRoom()) onSimpelStatus(orderStatus);
+        if (completionPending) return;
         if (readOnly) {
             if (simpelPanel!=null) {
                 simpelPanel.close();
@@ -134,21 +162,44 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
             return;
         }
         if (!response.optBoolean("success")) return;
-        String contact=TransSimpelRoutePanel.contactId(first(response.optString("simpel_order_id"),orderId),roomId);
-        if (!contact.isEmpty() && !contact.equals(routeContact)) {
-            if (simpelPanel!=null) {
-                simpelPanel.close();
-                chatRoot.removeView(simpelPanel.view());
-            }
+        String linked=first(response.optString("simpel_order_id"),orderId);
+        String source=first(response.optString("simpel_source"),orderSource);
+        String contact=TransSimpelRoutePanel.contactId(linked,roomId);
+        boolean changed=!contact.equals(routeContact)
+                || (contact.isEmpty() && (!linked.equals(routeOrder) || !source.equals(routeSource)));
+        if (changed && simpelPanel!=null) {
+            simpelPanel.close();
+            chatRoot.removeView(simpelPanel.view());
             simpelPanel=null;
         }
         if (simpelPanel==null) {
             routeContact=contact;
-            simpelPanel=new TransSimpelRoutePanel(this,contact,
-                    first(response.optString("simpel_order_id"),orderId),first(response.optString("simpel_source"),orderSource));
+            routeOrder=linked;
+            routeSource=source;
+            simpelPanel=new TransSimpelRoutePanel(this,contact,linked,source);
             attachRoutePanel();
             if (chatResumed) simpelPanel.resume();
         } else if (chatResumed && !previousStatus.equals(orderStatus)) simpelPanel.recheck();
+    }
+
+    void onSimpelStatus(String status) {
+        if (!completionEligible || !"finished".equals(DriverOrderStateMachine.normalize(status))) return;
+        completionEligible=false;
+        completionPending=true;
+        if (chatResumed) showSimpelCompletion();
+    }
+
+    private void showSimpelCompletion() {
+        if (isFinishing() || isDestroyed() || completionDialog!=null) return;
+        if (simpelPanel!=null) simpelPanel.pause();
+        completionDialog=PremiumDialogs.builder(this).setTitle("Pesanan selesai")
+                .setMessage("Terima kasih sudah menyelesaikan pesanan Trans Simpel bersama Transiva.")
+                .setCancelable(false).setPositiveButton("Ke beranda",(dialog,which)->{
+                    startActivity(new Intent(this,DriverDashboardActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                    finish();
+                }).show();
+        completionPending=false;
     }
 
     private void attachRoutePanel() {
@@ -191,6 +242,9 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
                 getIntent().getStringExtra("source"),
                 "orders"
         );
+        if (TransSimpelRoutePanel.contactId(orderId,"").equals(orderId) && !orderId.isEmpty()) {
+            orderSource="pickup_orders";
+        }
         readOnly = getIntent().getBooleanExtra("read_only", false)
                 || DriverMessageStatus.isEnded(orderStatus);
     }

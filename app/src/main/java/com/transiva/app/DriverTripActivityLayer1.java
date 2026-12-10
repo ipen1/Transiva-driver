@@ -379,7 +379,13 @@ abstract class DriverTripActivityLayer1 extends Activity {
                                         callback.complete(false, first(ex.getMessage(), "Gagal menyimpan penilaian customer."));
                                     }
                                 }),
-                                this::finish);
+                                () -> {
+                                    if (order.optInt("is_trans_simpel")==1 || !order.optString("simpel_room_id").isEmpty()) {
+                                        startActivity(new Intent(this,DriverDashboardActivity.class)
+                                                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                                    }
+                                    finish();
+                                });
                     } else {
                         info("Berhasil", m);
                     }

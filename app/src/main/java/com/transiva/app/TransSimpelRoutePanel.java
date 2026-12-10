@@ -66,10 +66,9 @@ final class TransSimpelRoutePanel {
     boolean active;
     boolean busy;
     private boolean readingRoute;
-    private boolean available=true;
 
     final TextView routeTitle;
-    final Button mapToggle, tripMenu, quickNav;
+    final Button mapToggle, tripMenu;
     boolean mapExpanded=true;
     final TransSimpelRouteMap routeMap;
 
@@ -156,10 +155,6 @@ final class TransSimpelRoutePanel {
         tripMenu=widgets.button("Menu lengkap",this::openTripMenu);
         tripMenu.setVisibility(View.GONE);
         routeTools.addView(tripMenu,new LinearLayout.LayoutParams(0,-2,1));
-        quickNav=widgets.button("Navigasi",()->{if(route!=null)navigate(TransSimpelNextPoint.target(route));});
-        quickNav.setVisibility(View.GONE);
-        widgets.styleToolbar(quickNav);
-        view.addView(quickNav,new LinearLayout.LayoutParams(-1,-2));
         routeMap = new TransSimpelRouteMap(activity, view, routeScroll, widgets);
         for (Button tool : new Button[]{briefButton,mapToggle,tripMenu}) {
             widgets.styleToolbar(tool);
@@ -257,7 +252,6 @@ final class TransSimpelRoutePanel {
 
     void resume() {
         active=true;
-        available=true;
         queueBadge.resume();
         routeMap.resume();
         if (route!=null) render(route); else widgets.loadingRoute(panel,routeTitle,routeScroll,routeGrip);
@@ -344,9 +338,9 @@ final class TransSimpelRoutePanel {
         }
     }
 
-    void recheck() { available=true; refresh(); }
+    void recheck() { refresh(); }
     private void refresh() {
-        if (active && !busy && available) {
+        if (active && !busy) {
             try { send("get",new JSONObject().put("map_live",expanded && mapExpanded).put("map",route!=null && route.optJSONObject("pickup")!=null && route.optJSONObject("delivery")!=null && expanded && mapExpanded && routeMap.needsPath())); }
             catch (org.json.JSONException ignored) { }
         }
@@ -354,9 +348,14 @@ final class TransSimpelRoutePanel {
 
     private void render(JSONObject update) {
         int revision=update.optInt("revision");
-        if (route!=null && revision<route.optInt("revision")) return;
+        if (route!=null && update.optString("state").equals(route.optString("state"))
+                && revision<route.optInt("revision")) return;
         if (route!=null && !route.isNull("total") && update.isNull("total")) quotedRevision=-1;
         route=update; routeGrip.setEnabled(true); routeScroll.setVisibility(expanded?View.VISIBLE:View.GONE);
+        if (active && activity instanceof DriverChatRoomActivity
+                && !route.optBoolean("regular_trip") && route.optBoolean("driver_has_order")) {
+            ((DriverChatRoomActivity)activity).onSimpelStatus(route.optString("order_status"));
+        }
         presentation.render(route, revision);
     }
 
@@ -366,7 +365,8 @@ final class TransSimpelRoutePanel {
     }
 
     String kind() {
-        return tivaBrief!=null?tivaBrief.optString("kind"):route!=null && route.has("merchant_status")?"food":"";
+        return tivaBrief!=null?tivaBrief.optString("kind"):route==null?"":route.optString("service_kind",
+                route.has("merchant_status")?"food":"");
     }
 
     private void calculateIfReady() {
@@ -487,10 +487,9 @@ final class TransSimpelRoutePanel {
         readingRoute=false;
         if (activity.isFinishing() || activity.isDestroyed()) return;
         if (reply!=null && !reply.optBoolean("available",true)) {
-            available=!id.isEmpty();
             panel.setVisibility(View.GONE);
             routeMap.removeMap();
-            if (active && available) main.postDelayed(poll,5000L);
+            if (active) main.postDelayed(poll,id.isEmpty()?5000L:2500L);
             return;
         }
         boolean briefChanged=false;
@@ -534,7 +533,7 @@ final class TransSimpelRoutePanel {
             calculateIfReady();
             if (!busy && (route==null || "accepted".equals(route.optString("state"))
                     || "waiting_driver".equals(route.optString("state"))
-                    || ("ordered".equals(route.optString("state")) && !tripEnded()))) main.postDelayed(poll,firstRoute && route!=null ? 250L : 5000L);
+                    || ("ordered".equals(route.optString("state")) && !tripEnded()))) main.postDelayed(poll,firstRoute && route!=null ? 250L : route!=null && "accepted".equals(route.optString("state")) ? 2500L : 5000L);
         }
     }
 

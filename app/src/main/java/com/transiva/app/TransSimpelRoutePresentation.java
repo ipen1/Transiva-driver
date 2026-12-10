@@ -51,11 +51,6 @@ final class TransSimpelRoutePresentation {
         boolean canShowMap=(ordered || editable || waiting) && (hasLocation(route.optJSONObject("pickup"))
                 || hasLocation(route.optJSONObject("delivery")) || hasLocation(route.optJSONObject("driver_position")));
         host.tripMenu.setVisibility(assigned?View.VISIBLE:View.GONE);
-        JSONObject target=TransSimpelNextPoint.point(route,navigation);
-        boolean canNavigate=target!=null && NavigationTargetPolicy.valid(
-                target.optDouble(navigation.startsWith("waypoint_")?"latitude":"lat"),
-                target.optDouble(navigation.startsWith("waypoint_")?"longitude":"lng"));
-        host.quickNav.setVisibility(canNavigate?View.VISIBLE:View.GONE);
         host.mapToggle.setVisibility(canShowMap?View.VISIBLE:View.GONE);
         host.mapToggle.setText(host.mapExpanded?"Tutup peta":"Buka peta");
         if (canShowMap && host.expanded && host.mapExpanded) host.routeMap.render(route);
@@ -103,18 +98,23 @@ final class TransSimpelRoutePresentation {
         }
         host.summary.setText(amount>0?(food?"Total makanan + ongkir ":ordered?"":"Estimasi ")+"Rp "
                 +NumberFormat.getIntegerInstance(new Locale("id","ID")).format(amount)+host.paymentLabel():"");
-        boolean assistedPurchase=host.tivaBrief!=null
-                && "shop".equals(host.kind());
-        host.purchaseHint.setVisibility(assistedPurchase?View.VISIBLE:View.GONE);
-        if (assistedPurchase) {
+        if (!route.optBoolean("regular_trip") && (ordered || editable || waiting)) {
+            String kind=host.kind();
+            String title="food".equals(kind)?"Pesanan makanan":"shop".equals(kind)?"Daftar belanja":
+                    "send".equals(kind)?"Barang kiriman":"Detail perjalanan";
+            String detail=host.tivaBrief==null?"":host.tivaBrief.optString("detail").trim();
+            if (detail.isEmpty()) detail=route.optString("service_detail").trim();
+            String note=route.optString("customer_note").trim();
+            if (detail.isEmpty()) detail=note.isEmpty()?"Belum ada catatan tambahan.":note;
+            else if (!note.isEmpty() && !detail.equals(note)) detail+="\n"+note;
             host.purchaseHint.setMaxLines(4);
             host.purchaseHint.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            host.purchaseHint.setText(DriverTripInstruction.text("Daftar belanja", host.tivaBrief.optString("detail")));
+            host.purchaseHint.setText(DriverTripInstruction.text(title,detail));
+            host.purchaseHint.setVisibility(View.VISIBLE);
             host.purchaseHint.setOnClickListener(v->TivaSimpelBrief.show(host.activity,host.tivaBrief,route));
-        }
-        if (amount>0 && assistedPurchase) {
-            host.summary.setText("Ongkir  Rp "+NumberFormat.getIntegerInstance(new Locale("id","ID")).format(amount)+host.paymentLabel());
-        }
+            if (amount>0 && "shop".equals(kind)) host.summary.setText("Ongkir  Rp "
+                    +NumberFormat.getIntegerInstance(new Locale("id","ID")).format(amount)+host.paymentLabel());
+        } else host.purchaseHint.setVisibility(View.GONE);
         JSONObject proposal=route.optJSONObject("location_proposal");
         if (proposal!=null) host.summary.append("\nSinggah menunggu persetujuan customer");
         if (waiting) host.summary.setText("Pesanan antre sampai perjalanan aktif selesai.");
