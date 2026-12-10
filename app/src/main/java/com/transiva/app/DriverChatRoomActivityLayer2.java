@@ -379,7 +379,8 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
         boolean mine = sender.equals("driver");
         String content = message.optString("message", "");
 
-        LinearLayout wrapper = messageWrapper(mine);
+        LinearLayout wrapper = messageWrapper(mine,message);
+        replies.quote(wrapper,message,messagesBox,messagesScroll,mine);
 
         if (content.startsWith(TraviSivaStickers.PREFIX)) {
             wrapper.addView(TraviSivaStickers.bubble(this, content));

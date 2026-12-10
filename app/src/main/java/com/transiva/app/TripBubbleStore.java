@@ -26,7 +26,10 @@ final class TripBubbleStore {
     }
     static synchronized Message latest(Context c,JSONObject o){
         Message a=get(c,o,false),b=FoodTripPresentation.isFood(o)?get(c,o,true):null;
-        return a==null?b:b==null?a:a.id>=b.id?a:b;
+        if(a==null)return b;
+        if(b==null)return a;
+        if(a.dismissed!=b.dismissed)return a.dismissed?b:a;
+        return a.id>=b.id?a:b;
     }
     static synchronized void ack(Context c,JSONObject o,Message message){
         Message current=get(c,o,message.merchant);if(current==null||current.id!=message.id||current.ack)return;

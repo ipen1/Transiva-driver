@@ -93,6 +93,7 @@ abstract class DriverChatRoomActivityLayer1 extends Activity {
     protected Button voiceButton;
     protected ProgressBar progress;
     protected LinearLayout inputCard;
+    protected final ChatReplyUi replies = new ChatReplyUi(this,"driver",this::showHdImage,this::absoluteVoiceContent);
 
     protected String orderId = "";
     protected String orderDbId = "";
@@ -147,8 +148,12 @@ abstract class DriverChatRoomActivityLayer1 extends Activity {
     }
 
     protected LinearLayout messageWrapper(boolean mine) {
+        return messageWrapper(mine,null);
+    }
+
+    protected LinearLayout messageWrapper(boolean mine,JSONObject message) {
         updateEmptyConversation(false);
-        LinearLayout wrapper = new LinearLayout(this);
+        LinearLayout wrapper = message==null?new LinearLayout(this):replies.row(message,()->!readOnly && !sending);
         wrapper.setOrientation(LinearLayout.VERTICAL);
         wrapper.setGravity(mine ? Gravity.RIGHT : Gravity.LEFT);
 
@@ -270,6 +275,7 @@ abstract class DriverChatRoomActivityLayer1 extends Activity {
         if (clearDraft) input.setText("");
 
         JSONObject body = new JSONObject();
+        final long replyId = replies.selected();
 
         try {
             body.put("order_id", orderId);
@@ -278,6 +284,7 @@ abstract class DriverChatRoomActivityLayer1 extends Activity {
             body.put("room_id", roomId);
             body.put("sender_type", "driver");
             body.put("message", message);
+            if(replyId>0)body.put("reply_to_id",replyId);
         } catch (Exception error) {
             sending = false;
             setSendingEnabled(true);
@@ -294,6 +301,7 @@ abstract class DriverChatRoomActivityLayer1 extends Activity {
                     setSendingEnabled(true);
 
                     if (response.optBoolean("success", false)) {
+                        replies.clear(replyId);
                         JSONObject sentChat = response.optJSONObject("chat");
                         if (sentChat != null) {
                             String canonical = normalizeRoom(sentChat.optString("room_id", ""));

@@ -376,6 +376,7 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
             return false;
         });
 
+        replies.attach(root,input);
         root.addView(inputCard, new LinearLayout.LayoutParams(-1, -2));
 
         progress = new ProgressBar(this);
