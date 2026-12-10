@@ -1,5 +1,6 @@
 package com.transiva.app;
 
+import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -68,7 +69,19 @@ final class DriverTripFoodCard {
                 l.addView(host.text(name, 15, "#111827", true));
                 l.addView(host.text(qty + "x pesanan", 12, "#64748B", false));
                 String optionText = foodItemOptions(it);
-                if(!optionText.isEmpty()) l.addView(host.text("• " + optionText, 12, "#475569", false));
+                if (!optionText.isEmpty()) {
+                    boolean dark = DriverThemeTokens.isDark(host);
+                    TextView topping = host.text(optionText, 11, dark ? "#FFE9B5" : "#54370C", true);
+                    GradientDrawable fill = new GradientDrawable();
+                    fill.setColor(dark ? 0xff645029 : 0xffffdfa4);
+                    fill.setCornerRadius(host.dp(9));
+                    topping.setBackground(fill);
+                    topping.setPadding(host.dp(8), host.dp(3), host.dp(8), host.dp(3));
+                    LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-2, -2);
+                    size.topMargin = host.dp(3);
+                    size.setMarginEnd(host.dp(6));
+                    l.addView(topping, size);
+                }
                 r.addView(l, new LinearLayout.LayoutParams(0,-2,1));
                 r.addView(host.text(host.rupiah(subtotal), 14, "#111827", true));
                 c.addView(r);

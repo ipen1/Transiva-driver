@@ -87,9 +87,15 @@ final class TransSimpelRouteWidgets {
     void styleProgress(Button button) {
         button.setMaxLines(2);
         button.setEllipsize(null);
-        button.setBackground(compactSurface(dark?0xFF1C5BA8:0xFF086BE5,0,3,5));
+        int[] disabled = {-android.R.attr.state_enabled};
+        int[] enabled = {};
+        android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
+        states.addState(disabled, compactSurface(dark ? 0xFF263D59 : 0xFFE2EFFF, 0, 3, 5));
+        states.addState(enabled, compactSurface(dark ? 0xFF1C5BA8 : 0xFF086BE5, 0, 3, 5));
+        button.setBackground(states);
         compact(button,12,14);
-        button.setTextColor(actionInk(Color.WHITE));
+        button.setTextColor(new ColorStateList(new int[][]{disabled, enabled},
+                new int[]{dark ? 0xFFD1E7FF : 0xFF28588D, Color.WHITE}));
     }
 
     void styleFit(Button button) {

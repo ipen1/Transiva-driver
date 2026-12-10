@@ -46,6 +46,7 @@ final class TransSimpelOrderCard extends LinearLayout {
                 || getResources().getConfiguration().fontScale>1.2f;
         row.setOrientation(stack?VERTICAL:HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBaselineAligned(false);
         row.setPadding(0,widgets.dp(2),0,0);
         row.addView(copyLine(parts[0],12,false,preview),stack
                 ?new LayoutParams(-1,-2):new LayoutParams(0,-2,1));
@@ -53,7 +54,14 @@ final class TransSimpelOrderCard extends LinearLayout {
         topping.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         topping.setPadding(widgets.dp(8),widgets.dp(3),widgets.dp(8),widgets.dp(3));
         topping.setBackground(widgets.surface(chipFill,0));
-        row.addView(topping,stack?new LayoutParams(-2,-2):new LayoutParams(0,-2,1));
+        if (stack) {
+            row.addView(topping, new LayoutParams(-2, -2));
+        } else {
+            android.widget.FrameLayout space = new android.widget.FrameLayout(getContext());
+            space.setPaddingRelative(widgets.dp(6), 0, 0, 0);
+            space.addView(topping, new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.START));
+            row.addView(space, new LayoutParams(0, -2, 1));
+        }
         addView(row,new LayoutParams(-1,-2));
     }
 

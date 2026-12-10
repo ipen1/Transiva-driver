@@ -314,8 +314,13 @@ public final class FoodGroupDriverActivity extends Activity {
                 ui.primary("", "Tiba di tujuan", !busy || polling, () -> verifyLocation("arrive_delivery", 0));
             }
             if ("arrived_delivery".equals(state)) {
-                if (trip.optBoolean("customer_received")) ui.primary("", "Selesaikan pesanan", !busy || polling, () -> send("finish", 0, null, true));
-                else line("Menunggu customer menekan Terima pesanan.", 16);
+                boolean received = trip.optBoolean("customer_received");
+                if (received || "trans_simpel".equals(trip.optString("service"))) {
+                    ui.primary("", received ? "Selesaikan pesanan" : "Menunggu konfirmasi",
+                            received && (!busy || polling), () -> send("finish", 0, null, true));
+                } else {
+                    line("Menunggu customer menekan Terima pesanan.", 16);
+                }
             }
         }
         button("Perbarui", () -> refresh(true));

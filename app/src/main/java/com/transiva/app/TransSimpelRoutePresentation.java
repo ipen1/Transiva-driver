@@ -24,21 +24,25 @@ final class TransSimpelRoutePresentation {
         JSONObject waitingState=assigned?route.optJSONObject("smart_waiting"):null;
         host.waitingSwitch.bind(waitingState);
         host.waitingText.bind(waitingState);
-        host.tripAction.setVisibility(assigned && !route.optBoolean("regular_trip") && !host.nextStep().isEmpty()?View.VISIBLE:View.GONE);
+        String phase=DriverOrderStateMachine.normalize(route.optString("order_status"));
+        String next=host.nextStep();
+        boolean awaitingCustomer=assigned && !route.optBoolean("regular_trip")
+                && "arrived_delivery".equals(phase) && route.optInt("customer_received")!=1;
+        boolean showAction=assigned && !route.optBoolean("regular_trip") && (awaitingCustomer || !next.isEmpty());
+        host.tripAction.setVisibility(showAction ? View.VISIBLE : View.GONE);
+        host.tripAction.setEnabled(showAction && !awaitingCustomer && !host.busy && !host.cancellingFood);
+        host.tripAction.setText(awaitingCustomer ? "Menunggu konfirmasi" : stepLabel(next));
         JSONObject cancel=route.optJSONObject("food_cancel_request");
         boolean awaitingCancellation=cancel!=null && "pending".equals(cancel.optString("state"));
-        host.tripAction.setEnabled(!host.busy && !host.cancellingFood);
         host.cancelFood.setVisibility(assigned && route.optBoolean("food_can_cancel")
                 && !route.optString("assignment_version").isEmpty()
                 && DriverOrderCancellationPolicy.canCancel(route.optString("order_status"))?View.VISIBLE:View.GONE);
         host.cancelFood.setEnabled(!host.busy && !host.cancellingFood);
-        host.tripAction.setText(host.stepLabel());
         boolean waiting="waiting_driver".equals(state);
         host.panel.setVisibility(editable || ordered || waiting ? View.VISIBLE : View.GONE);
-        String phase=DriverOrderStateMachine.normalize(route.optString("order_status"));
         String caption="arrived_pickup".equals(phase)?"Tiba di jemput":
                 "on_delivery".equals(phase)?"Menuju antar":
-                "arrived_delivery".equals(phase) && route.optInt("customer_received")==0?"Menunggu konfirmasi customer":
+                "arrived_delivery".equals(phase) && route.optInt("customer_received")!=1?"Menunggu konfirmasi customer":
                 "arrived_delivery".equals(phase)?"Tiba di tujuan":
                 "finished".equals(phase)?"Selesai":"Menuju jemput";
         String navigation=assigned?TransSimpelNextPoint.target(route):"";

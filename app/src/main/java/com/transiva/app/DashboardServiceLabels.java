@@ -2,6 +2,8 @@ package com.transiva.app;
 
 import com.transiva.app.driver.domain.DriverDashboardState;
 import java.util.Locale;
+import org.json.JSONException;
+import org.json.JSONObject;
 import com.transiva.app.driver.domain.DriverOrder;
 
 final class DashboardServiceLabels {
@@ -9,17 +11,46 @@ final class DashboardServiceLabels {
 
     static String aiServiceLabel(DriverOrder order) {
         if (order == null) return "";
+        JSONObject data = order.raw;
+        if (isSimpelFoodGroup(data)) return "Simpel Food";
+        if (TransSimpelChatDestination.matches(data)
+                || clean(order.serviceName).toLowerCase(Locale.ROOT).contains("simpel")) {
+            return simpelLabel(order);
+        }
         String raw = first(order.serviceName,
                 order.raw == null ? "" : order.raw.optString("order_type"),
                 order.raw == null ? "" : order.raw.optString("service_type"),
                 order.source).toLowerCase(Locale.US);
-        if (raw.contains("simpel")) return "Trans Simpel";
         if (raw.contains("pickup") || raw.contains("send")) return "TransSend";
         if (raw.contains("shop") || raw.contains("mart")) return "TransShop";
         if (raw.contains("food")) return "TransFood";
         if (raw.contains("car") || raw.contains("mobil")) return "TransCar";
         if (raw.contains("ride") || raw.contains("bike") || raw.contains("motor")) return "TransRide";
         return clean(order.serviceName);
+    }
+
+    private static boolean isSimpelFoodGroup(JSONObject data) {
+        if (data == null || clean(data.optString("group_trip_id")).isEmpty()) return false;
+        try {
+            JSONObject note = new JSONObject(data.optString("note"));
+            return "trans_simpel".equalsIgnoreCase(note.optString("food_group_service"));
+        } catch (JSONException invalidNote) {
+            return false;
+        }
+    }
+
+    private static String simpelLabel(DriverOrder order) {
+        JSONObject data = order.raw;
+        String source = clean(order.source);
+        String type = clean(order.serviceName) + " " + source;
+        if (data != null) {
+            type += " " + data.optString("order_type") + " " + data.optString("service_type");
+        }
+        type = type.toLowerCase(Locale.ROOT);
+        if (type.contains("send") || type.contains("pickup")) return "Simpel Send";
+        if (type.contains("food")) return "Simpel Food";
+        if (type.contains("shop") || type.contains("mart")) return "Simpel Shop";
+        return "Simpel Jek";
     }
 
     static String joinServices(java.util.LinkedHashSet<String> services) {
