@@ -114,6 +114,8 @@ public class DriverMerchantChatActivity extends Activity {
         super.onActivityResult(request,result,data);
     }
 
+    private volatile boolean secureOrderChat;
+
     private void build(){
         LinearLayout page=new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -203,6 +205,10 @@ public class DriverMerchantChatActivity extends Activity {
         composer.addView(send,sp);
         send.setOnClickListener(v->sendText(input.getText().toString()));
         page.addView(composer);
+        E2eeEntry.attach(this,page,"merchant",()-> {
+            secureOrderChat=true;
+            composer.setVisibility(View.GONE);
+        });
     }
 
     private void chooseCall(){
@@ -246,6 +252,7 @@ public class DriverMerchantChatActivity extends Activity {
     }
 
     private void load(boolean initial){
+        if (secureOrderChat) return;
         if(loading)return;loading=true;
         int cursor=lastId;
         String receiptIds=OrderChatStyle.receiptIds(receiptViews);

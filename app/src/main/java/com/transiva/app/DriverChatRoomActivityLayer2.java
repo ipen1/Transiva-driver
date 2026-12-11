@@ -128,6 +128,8 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
         scrollBottom(); return new PendingText(wrapper, state);
     }
 
+    protected volatile boolean secureOrderChat;
+
     protected void loadMessages(boolean showLoading) {
         if (loading) return;
 
@@ -138,7 +140,7 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
 
         chatScope.execute(() -> {
             try {
-                String endpoint=chatEndpoint()+"&last_id="+requestedLastId+"&receipt_ids="+requestedReceipts;
+                String endpoint=chatEndpoint()+"&last_id="+requestedLastId+"&receipt_ids="+requestedReceipts+(secureOrderChat?"&calls_only=1&chat_ui=0":"");
                 JSONObject response =
                         DriverMessageApi.get(session,endpoint,chatScope.owner);
 
