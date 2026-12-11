@@ -20,7 +20,7 @@ final class TripMapChatPreview {
     private final Runnable openCustomer;private Runnable openMerchant;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final LinearLayout bubble;
-    private final TextView message;
+    private final TextView message, hint;
     private final ImageView photo;
     private final TripBubbleMedia media;
     private float downX, downY, anchorX, swipeX;
@@ -53,12 +53,14 @@ final class TripMapChatPreview {
         message.setEllipsize(TextUtils.TruncateAt.END);
         message.setTextColor(DriverThemeTokens.textPrimary(activity));
         bubble.addView(message, new LinearLayout.LayoutParams(-2, -2));
-        TextView hint = new TextView(activity);
+        hint = new TextView(activity);
         hint.setText("Baca selengkapnya");
         hint.setTextSize(10);
         hint.setSingleLine(true);
+        hint.setVisibility(View.GONE);
         hint.setTextColor(DriverThemeTokens.accent(activity));
         bubble.addView(hint, new LinearLayout.LayoutParams(-2, -2));
+        message.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> message.post(this::updateReadMore));
         mapLayer.addView(bubble,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT));
         bubble.setVisibility(View.INVISIBLE);
         bubble.setOnClickListener(v -> openRoom());
@@ -122,6 +124,7 @@ final class TripMapChatPreview {
         bubble.setVisibility(View.INVISIBLE);
         media.close();
         photo.setVisibility(View.GONE);
+        hint.setVisibility(View.GONE);
         shown = "";
     }
 
@@ -198,7 +201,11 @@ final class TripMapChatPreview {
     private void restore(){
         if(scope==null||!scope.alive()||dragging||settling)return;
         String id=NavigationTargetPolicy.identity(order.get());
-        if(!identity.equals(id)){identity=id;shown="";}
+        if (!identity.equals(id)) {
+            identity = id;
+            bubble.animate().cancel();
+            hide();
+        }
         current=TripBubbleStore.latest(activity,order.get());
         if(current==null||current.dismissed||NavigationTargetPolicy.terminal(order.get())){
             if (!shown.isEmpty()) hide();
@@ -213,8 +220,25 @@ final class TripMapChatPreview {
         if (TripBubbleContent.image(raw)) media.thumbnail(raw, photo);
         String preview=TripBubbleContent.image(raw)?"Foto":TripBubbleContent.voice(raw)?"Pesan suara":TripBubbleContent.text(raw);
         if(raw.startsWith("[[STICKER"))preview="Stiker";
+        hint.setVisibility(View.GONE);
         message.setText(preview);
-        bubble.setContentDescription(preview+". Baca selengkapnya.");
+        bubble.setContentDescription(preview);
+        message.post(this::updateReadMore);
+    }
+
+    private void updateReadMore() {
+        if (scope == null || !scope.alive() || shown.isEmpty() || current == null) return;
+        android.text.Layout layout = message.getLayout();
+        boolean plainText = !TripBubbleContent.image(current.raw) && !TripBubbleContent.voice(current.raw)
+                && !current.raw.startsWith("[[STICKER");
+        boolean overflow = false;
+        if (plainText && layout != null && layout.getLineCount() > 0) {
+            int lastLine = layout.getLineCount() - 1;
+            overflow = layout.getEllipsisCount(lastLine) > 0
+                    || layout.getLineEnd(lastLine) < message.length();
+        }
+        int visibility = overflow ? View.VISIBLE : View.GONE;
+        if (hint.getVisibility() != visibility) hint.setVisibility(visibility);
     }
     private final Runnable position=new Runnable(){@Override public void run(){
         if(scope==null||!scope.alive())return;restore();
