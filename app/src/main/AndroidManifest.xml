@@ -221,5 +221,7 @@
 
         <activity android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" android:name=".ChatCameraActivity" android:exported="false" android:theme="@style/AppTheme" />
 
+        <activity android:name=".E2eeActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>
