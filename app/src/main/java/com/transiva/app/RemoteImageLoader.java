@@ -25,6 +25,7 @@ public final class RemoteImageLoader {
     private static volatile int executorWorkers = -1;
     private static final int CACHE_KB = Math.max(2048, Math.min(12288, (int)(Runtime.getRuntime().maxMemory()/1024L/12L)));
     private static final int MAX_DOWNLOAD_BYTES = 6 * 1024 * 1024;
+    private static final int MAX_PRIVATE_DOCUMENT_BYTES = 20 * 1024 * 1024;
     private static final long MAX_DISK_BYTES = 32L * 1024L * 1024L;
     private static final long MAX_DISK_AGE_MS = 30L * 24L * 60L * 60L * 1000L;
 
@@ -67,6 +68,47 @@ public final class RemoteImageLoader {
         // Keep fallback only while there is genuinely no cached image yet.
         if(fallbackDrawable!=0)view.setImageResource(fallbackDrawable);
         pool(view).execute(()->load(view,clean));
+    }
+
+    static boolean isPrivateDriverDocument(String url) {
+        return url.startsWith("https://transiva.my.id/server/driver_document.php?key=");
+    }
+
+    static void loadPrivateDriverDocument(ImageView view, String url, int fallback, String token) {
+        view.setImageResource(fallback);
+        view.setTag(url);
+        if (!isPrivateDriverDocument(url) || token == null || token.isEmpty()) return;
+        pool(view).execute(() -> downloadPrivateDocument(view, url, token));
+    }
+
+    private static void downloadPrivateDocument(ImageView view, String url, String token) {
+        HttpURLConnection connection = null;
+        try {
+            connection = com.transiva.app.driver.data.DriverConnectionRepository.open(url);
+            connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(false);
+            connection.setConnectTimeout(10000);
+            connection.setReadTimeout(15000);
+            connection.setRequestProperty("Authorization", "Bearer " + token);
+            connection.setRequestProperty("Accept", "image/*");
+            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK
+                    || connection.getContentLength() > MAX_PRIVATE_DOCUMENT_BYTES) return;
+            try (BufferedInputStream input = new BufferedInputStream(connection.getInputStream());
+                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (output.size() + count > MAX_PRIVATE_DOCUMENT_BYTES) return;
+                    output.write(buffer, 0, count);
+                }
+                Bitmap bitmap = decode(view, output.toByteArray());
+                if (bitmap != null) publish(view, url, bitmap);
+            }
+        } catch (Exception ignored) {
+            // Keep the placeholder when the session or document is unavailable.
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
     }
 
     private static void load(ImageView view,String clean){

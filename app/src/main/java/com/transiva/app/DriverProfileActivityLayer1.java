@@ -34,6 +34,9 @@ abstract class DriverProfileActivityLayer1 extends Activity {
     protected ImageView avatarView;
     protected ImageView ktpView;
     protected ImageView vehicleView;
+    protected TextView simDocument;
+    protected TextView stnkDocument;
+    protected TextView selfieDocument;
 
     protected TextView nameView;
     protected TextView usernameView;
@@ -123,7 +126,7 @@ abstract class DriverProfileActivityLayer1 extends Activity {
                 this, session, "driver_photo",
                 first(profile.optString("driver_photo"), profile.optString("profile_photo"), session == null ? "" : session.getDriverPhoto())
         );
-        String ktpPhoto = DriverProfileMediaCache.resolve(this, session, "ktp_photo", profile.optString("ktp_photo"));
+        String ktpPhoto = profile.optString("ktp_photo");
         String vehiclePhoto = DriverProfileMediaCache.resolve(this, session, "vehicle_photo", profile.optString("vehicle_photo"));
 
         loadImage(avatarView, driverPhoto, drawableOrFallback("ic_nav_profile"));
@@ -131,15 +134,48 @@ abstract class DriverProfileActivityLayer1 extends Activity {
         loadImage(vehicleView, vehiclePhoto, android.R.drawable.ic_menu_report_image);
         bindImageOpen(ktpView, ktpPhoto);
         bindImageOpen(vehicleView, vehiclePhoto);
+        bindVerifiedDocument(simDocument, profile.optString("sim_photo"));
+        bindVerifiedDocument(stnkDocument, profile.optString("stnk_photo"));
+        bindVerifiedDocument(selfieDocument, profile.optString("selfie_photo"));
     }
 
     protected void loadImage(ImageView target, String url, int fallback) {
-        RemoteImageLoader.loadCenterCrop(target, absoluteUrl(url), fallback);
+        String imageUrl = absoluteUrl(url);
+        if (RemoteImageLoader.isPrivateDriverDocument(imageUrl)) {
+            RemoteImageLoader.loadPrivateDriverDocument(target, imageUrl, fallback, session.getToken());
+        } else {
+            RemoteImageLoader.loadCenterCrop(target, imageUrl, fallback);
+        }
     }
 
-    protected void bindImageOpen(ImageView target, String rawUrl) {
+    private void bindVerifiedDocument(View target, String rawUrl) {
+        if (target == null) return;
+        boolean available = RemoteImageLoader.isPrivateDriverDocument(absoluteUrl(rawUrl));
+        target.setVisibility(available ? View.VISIBLE : View.GONE);
+        bindImageOpen(target, available ? rawUrl : "");
+    }
+
+    protected void bindImageOpen(View target, String rawUrl) {
         String url = absoluteUrl(rawUrl);
         target.setOnClickListener(url.isEmpty() ? null : view -> {
+            if (RemoteImageLoader.isPrivateDriverDocument(url)) {
+                ImageView document = new ImageView(this);
+                document.setAdjustViewBounds(true);
+                document.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                document.setMinimumHeight((int) (288 * getResources().getDisplayMetrics().density));
+                android.app.AlertDialog dialog = PremiumDialogs.builder(this)
+                        .setTitle("Dokumen Driver")
+                        .setView(document)
+                        .setPositiveButton("Tutup", null)
+                        .create();
+                dialog.show();
+                if (dialog.getWindow() != null) {
+                    dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                }
+                document.post(() -> RemoteImageLoader.loadPrivateDriverDocument(
+                        document, url, android.R.drawable.ic_menu_report_image, session.getToken()));
+                return;
+            }
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setData(android.net.Uri.parse(url));
             startActivity(intent);

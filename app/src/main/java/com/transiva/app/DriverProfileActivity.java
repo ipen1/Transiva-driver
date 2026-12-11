@@ -442,11 +442,23 @@ public class DriverProfileActivity extends DriverProfileActivityLayer1 {
         vehicleView=documentImage("Foto Kendaraan");
         images.addView(documentBox(vehicleView,"Kendaraan"),documentLp(true));
         documentDetails.addView(images);
+        simDocument = documentLink(documentDetails, "Lihat SIM");
+        stnkDocument = documentLink(documentDetails, "Lihat STNK");
+        selfieDocument = documentLink(documentDetails, "Lihat selfie verifikasi");
         TextView hint=text("Ketuk foto untuk melihat ukuran penuh.",9,"#718096",false);
         documentDetails.addView(hint);
         card.addView(expandableRow("Kendaraan & Dokumen", R.drawable.ic_driver_premium_receipt, null, documentDetails, 3));
         card.addView(documentDetails);
         return card;
+    }
+
+    private TextView documentLink(LinearLayout container, String label) {
+        TextView link = text(label, 13, "#0B3A78", true);
+        link.setMinHeight(dp(44));
+        link.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        link.setVisibility(View.GONE);
+        container.addView(link, new LinearLayout.LayoutParams(-1, -2));
+        return link;
     }
 
     private void addSectionIcon(LinearLayout row, int resource) {
