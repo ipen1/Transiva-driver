@@ -12,6 +12,21 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // The pilot's exact Tink release is pinned locally for parallel CI jobs.
+        // Other modules and transitive dependencies keep the normal repositories.
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = 'TransivaPinnedTink'
+                    url = uri('tools/vendor/maven')
+                    metadataSources { mavenPom() }
+                }
+            }
+            filter {
+                includeVersion('com.google.crypto.tink', 'tink-android', '1.16.0')
+                includeVersion('org.sonatype.oss', 'oss-parent', '7')
+            }
+        }
         google()
         mavenCentral {
             if (System.getenv('TRANSIVA_MAVEN_CENTRAL_ALTERNATE') == '1') {
