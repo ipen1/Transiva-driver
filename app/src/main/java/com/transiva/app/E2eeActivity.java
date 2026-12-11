@@ -105,6 +105,7 @@ public final class E2eeActivity extends Activity {
         });
         enable(false);
         setContentView(page);
+        DriverResponsiveUi.apply(this);
     }
 
     @Override protected void onResume() {super.onResume();active=true;refresh(true);}

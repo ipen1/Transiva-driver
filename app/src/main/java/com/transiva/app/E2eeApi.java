@@ -8,7 +8,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 final class E2eeApi {
@@ -35,7 +34,7 @@ final class E2eeApi {
     JSONObject request(JSONObject body) throws Exception {
         SessionManager session=new SessionManager(context);
         if (!uid.equals(session.getId()) || !token.equals(session.getToken())) throw new SecurityException("Sesi chat sudah berubah.");
-        HttpURLConnection connection=(HttpURLConnection)new URL(ENDPOINT).openConnection();
+        HttpURLConnection connection=DriverHttpTransport.open(ENDPOINT);
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(8500);
         connection.setReadTimeout(14000);
