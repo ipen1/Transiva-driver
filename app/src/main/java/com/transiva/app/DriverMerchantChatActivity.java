@@ -274,7 +274,7 @@ public class DriverMerchantChatActivity extends Activity {
         chatOpen=available&&!r.optBoolean("ended",false);
         call.setEnabled(chatOpen);call.setAlpha(chatOpen?1f:.45f);quick.setEnabled(chatOpen);
         input.setEnabled(chatOpen);send.setEnabled(chatOpen&&!sending);
-        if(!available){status.setText(r.optString("message","Chat belum tersedia"));return;}
+        if(!available){if (secureChat==null || !secureChat.secureActive()) status.setText(r.optString("message","Chat belum tersedia"));return;}
         String rn=r.optString("restaurant_name","");if(!rn.isEmpty()){merchantName=rn;title.setText(rn);}
         status.setText(chatOpen?"Pesanan #"+first(orderId,orderDbId):"Riwayat pesanan");
         boolean wasAtBottom=nearBottom();
@@ -312,7 +312,7 @@ public class DriverMerchantChatActivity extends Activity {
         TextView timestamp=text("",10,"#64748B",false);
         chatStyle.receipt(timestamp,message,mine);
         chatStyle.appendMeta(wrapper,timestamp);
-        if (E2eeEntry.secureRow(message) && !message.optString("secure_state").isEmpty()) timestamp.setText(message.optString("secure_state"));
+        E2eeEntry.receipt(timestamp,message,mine);
         if(mine && !E2eeEntry.secureRow(message))receiptViews.put(message.optInt("id",0),timestamp);
         chatStyle.decorate(wrapper,message,mine);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);

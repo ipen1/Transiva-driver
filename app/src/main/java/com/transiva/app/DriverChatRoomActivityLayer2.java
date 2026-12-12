@@ -145,7 +145,7 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
         chatScope.execute(() -> {
             try {
                 String endpoint=chatEndpoint()+"&last_id="+requestedLastId+"&receipt_ids="+requestedReceipts+(secureChat != null && secureChat.secureActive() && !firstLoad
-                        ? "&calls_only=1&chat_ui=0" : "");
+                        ? "&calls_only=1" : "");
                 JSONObject response =
                         DriverMessageApi.get(session,endpoint,chatScope.owner);
 
@@ -159,7 +159,7 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
                 postUi(() -> {
                     loading = false;
                     progress.setVisibility(View.GONE);
-                    statusText.setText("Koneksi chat bermasalah");
+                    // The order header keeps its last known state while chat retries.
                 });
             }
         });
@@ -202,6 +202,7 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
         }
 
         if (!response.optBoolean("success", false)) {
+            if (secureChat != null && secureChat.secureActive()) return;
             statusText.setText(first(
                     response.optString("message"),
                     "Gagal memuat chat"));
@@ -450,7 +451,7 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
         TextView timestamp=text("",10,"#64748B",false);
         chatStyle.receipt(timestamp,message,mine);
         chatStyle.appendMeta(wrapper,timestamp);
-        if (secure && !message.optString("secure_state").isEmpty()) timestamp.setText(message.optString("secure_state"));
+        E2eeEntry.receipt(timestamp,message,mine);
         if(mine && !secure)receiptViews.put(message.optInt("id",0),timestamp);
         chatStyle.decorate(wrapper,message,mine,isSimpelRoom());
 

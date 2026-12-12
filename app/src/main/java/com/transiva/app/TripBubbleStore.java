@@ -7,8 +7,15 @@ import org.json.*;
 final class TripBubbleStore {
     static final class Message {
         final long id,at;final String raw;final boolean merchant,ack,dismissed;
-        Message(JSONObject o){id=o.optLong("id");at=o.optLong("at");raw=o.optString("raw");merchant=o.optBoolean("merchant");ack=o.optBoolean("ack");dismissed=o.optBoolean("dismissed");}
-        String key(){return (merchant?"m":"c")+id;}
+        final String secureId, secureAuthor, secureRoom;
+        Message(JSONObject o){
+            id=o.optLong("id");at=o.optLong("at");raw=o.optString("raw");merchant=o.optBoolean("merchant");
+            ack=o.optBoolean("ack");dismissed=o.optBoolean("dismissed");
+            secureId=o.optString("secure_id");secureAuthor=o.optString("secure_author");secureRoom=o.optString("secure_room");
+        }
+        boolean secure(){return !secureId.isEmpty();}
+        String key(){return secure()?secureRoom+":"+secureAuthor+":"+secureId:(merchant?"m":"c")+id;}
+
     }
     private static String key(Context c,JSONObject o,boolean merchant){return NavigationSessionStore.identity(c)+"|"+NavigationTargetPolicy.identity(o)+(merchant?"|m":"|c");}
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("trip_bubble_last_v1",0);}

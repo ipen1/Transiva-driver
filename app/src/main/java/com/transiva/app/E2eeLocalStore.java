@@ -88,6 +88,8 @@ final class E2eeLocalStore implements AutoCloseable {
         db.execSQL("CREATE TABLE IF NOT EXISTS pins (peer TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, identity BLOB NOT NULL)");
         db.execSQL("CREATE TABLE IF NOT EXISTS messages (room TEXT NOT NULL, id TEXT NOT NULL, author TEXT NOT NULL, time INTEGER NOT NULL, metadata BLOB NOT NULL, attachment BLOB, outgoing BLOB, failed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(room,id,author))");
         db.execSQL("CREATE INDEX IF NOT EXISTS by_room ON messages(room,time)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS secure_receipts (peer TEXT NOT NULL, id TEXT NOT NULL, state INTEGER NOT NULL, PRIMARY KEY(peer,id))");
+        db.execSQL("CREATE TABLE IF NOT EXISTS secure_seen (sender TEXT NOT NULL, id TEXT NOT NULL, uploaded INTEGER NOT NULL DEFAULT 0, saved_at INTEGER NOT NULL, PRIMARY KEY(sender,id))");
         db.execSQL("CREATE TABLE IF NOT EXISTS room_context (request_id TEXT PRIMARY KEY, payload BLOB NOT NULL)");
     }
 
@@ -143,7 +145,7 @@ final class E2eeLocalStore implements AutoCloseable {
         }
     }
 
-    void save(String room,String id,String author,JSONObject content,JSONObject pending) throws Exception {
+    boolean save(String room,String id,String author,JSONObject content,JSONObject pending) throws Exception {
         String context=room+":"+id+":"+author;
         String binary=content.optString("data","");
         JSONObject metadata=new JSONObject(content.toString());
@@ -161,6 +163,7 @@ final class E2eeLocalStore implements AutoCloseable {
         if (pending!=null) values.put("outgoing",encrypt("outgoing:"+context,pending.toString().getBytes(StandardCharsets.UTF_8)));
         long inserted=db.insertWithOnConflict("messages",null,values,SQLiteDatabase.CONFLICT_IGNORE);
         if (inserted==-1 && !contains(room,id,author)) throw new IllegalStateException("Pesan belum tersimpan di perangkat.");
+        return inserted != -1;
     }
 
     boolean contains(String room,String id,String author) {
@@ -181,6 +184,58 @@ final class E2eeLocalStore implements AutoCloseable {
         }
         Collections.reverse(rows);
         return rows;
+    }
+
+    int receipt(String peer, String id) {
+        try (Cursor c=db.rawQuery("SELECT state FROM secure_receipts WHERE peer=? AND id=?",new String[]{peer,id})) {
+            return c.moveToFirst() ? c.getInt(0) : 1;
+        }
+    }
+
+    void applyReceipt(String peer, String id, int state) {
+        db.execSQL("INSERT OR IGNORE INTO secure_receipts(peer,id,state) VALUES(?,?,?)",new Object[]{peer,id,state});
+        db.execSQL("UPDATE secure_receipts SET state=? WHERE peer=? AND id=? AND state<?",new Object[]{state,peer,id,state});
+    }
+
+    boolean seen(String sender, String id) {
+        try (Cursor c=db.rawQuery("SELECT 1 FROM secure_seen WHERE sender=? AND id=?",new String[]{sender,id})) {
+            return c.moveToFirst();
+        }
+    }
+
+    boolean markSeen(String room, String sender, String id) {
+        if (!contains(room,id,sender)) return false;
+        ContentValues values = new ContentValues();
+        values.put("sender",sender);
+        values.put("id",id);
+        values.put("saved_at",System.currentTimeMillis());
+        return db.insertWithOnConflict("secure_seen",null,values,SQLiteDatabase.CONFLICT_IGNORE) != -1;
+    }
+
+    org.json.JSONArray pendingSeen() {
+        org.json.JSONArray items=new org.json.JSONArray();
+        try (Cursor c=db.rawQuery("SELECT sender,id FROM secure_seen WHERE uploaded=0 AND saved_at>? ORDER BY rowid LIMIT 40",
+                new String[]{Long.toString(System.currentTimeMillis()-java.util.concurrent.TimeUnit.DAYS.toMillis(7))})) {
+            while (c.moveToNext()) items.put(c.getString(0)+"-"+c.getString(1));
+        }
+        return items;
+    }
+
+    void seenUploaded(String key) {
+        int split=key.indexOf('-');
+        if (split>0) db.execSQL("UPDATE secure_seen SET uploaded=1 WHERE sender=? AND id=?",
+                new Object[]{key.substring(0,split),key.substring(split+1)});
+    }
+
+    JSONObject latestUnseen(String room,String own) throws Exception {
+        try (Cursor c=db.rawQuery("SELECT id,author,metadata,time FROM messages WHERE room=? AND author<>? "
+                +"AND NOT EXISTS (SELECT 1 FROM secure_seen WHERE sender=messages.author AND secure_seen.id=messages.id) "
+                +"ORDER BY time DESC,rowid DESC LIMIT 1",new String[]{room,own})) {
+            if (!c.moveToFirst()) return null;
+            String id=c.getString(0), author=c.getString(1);
+            return new JSONObject(new String(decrypt("message:"+room+":"+id+":"+author,c.getBlob(2)),StandardCharsets.UTF_8))
+                    .put("secure_id",id).put("secure_author",author).put("secure_room",room).put("at",c.getLong(3));
+        }
     }
 
     byte[] attachment(String room,String id,String author) throws Exception {

@@ -41,16 +41,23 @@ final class E2eeSync {
     }
 
     static int sync(Context context, E2eeApi api) throws Exception {
+        return sync(context,api,false);
+    }
+
+    static int sync(Context context, E2eeApi api, boolean urgentInbox) throws Exception {
         synchronized (SYNC_LOCK) {
             api.requireCurrent();
             try (E2eeLocalStore local=new E2eeLocalStore(context,api.uid)) {
                 // A failed outgoing message must not block independently received messages.
                 Exception sendError=null;
-                try { flush(api,local); } catch (Exception error) { sendError=error; }
+                if (!urgentInbox) {
+                    try { flush(api,local); } catch (Exception error) { sendError=error; }
+                }
                 String cursor="";
                 int waiting=0;
                 String fingerprint=E2eeProtocol.fingerprint(local.identity);
-                for (int page=0;page<20;page++) {
+                int probeBudget=12;
+                for (int page=0;page<(urgentInbox?8:4);page++) {
                     JSONObject response=api.request(new JSONObject().put("action","pull").put("cursor",cursor));
                     JSONArray items=response.getJSONArray("items");
                     JSONArray read=new JSONArray();
@@ -62,6 +69,12 @@ final class E2eeSync {
                         if (!sender.matches("[1-9][0-9]*") || !id.matches("[a-f0-9]{32}") || room.isEmpty()
                                 || !api.uid.equals(envelope.optString("recipient")) || !fingerprint.equals(envelope.optString("recipient_fingerprint"))) continue;
                         JSONObject peer=local.pin(sender);
+                        JSONObject route=envelope.optJSONObject("route");
+                        if (peer==null && route!=null && probeBudget>0) {
+                            probeBudget--;
+                            try { peer = pinIncoming(api,local,route,sender,room,envelope.optString("sender_fingerprint")); }
+                            catch (Exception unavailable) { /* Wait for an authenticated room probe. */ }
+                        }
                         if (peer==null || !E2eeProtocol.fingerprint(peer).equals(envelope.optString("sender_fingerprint"))) {
                             waiting++;
                             continue;
@@ -72,8 +85,12 @@ final class E2eeSync {
                             String type=message.optString("type");
                             if (!(type.equals("text") || type.equals("image") || type.equals("voice"))) continue;
                             api.requireCurrent();
-                            local.save(room,id,sender,message,null);
+                            if (route!=null && route.has("channel")) message.put("delivery_route",route);
+                            boolean inserted = local.save(room,id,sender,message,null);
                             read.put(sender+"-"+id);
+                            if (inserted && route!=null && route.has("channel")) {
+                                E2eeWorker.showMessage(context,api,route,room,id,message);
+                            }
                         } catch (Exception unreadable) {
                             // Retain the ciphertext in the mailbox until expiry; never acknowledge unverified data.
                             waiting++;
@@ -83,8 +100,57 @@ final class E2eeSync {
                     cursor=response.optString("next");
                     if (cursor.isEmpty()) break;
                 }
+                flushRead(api,local);
+                if (urgentInbox) flush(api,local);
                 if (sendError!=null) throw sendError;
                 return waiting;
+            }
+        }
+    }
+
+    private static JSONObject pinIncoming(E2eeApi api,E2eeLocalStore local,JSONObject route,
+                                          String sender,String room,String fingerprint) throws Exception {
+        if (!route.has("channel")) return null;
+        JSONObject policy = api.request(new JSONObject(route.toString()).put("action","probe"));
+        JSONObject key=policy.optJSONObject("peer_key");
+        if (!policy.optBoolean("enabled") || !api.uid.equals(policy.optString("self"))
+                || !sender.equals(policy.optString("peer")) || !room.equals(policy.optString("room"))
+                || key==null || !fingerprint.equals(E2eeProtocol.fingerprint(key))) return null;
+        local.confirm(sender,key);
+        return key;
+    }
+
+    static void flushRead(E2eeApi api,E2eeLocalStore local) throws Exception {
+        JSONArray queued=local.pendingSeen();
+        if (queued.length()==0) return;
+        JSONArray applied = api.request(new JSONObject().put("action","read").put("items",queued)).optJSONArray("items");
+        for (int i=0; applied!=null && i<applied.length(); i++) local.seenUploaded(applied.getString(i));
+    }
+
+    static void statuses(E2eeApi api,E2eeLocalStore local,String peer,java.util.List<JSONObject> messages) throws Exception {
+        if (!peer.matches("[1-9][0-9]*")) return;
+        JSONArray request=new JSONArray();
+        for (int i=messages.size()-1; i>=0; i--) {
+            JSONObject message=messages.get(i);
+            if (!api.uid.equals(message.optString("author"))) continue;
+            String id=message.getString("id");
+            int state=local.receipt(peer,id);
+            message.put("receipt",state);
+            if (state<3 && !message.optBoolean("pending") && !message.optBoolean("failed") && request.length()<40) request.put(peer+"-"+id);
+        }
+        if (request.length()==0) return;
+        JSONObject states;
+        try {
+            states=api.request(new JSONObject().put("action","receipts").put("items",request)).optJSONObject("states");
+        } catch (Exception unavailable) { return; }
+        if (states==null) return;
+        for (JSONObject message: messages) {
+            if (!api.uid.equals(message.optString("author"))) continue;
+            String id=message.getString("id");
+            int state=states.optInt(peer+"-"+id);
+            if (state==2 || state==3) {
+                local.applyReceipt(peer,id,state);
+                message.put("receipt",Math.max(state,message.optInt("receipt")));
             }
         }
     }
