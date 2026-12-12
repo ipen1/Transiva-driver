@@ -123,8 +123,10 @@ final class E2eeSync {
     static void flushRead(E2eeApi api,E2eeLocalStore local) throws Exception {
         JSONArray queued=local.pendingSeen();
         if (queued.length()==0) return;
-        JSONArray applied = api.request(new JSONObject().put("action","read").put("items",queued)).optJSONArray("items");
-        for (int i=0; applied!=null && i<applied.length(); i++) local.seenUploaded(applied.getString(i));
+        JSONObject result=api.request(new JSONObject().put("action","read").put("items",queued));
+        local.seenFinished(result.optJSONArray("items"),1);
+        local.seenFinished(result.optJSONArray("expired"),2);
+        local.deferSeen(result.optJSONArray("retry"));
     }
 
     static void statuses(E2eeApi api,E2eeLocalStore local,String peer,java.util.List<JSONObject> messages) throws Exception {
@@ -156,6 +158,10 @@ final class E2eeSync {
     }
 
     static void queue(Context context, E2eeApi api, JSONObject route, JSONObject room, JSONObject message) throws Exception {
+        queue(context,api,route,room,message,UUID.randomUUID().toString().replace("-",""));
+    }
+
+    static void queue(Context context,E2eeApi api,JSONObject route,JSONObject room,JSONObject message,String id) throws Exception {
         api.requireCurrent();
         try (E2eeLocalStore local=new E2eeLocalStore(context,api.uid)) {
             String ownFingerprint=E2eeProtocol.fingerprint(local.identity);
@@ -170,7 +176,6 @@ final class E2eeSync {
             if (current!=null && !fingerprint.equals(E2eeProtocol.fingerprint(current))) {
                 throw new SecurityException("Kode keamanan kontak berubah. Pengiriman dihentikan.");
             }
-            String id=UUID.randomUUID().toString().replace("-","");
             String roomId=room.getString("room");
             JSONObject envelope=new JSONObject().put("sender",api.uid).put("recipient",peer).put("room",roomId)
                     .put("id",id).put("sender_fingerprint",ownFingerprint)

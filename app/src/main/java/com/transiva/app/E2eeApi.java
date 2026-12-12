@@ -15,11 +15,18 @@ final class E2eeApi {
     private static final String ENDPOINT = "https://transiva.my.id/server/chat_e2ee_native.php";
     static final class HttpFailure extends Exception {
         final int status;
-        HttpFailure(int status,String message) {super(message);this.status=status;}
+        final String code, ownFingerprint;
+        HttpFailure(int status,JSONObject response) {
+            super(response.optString("message","Layanan chat aman belum tersedia."));
+            this.status=status;
+            code=response.optString("code");
+            ownFingerprint=response.optString("own_fingerprint");
+        }
     }
     private final Context context;
     final String uid;
     private final String token;
+    private volatile java.security.PrivateKey signingKey;
 
     E2eeApi(Context context) {
         this.context=context.getApplicationContext();
@@ -56,6 +63,7 @@ final class E2eeApi {
         connection.setRequestProperty("X-Device-UUID",DeviceIdentityManager.getInstallationUuid(context));
         try {
             byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);
+            signRequest(connection,bytes);
             connection.setFixedLengthStreamingMode(bytes.length);
             try (OutputStream out=connection.getOutputStream()) {out.write(bytes);}
             int code=connection.getResponseCode();
@@ -70,10 +78,35 @@ final class E2eeApi {
                 }
                 requireCurrent();
                 JSONObject json=new JSONObject(new String(output.toByteArray(),StandardCharsets.UTF_8));
-                if (!json.optBoolean("success")) throw new HttpFailure(code,json.optString("message","Layanan chat aman belum tersedia."));
+                if (!json.optBoolean("success")) throw new HttpFailure(code,json);
                 return json;
             }
         } finally { connection.disconnect(); }
+    }
+
+    private void signRequest(HttpURLConnection connection,byte[] body) throws Exception {
+        java.security.PrivateKey key=signingKey;
+        if (key==null) {
+            java.security.KeyStore store=java.security.KeyStore.getInstance("AndroidKeyStore");
+            store.load(null);
+            key=(java.security.PrivateKey)store.getKey("transiva.e2ee.sign."+uid,null);
+            if (key==null) return;
+            signingKey=key;
+        }
+        String time=Long.toString(System.currentTimeMillis()/1000L);
+        String bodyHash=hex(java.security.MessageDigest.getInstance("SHA-256").digest(body));
+        String signed="transiva-chat-device-v1\n"+time+"\n"+E2eeProtocol.hexHash(token)+"\n"+bodyHash;
+        java.security.Signature proof=java.security.Signature.getInstance("SHA256withECDSA");
+        proof.initSign(key);
+        proof.update(signed.getBytes(StandardCharsets.UTF_8));
+        connection.setRequestProperty("X-E2EE-Time",time);
+        connection.setRequestProperty("X-E2EE-Proof",E2eeProtocol.b64(proof.sign()));
+    }
+
+    private static String hex(byte[] hash) {
+        StringBuilder value=new StringBuilder(hash.length*2);
+        for(byte b:hash) value.append(Character.forDigit((b>>4)&15,16)).append(Character.forDigit(b&15,16));
+        return value.toString();
     }
 
     static JSONObject route(Intent intent,String kind) throws Exception {

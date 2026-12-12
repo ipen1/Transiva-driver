@@ -21,7 +21,9 @@ final class E2eeTyping {
     interface Value<T> { T get(); }
     private static final long RECENCY = 3500;
     private static final long HEARTBEAT = 2800;
-    private static final long CHECK_DELAY = 1900;
+    private static final long ACTIVE_DELAY = 1500;
+    private static final long IDLE_DELAY = 4200;
+    private static final long ACTIVE_WINDOW = 12000;
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Value<E2eeApi> session;
@@ -31,7 +33,7 @@ final class E2eeTyping {
     private final View dots;
     private final Runnable tick=this::exchange;
     private boolean active, running, advertised;
-    private long lastEdit, lastHeartbeat;
+    private long lastEdit, lastHeartbeat, lastActivity;
     private int generation;
 
     E2eeTyping(LinearLayout page,ScrollView scroll,EditText input,Value<E2eeApi> session,
@@ -50,7 +52,8 @@ final class E2eeTyping {
             @Override public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
             @Override public void onTextChanged(CharSequence s,int start,int before,int count) {
                 if (!active || !input.hasFocus()) return;
-                lastEdit=s.toString().trim().isEmpty()?0:SystemClock.elapsedRealtime();
+                lastActivity=SystemClock.elapsedRealtime();
+                lastEdit=s.toString().trim().isEmpty()?0:lastActivity;
                 if ((lastEdit>0 && !advertised) || (lastEdit==0 && advertised)) wake(180);
             }
             @Override public void afterTextChanged(Editable s) {}
@@ -59,7 +62,12 @@ final class E2eeTyping {
 
     void attach() {
         active=true;
-        wake(500);
+        pulse();
+    }
+
+    void pulse() {
+        lastActivity=SystemClock.elapsedRealtime();
+        wake(150);
     }
 
     void detach() {
@@ -82,12 +90,12 @@ final class E2eeTyping {
         if (!input.isShown() || !input.hasWindowFocus() || !available.get()) {
             if (dots.getVisibility()!=View.GONE) dots.setVisibility(View.GONE);
             lastEdit=0;
-            wake(CHECK_DELAY);
+            wake(IDLE_DELAY);
             return;
         }
         E2eeApi owner=session.get();
         JSONObject context=route.get();
-        if (owner==null || context==null) { wake(CHECK_DELAY); return; }
+        if (owner==null || context==null) { wake(IDLE_DELAY); return; }
         long now=SystemClock.elapsedRealtime();
         boolean typing=lastEdit>0 && now-lastEdit<RECENCY;
         boolean publish=typing!=advertised || (typing && now-lastHeartbeat>=HEARTBEAT);
@@ -106,12 +114,14 @@ final class E2eeTyping {
                 running=false;
                 if (active && generation==epoch && owner.isCurrent()) {
                     dots.setVisibility(Boolean.TRUE.equals(result) && input.hasWindowFocus()?View.VISIBLE:View.GONE);
+                    if (Boolean.TRUE.equals(result)) lastActivity=SystemClock.elapsedRealtime();
                     if (publish && result!=null) {
                         advertised=typing;
                         lastHeartbeat=now;
                     }
                 }
-                wake(CHECK_DELAY);
+                boolean recent=SystemClock.elapsedRealtime()-lastActivity<ACTIVE_WINDOW;
+                wake(result!=null && recent ? ACTIVE_DELAY : IDLE_DELAY);
             });
         });
     }

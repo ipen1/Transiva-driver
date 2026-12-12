@@ -96,6 +96,34 @@ public final class ChatVoiceNote {
                 timerText = null;
             }
 
+            private void finishRecording(boolean cancelled,boolean limitHit) {
+                if (!recording) return;
+                long duration = Math.max(0, System.currentTimeMillis() - startedAt);
+                boolean cancel = cancelArmed || cancelled;
+                recording = false;
+                timerHandler.removeCallbacks(timerTick);
+                dismissTimerPopup();
+                try {
+                    recorder.stop();
+                } catch (Exception ignored) {
+                    if (!limitHit || output==null || output.length()==0) cancel = true;
+                }
+                safeRelease(recorder);
+                recorder = null;
+
+                if (cancel || duration < 450) {
+                    if (output != null) output.delete();
+                    listener.onState(cancel ? "Voice note dibatalkan" : "Rekaman terlalu singkat", false, false);
+                } else {
+                    button.performHapticFeedback(
+                            android.os.Build.VERSION.SDK_INT >= 30
+                                    ? HapticFeedbackConstants.CONFIRM
+                                    : HapticFeedbackConstants.VIRTUAL_KEY);
+                    listener.onState("", false, false);
+                    listener.onReady(output,duration,waveform==null?null:waveform.bars());
+                }
+            }
+
             @Override
             public boolean onTouch(View view, MotionEvent event) {
                 if (!button.isEnabled()) return true;
@@ -123,6 +151,14 @@ public final class ChatVoiceNote {
                             recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
                             recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
                             recorder.setAudioEncodingBitRate(96000);
+                            recorder.setMaxDuration(120000);
+                            recorder.setMaxFileSize(1500000L);
+                            recorder.setOnInfoListener((source, reason, extra) -> {
+                                if (source==recorder && (reason==MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED
+                                        || reason==MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED)) {
+                                    finishRecording(false,true);
+                                }
+                            });
                             recorder.setAudioSamplingRate(44100);
                             recorder.setOutputFile(output.getAbsolutePath());
                             recorder.prepare();
@@ -163,31 +199,7 @@ public final class ChatVoiceNote {
 
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
-                        if (!recording) return true;
-                        long duration = Math.max(0, System.currentTimeMillis() - startedAt);
-                        boolean cancel = cancelArmed || event.getActionMasked() == MotionEvent.ACTION_CANCEL;
-                        recording = false;
-                        timerHandler.removeCallbacks(timerTick);
-                        dismissTimerPopup();
-                        try {
-                            recorder.stop();
-                        } catch (Exception ignored) {
-                            cancel = true;
-                        }
-                        safeRelease(recorder);
-                        recorder = null;
-
-                        if (cancel || duration < 450) {
-                            if (output != null) output.delete();
-                            listener.onState(cancel ? "Voice note dibatalkan" : "Rekaman terlalu singkat", false, false);
-                        } else {
-                            button.performHapticFeedback(
-                                    android.os.Build.VERSION.SDK_INT >= 30
-                                            ? HapticFeedbackConstants.CONFIRM
-                                            : HapticFeedbackConstants.VIRTUAL_KEY);
-                            listener.onState("", false, false);
-                            listener.onReady(output,duration,waveform==null?null:waveform.bars());
-                        }
+                        finishRecording(event.getActionMasked()==MotionEvent.ACTION_CANCEL,false);
                         return true;
                 }
                 return false;

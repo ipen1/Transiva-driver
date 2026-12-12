@@ -52,7 +52,7 @@ final class E2eeAttachments {
         return active && generation == requestGeneration && owner.isCurrent();
     }
 
-    boolean addMedia(LinearLayout container, JSONObject message, boolean mine, E2eeApi owner) {
+    boolean addMedia(LinearLayout container,JSONObject message,boolean mine,E2eeApi owner,E2eeVoiceDrafts drafts) {
         if (!E2eeEntry.secureRow(message)) return false;
         String type = message.optString("type");
         if (!"image".equals(type) && !"voice".equals(type)) return false;
@@ -60,6 +60,15 @@ final class E2eeAttachments {
             E2eeVoiceBubble voice = new E2eeVoiceBubble(host,message,mine);
             voice.setOnClickListener(view -> toggleVoice(message,voice,owner));
             container.addView(voice,new LinearLayout.LayoutParams(-2,-2));
+            if (mine && "failed".equals(message.optString("secure_state"))) {
+                TextView retry=new TextView(host);
+                retry.setText("Kirim ulang rekaman");
+                retry.setTextSize(11);
+                retry.setTextColor(0xffffffff);
+                retry.setPadding(dp(4),dp(4),dp(4),dp(4));
+                retry.setOnClickListener(view->drafts.retryFailed(message));
+                container.addView(retry,new LinearLayout.LayoutParams(-2,-2));
+            }
             return true;
         }
         TextView open = new TextView(host);

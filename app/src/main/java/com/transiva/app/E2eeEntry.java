@@ -15,9 +15,7 @@ import android.widget.Toast;
 
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.LinkedHashMap;
@@ -43,6 +41,8 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
     private final ScrollView scroll;
     private final TextView banner;
     private final E2eeTyping typing;
+    private final E2eeRecovery recovery;
+    private final E2eeVoiceDrafts voiceDrafts;
     private final Renderer renderer;
     private final Intent context;
     private final String kind;
@@ -109,6 +109,12 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         this.renderer = renderer;
         banner = ChatRoomUi.security(host);
         banner.setText(CHECKING);
+        recovery=new E2eeRecovery(host,banner,() -> {
+            nextProbe=0;
+            registered="";
+            main.removeCallbacks(tick);
+            main.post(tick);
+        });
         int index = page.indexOfChild(scroll);
         LinearLayout.LayoutParams badge = new LinearLayout.LayoutParams(-2,-2);
         badge.gravity=Gravity.CENTER_HORIZONTAL;
@@ -116,6 +122,11 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         page.addView(banner, index < 0 ? Math.min(1, page.getChildCount()) : index,badge);
         typing = new E2eeTyping(page,scroll,input,() -> session,() -> route,
                 () -> secureActive() && !blocked && room.optBoolean("writable"));
+        voiceDrafts=new E2eeVoiceDrafts(host,page,scroll,context,kind,this::enqueue,() -> {
+            showHistoryNow();
+            main.removeCallbacks(tick);
+            main.post(tick);
+        });
         banner.addOnAttachStateChangeListener(this);
     }
 
@@ -123,6 +134,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         UI.post(() -> {
             for (E2eeEntry chat : OPEN) {
                 if (!chat.secureActive()) continue;
+                chat.typing.pulse();
                 chat.showHistoryNow();
                 chat.main.removeCallbacks(chat.tick);
                 chat.main.post(chat.tick);
@@ -136,6 +148,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         scroll.getViewTreeObserver().addOnWindowFocusChangeListener(focusChanged);
         active = true;
         typing.attach();
+        voiceDrafts.attach();
         attachments.attach();
         main.post(tick);
     }
@@ -148,6 +161,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         }
         active = false;
         typing.detach();
+        voiceDrafts.detach();
         generation++;
         main.removeCallbacks(tick);
         main.removeCallbacks(visibleRead);
@@ -223,6 +237,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
             boolean keyChanged = false;
             boolean probeOk = false;
             boolean ready = false;
+            String replacement="";
             try {
                 owner.requireCurrent();
                 if (state == null) {
@@ -251,9 +266,19 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                         if (!probeOk && ownFingerprint.equals(state.optString("registered_device"))) {
                             enrollment = ownFingerprint;
                         }
-                        if (!ownFingerprint.equals(enrollment) && probeOk) {
-                            E2eeSync.register(owner, local);
-                            enrollment = ownFingerprint;
+                        String serverDevice=state.optString("own_fingerprint");
+                        if (probeOk && !serverDevice.isEmpty() && !ownFingerprint.equals(serverDevice)) {
+                            replacement=serverDevice;
+                            enrollment="";
+                        }
+                        if (replacement.isEmpty() && !ownFingerprint.equals(enrollment) && probeOk) {
+                            try {
+                                E2eeSync.register(owner, local);
+                                enrollment = ownFingerprint;
+                            } catch (E2eeApi.HttpFailure error) {
+                                if (!"E2EE_DEVICE_RECOVERY".equals(error.code)) throw error;
+                                replacement=error.ownFingerprint;
+                            }
                         }
                         try {
                             ready = prepareKeys(local, state, enrollment);
@@ -296,6 +321,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
             final boolean fresh = probeOk;
             final boolean trustChanged = keyChanged;
             final boolean keysReady = ready;
+            final String recoveryKey=replacement;
             main.post(() -> {
                 working = false;
                 if (!active || host.isDestroyed() || generation != requestGeneration || !owner.isCurrent()) {
@@ -305,13 +331,15 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                 started = true;
                 room = result;
                 registered = device;
+                if (probe) recovery.update(owner,route,result,recoveryKey,trustChanged);
                 if (probe) {
                     nextProbe = SystemClock.elapsedRealtime() + (fresh && keysReady ? 60000 : 10000);
                     if (fresh) legacy = !result.optBoolean("enabled");
                 }
                 blocked = trustChanged;
                 boolean secure = result != null && result.optBoolean("enabled");
-                String label = legacy ? LEGACY : trustChanged ? "Identitas kontak berubah. Chat aman dijeda."
+                String label = legacy ? LEGACY : recovery.needsTransfer() ? "Pindahkan chat aman ke HP ini"
+                        : trustChanged ? "Identitas kontak berubah · ketuk untuk periksa"
                         : secure && keysReady ? SECURE : secure ? "Menunggu perangkat kontak siap" : CHECKING;
                 ChatRoomUi.secureLabel(banner,label,secure && keysReady && !trustChanged);
                 if (!historyRoom.equals(savedRoom)) {
@@ -320,6 +348,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                     historyRoom = savedRoom;
                     queuedSeen.clear();
                 }
+                voiceDrafts.useRoom(savedRoom);
                 if (history != null) {
                     hasOlder = history.size() > limit;
                     if (hasOlder) history.remove(0);
@@ -394,19 +423,10 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         }, accepted, complete);
     }
 
-    boolean sendVoice(File file, long duration, org.json.JSONArray waveform, Runnable accepted, Runnable complete) {
-        return submit(() -> {
-            try (FileInputStream in = new FileInputStream(file); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-                byte[] chunk = new byte[8192];
-                for (int n; (n = in.read(chunk)) != -1; ) {
-                    if (output.size() + n > E2eeProtocol.MAX_ATTACHMENT) {
-                        throw new IllegalArgumentException("Rekaman terlalu panjang untuk chat terenkripsi.");
-                    }
-                    output.write(chunk, 0, n);
-                }
-                return attachment("voice", output.toByteArray()).put("duration", duration).put("waveform",waveform);
-            }
-        }, accepted, complete);
+    boolean sendVoice(File file,long duration,org.json.JSONArray waveform,Runnable complete) {
+        if (usesLegacy()) return false;
+        voiceDrafts.send(file,duration,waveform,complete);
+        return true;
     }
 
     // Called after the existing image processor has generated the preview and full-size photo.
@@ -462,6 +482,10 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
     }
 
     private void enqueue(JSONObject payload) throws Exception {
+        enqueue(payload,java.util.UUID.randomUUID().toString().replace("-",""));
+    }
+
+    private void enqueue(JSONObject payload,String id) throws Exception {
         E2eeApi owner = session;
         JSONObject state = room;
         if (!active || owner == null || blocked || state == null || !state.optBoolean("enabled")
@@ -469,7 +493,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
             throw new SecurityException("Chat aman belum siap. Coba lagi saat perangkat kontak terhubung.");
         }
         if (!state.optBoolean("writable")) throw new SecurityException("Percakapan ini hanya dapat dibaca.");
-        E2eeSync.queue(host, owner, route, state, payload);
+        E2eeSync.queue(host, owner, route, state, payload,id);
         try { E2eeWorker.refresh(host, true); }
         catch (RuntimeException unavailable) { /* The local outbox will retry on refresh. */ }
     }
@@ -503,7 +527,8 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                     continue;
                 }
                 TextView receipt=existing.view.findViewById(ChatRoomUi.SECURE_RECEIPT_ID);
-                if (receipt!=null && owner.equals(existing.author)) {
+                if (receipt!=null && owner.equals(existing.author)
+                        && !("failed".equals(state) && "voice".equals(row.optString("type")))) {
                     receiptStatus(receipt,state);
                     existing.state=state;
                     nextSecure=existing.view;
@@ -649,7 +674,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
     }
 
     boolean addMedia(LinearLayout container, JSONObject message, boolean mine) {
-        return attachments.addMedia(container, message, mine, session);
+        return attachments.addMedia(container, message, mine, session, voiceDrafts);
     }
 
     private int dp(int dp) {

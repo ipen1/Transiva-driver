@@ -81,8 +81,7 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
         }
         uploading = true;
         chatChrome.setComposerAvailable(false);
-        if (secureChat != null && secureChat.sendVoice(file, durationMs, waveform, () -> {}, () -> {
-            file.delete();
+        if (secureChat != null && secureChat.sendVoice(file, durationMs, waveform, () -> {
             uploading = false;
             setSendingEnabled(!readOnly);
         })) return;

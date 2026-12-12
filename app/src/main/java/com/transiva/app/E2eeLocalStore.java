@@ -90,6 +90,7 @@ final class E2eeLocalStore implements AutoCloseable {
         db.execSQL("CREATE INDEX IF NOT EXISTS by_room ON messages(room,time)");
         db.execSQL("CREATE TABLE IF NOT EXISTS secure_receipts (peer TEXT NOT NULL, id TEXT NOT NULL, state INTEGER NOT NULL, PRIMARY KEY(peer,id))");
         db.execSQL("CREATE TABLE IF NOT EXISTS secure_seen (sender TEXT NOT NULL, id TEXT NOT NULL, uploaded INTEGER NOT NULL DEFAULT 0, saved_at INTEGER NOT NULL, PRIMARY KEY(sender,id))");
+        db.execSQL("CREATE TABLE IF NOT EXISTS secure_seen_retry (sender TEXT NOT NULL,id TEXT NOT NULL,after_ms INTEGER NOT NULL,PRIMARY KEY(sender,id))");
         db.execSQL("CREATE TABLE IF NOT EXISTS room_context (request_id TEXT PRIMARY KEY, payload BLOB NOT NULL)");
     }
 
@@ -120,6 +121,38 @@ final class E2eeLocalStore implements AutoCloseable {
         db.insertWithOnConflict("room_context",null,cv,SQLiteDatabase.CONFLICT_REPLACE);
     }
 
+    private String voicePrefix(String room) { return "voice-draft-"+room+"-"; }
+
+    File voiceDraft(String room) {
+        File[] drafts=directory.listFiles((dir,name)->name.startsWith(voicePrefix(room)) && name.endsWith(".sealed"));
+        if (drafts==null || drafts.length==0) return null;
+        Arrays.sort(drafts,(first,second)->first.getName().compareTo(second.getName()));
+        return drafts[0];
+    }
+
+    File saveVoiceDraft(String room,String id,JSONObject message) throws Exception {
+        String prefix=voicePrefix(room);
+        File[] existing=directory.listFiles((dir,name)->name.startsWith(prefix) && name.endsWith("-"+id+".sealed"));
+        if (existing!=null && existing.length>0) return existing[0];
+        File draft=new File(directory,prefix+System.currentTimeMillis()+"-"+id+".sealed");
+        AtomicFile file=new AtomicFile(draft);
+        FileOutputStream stream=file.startWrite();
+        try {
+            JSONObject data=new JSONObject().put("id",id).put("message",message);
+            stream.write(encrypt(draft.getName(),data.toString().getBytes(StandardCharsets.UTF_8)));
+            file.finishWrite(stream);
+            return draft;
+        } catch (Exception failure) {
+            file.failWrite(stream);
+            throw failure;
+        }
+    }
+
+    JSONObject readVoiceDraft(File draft) throws Exception {
+        byte[] clear=decrypt(draft.getName(),new AtomicFile(draft).readFully());
+        return new JSONObject(new String(clear,StandardCharsets.UTF_8));
+    }
+
     JSONObject room(String request) throws Exception {
         try (Cursor cursor=db.rawQuery("SELECT payload FROM room_context WHERE request_id=?",new String[]{request})) {
             return cursor.moveToFirst() ? new JSONObject(new String(decrypt("room:"+request,cursor.getBlob(0)),StandardCharsets.UTF_8)) : null;
@@ -142,6 +175,16 @@ final class E2eeLocalStore implements AutoCloseable {
         JSONObject saved=pin(peer);
         if (saved==null || !E2eeProtocol.fingerprint(saved).equals(fingerprint)) {
             throw new SecurityException("Kode keamanan kontak berubah. Verifikasi ulang melalui dukungan.");
+        }
+    }
+
+    void replacePin(String peer,String expected,JSONObject identity) throws Exception {
+        if (!peer.matches("[1-9][0-9]*") || !expected.matches("[a-f0-9]{64}")) throw new SecurityException("Kode lama belum tersedia.");
+        ContentValues value=new ContentValues();
+        value.put("fingerprint",E2eeProtocol.fingerprint(identity));
+        value.put("identity",encrypt("pin:"+peer,identity.toString().getBytes(StandardCharsets.UTF_8)));
+        if (db.update("pins",value,"peer=? AND fingerprint=?",new String[]{peer,expected})!=1) {
+            throw new SecurityException("Kode lama sudah berubah. Buka kembali info keamanan.");
         }
     }
 
@@ -214,17 +257,36 @@ final class E2eeLocalStore implements AutoCloseable {
 
     org.json.JSONArray pendingSeen() {
         org.json.JSONArray items=new org.json.JSONArray();
-        try (Cursor c=db.rawQuery("SELECT sender,id FROM secure_seen WHERE uploaded=0 AND saved_at>? ORDER BY rowid LIMIT 40",
-                new String[]{Long.toString(System.currentTimeMillis()-java.util.concurrent.TimeUnit.DAYS.toMillis(7))})) {
+        long now=System.currentTimeMillis();
+        String sql="SELECT s.sender,s.id FROM secure_seen s LEFT JOIN secure_seen_retry r "
+                +"ON s.sender=r.sender AND s.id=r.id WHERE s.uploaded=0 AND s.saved_at>? "
+                +"AND (r.after_ms IS NULL OR r.after_ms<=?) ORDER BY s.rowid LIMIT 40";
+        try (Cursor c=db.rawQuery(sql,new String[]{
+                Long.toString(now-java.util.concurrent.TimeUnit.DAYS.toMillis(7)),Long.toString(now)})) {
             while (c.moveToNext()) items.put(c.getString(0)+"-"+c.getString(1));
         }
         return items;
     }
 
-    void seenUploaded(String key) {
-        int split=key.indexOf('-');
-        if (split>0) db.execSQL("UPDATE secure_seen SET uploaded=1 WHERE sender=? AND id=?",
-                new Object[]{key.substring(0,split),key.substring(split+1)});
+    void seenFinished(org.json.JSONArray keys,int state) {
+        for (int i=0;keys!=null && i<keys.length();i++) {
+            String key=keys.optString(i);
+            int split=key.indexOf('-');
+            if (split<=0) continue;
+            String sender=key.substring(0,split),id=key.substring(split+1);
+            db.execSQL("UPDATE secure_seen SET uploaded=? WHERE sender=? AND id=?",new Object[]{state,sender,id});
+            db.execSQL("DELETE FROM secure_seen_retry WHERE sender=? AND id=?",new Object[]{sender,id});
+        }
+    }
+
+    void deferSeen(org.json.JSONArray keys) {
+        long after=System.currentTimeMillis()+30000L;
+        for (int i=0;keys!=null && i<keys.length();i++) {
+            String key=keys.optString(i);
+            int split=key.indexOf('-');
+            if (split>0) db.execSQL("INSERT OR REPLACE INTO secure_seen_retry(sender,id,after_ms) VALUES(?,?,?)",
+                    new Object[]{key.substring(0,split),key.substring(split+1),after});
+        }
     }
 
     JSONObject latestUnseen(String room,String own) throws Exception {
