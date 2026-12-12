@@ -1,12 +1,16 @@
 package com.transiva.app;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Build;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 import androidx.work.Constraints;
 import androidx.work.ExistingPeriodicWorkPolicy;
 import androidx.work.ExistingWorkPolicy;
@@ -160,23 +164,30 @@ public final class E2eeWorker extends Worker {
                 .putExtra("type","merchant".equals(kind)?"merchant_driver_chat":"chat_e2ee")
                 .putExtra("room_id",route.optString("room_id")).putExtra("order_id",route.optString("order_id"));
         context.sendBroadcast(event);
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
         NotificationManager manager=context.getSystemService(NotificationManager.class);
-        if (manager==null || !manager.areNotificationsEnabled()) return;
+        NotificationManagerCompat notifications=NotificationManagerCompat.from(context);
+        if (manager==null || !notifications.areNotificationsEnabled()) return;
         int notification=notificationId(api.uid,room);
         PendingIntent tap=PendingIntent.getActivity(context,notification,target,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         android.os.Bundle marker = new android.os.Bundle();
         marker.putString("transiva_e2ee_id",messageId);
-        androidx.core.app.NotificationManagerCompat.from(context).notify(notification,
-                new androidx.core.app.NotificationCompat.Builder(context,ensureChannel(manager))
-                        .setSmallIcon(android.R.drawable.stat_notify_chat).setContentTitle(title)
-                        .setContentText(preview).setStyle(new androidx.core.app.NotificationCompat.BigTextStyle().bigText(preview))
-                        .setCategory(androidx.core.app.NotificationCompat.CATEGORY_MESSAGE)
-                        .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
-                        .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PRIVATE)
-                        .setPublicVersion(new androidx.core.app.NotificationCompat.Builder(context,CHANNEL)
-                                .setSmallIcon(android.R.drawable.stat_notify_chat).setContentTitle("Transiva")
-                                .setContentText("Pesan terenkripsi baru").build())
-                        .setAutoCancel(true).setContentIntent(tap).addExtras(marker).build());
+        try {
+            notifications.notify(notification,
+                    new androidx.core.app.NotificationCompat.Builder(context,ensureChannel(manager))
+                            .setSmallIcon(android.R.drawable.stat_notify_chat).setContentTitle(title)
+                            .setContentText(preview).setStyle(new androidx.core.app.NotificationCompat.BigTextStyle().bigText(preview))
+                            .setCategory(androidx.core.app.NotificationCompat.CATEGORY_MESSAGE)
+                            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+                            .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PRIVATE)
+                            .setPublicVersion(new androidx.core.app.NotificationCompat.Builder(context,CHANNEL)
+                                    .setSmallIcon(android.R.drawable.stat_notify_chat).setContentTitle("Transiva")
+                                    .setContentText("Pesan terenkripsi baru").build())
+                            .setAutoCancel(true).setContentIntent(tap).addExtras(marker).build());
+        } catch (SecurityException revoked) {
+            // Notification permission can change after the check. Delivery is already persisted.
+        }
     }
 
     static void dismissPreview(Context context,E2eeApi owner,String room,String messageId) {
