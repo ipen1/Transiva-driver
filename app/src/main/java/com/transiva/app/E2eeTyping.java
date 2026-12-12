@@ -22,7 +22,7 @@ final class E2eeTyping {
     private static final long RECENCY = 3500;
     private static final long HEARTBEAT = 2800;
     private static final long ACTIVE_DELAY = 1500;
-    private static final long IDLE_DELAY = 4200;
+    private static final long IDLE_DELAY = 2400;
     private static final long ACTIVE_WINDOW = 12000;
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -32,7 +32,7 @@ final class E2eeTyping {
     private final EditText input;
     private final View dots;
     private final Runnable tick=this::exchange;
-    private boolean active, running, advertised;
+    private boolean active, running, advertised, publishSoon;
     private long lastEdit, lastHeartbeat, lastActivity;
     private int generation;
 
@@ -51,10 +51,12 @@ final class E2eeTyping {
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
             @Override public void onTextChanged(CharSequence s,int start,int before,int count) {
-                if (!active || !input.hasFocus()) return;
-                lastActivity=SystemClock.elapsedRealtime();
-                lastEdit=s.toString().trim().isEmpty()?0:lastActivity;
-                if ((lastEdit>0 && !advertised) || (lastEdit==0 && advertised)) wake(180);
+                if (!active || !input.hasFocus() || !input.hasWindowFocus()) return;
+                long now=SystemClock.elapsedRealtime();
+                boolean first=lastEdit==0 || now-lastEdit>=RECENCY;
+                lastActivity=now;
+                lastEdit=s.toString().trim().isEmpty()?0:now;
+                if ((first && lastEdit!=0) || (lastEdit==0 && (advertised || running))) signalNow();
             }
             @Override public void afterTextChanged(Editable s) {}
         });
@@ -75,6 +77,7 @@ final class E2eeTyping {
         generation++;
         lastEdit=0;
         advertised=false;
+        publishSoon=false;
         dots.setVisibility(View.GONE);
         main.removeCallbacks(tick);
     }
@@ -84,10 +87,22 @@ final class E2eeTyping {
         if (active) main.postDelayed(tick,delay);
     }
 
+    private void signalNow() {
+        if (running) {
+            publishSoon=true;
+            return;
+        }
+        wake(0);
+    }
+
+    private boolean visible() {
+        return input.isShown() && input.getWindowVisibility()==View.VISIBLE;
+    }
+
     private void exchange() {
         if (!active) return;
         if (running) return;
-        if (!input.isShown() || !input.hasWindowFocus() || !available.get()) {
+        if (!visible() || !available.get()) {
             if (dots.getVisibility()!=View.GONE) dots.setVisibility(View.GONE);
             lastEdit=0;
             wake(IDLE_DELAY);
@@ -97,7 +112,7 @@ final class E2eeTyping {
         JSONObject context=route.get();
         if (owner==null || context==null) { wake(IDLE_DELAY); return; }
         long now=SystemClock.elapsedRealtime();
-        boolean typing=lastEdit>0 && now-lastEdit<RECENCY;
+        boolean typing=input.hasFocus() && input.hasWindowFocus() && lastEdit>0 && now-lastEdit<RECENCY;
         boolean publish=typing!=advertised || (typing && now-lastHeartbeat>=HEARTBEAT);
         int epoch=generation;
         running=true;
@@ -113,7 +128,7 @@ final class E2eeTyping {
             main.post(() -> {
                 running=false;
                 if (active && generation==epoch && owner.isCurrent()) {
-                    dots.setVisibility(Boolean.TRUE.equals(result) && input.hasWindowFocus()?View.VISIBLE:View.GONE);
+                    dots.setVisibility(Boolean.TRUE.equals(result) && visible()?View.VISIBLE:View.GONE);
                     if (Boolean.TRUE.equals(result)) lastActivity=SystemClock.elapsedRealtime();
                     if (publish && result!=null) {
                         advertised=typing;
@@ -121,7 +136,9 @@ final class E2eeTyping {
                     }
                 }
                 boolean recent=SystemClock.elapsedRealtime()-lastActivity<ACTIVE_WINDOW;
-                wake(result!=null && recent ? ACTIVE_DELAY : IDLE_DELAY);
+                boolean immediate=publishSoon;
+                publishSoon=false;
+                wake(immediate?0:result!=null && recent ? ACTIVE_DELAY : IDLE_DELAY);
             });
         });
     }

@@ -142,6 +142,10 @@ public final class ChatVoiceNote {
                         }
 
                         try {
+                            if (new android.os.StatFs(activity.getCacheDir().getAbsolutePath()).getAvailableBytes()<6L*1024*1024) {
+                                listener.onError("Ruang penyimpanan terlalu sedikit untuk merekam dan menyimpan draf.");
+                                return true;
+                            }
                             output = new File(
                                     activity.getCacheDir(),
                                     "voice_" + System.currentTimeMillis() + ".m4a"

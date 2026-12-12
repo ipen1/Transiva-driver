@@ -91,6 +91,10 @@ final class E2eeLocalStore implements AutoCloseable {
         db.execSQL("CREATE TABLE IF NOT EXISTS secure_receipts (peer TEXT NOT NULL, id TEXT NOT NULL, state INTEGER NOT NULL, PRIMARY KEY(peer,id))");
         db.execSQL("CREATE TABLE IF NOT EXISTS secure_seen (sender TEXT NOT NULL, id TEXT NOT NULL, uploaded INTEGER NOT NULL DEFAULT 0, saved_at INTEGER NOT NULL, PRIMARY KEY(sender,id))");
         db.execSQL("CREATE TABLE IF NOT EXISTS secure_seen_retry (sender TEXT NOT NULL,id TEXT NOT NULL,after_ms INTEGER NOT NULL,PRIMARY KEY(sender,id))");
+        db.execSQL("CREATE TABLE IF NOT EXISTS secure_sync_state (name TEXT PRIMARY KEY,value TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS secure_send_retry (room TEXT NOT NULL,id TEXT NOT NULL,author TEXT NOT NULL,after_ms INTEGER NOT NULL,PRIMARY KEY(room,id,author))");
+        db.execSQL("CREATE TABLE IF NOT EXISTS secure_receipt_check (peer TEXT NOT NULL,id TEXT NOT NULL,checked INTEGER NOT NULL,PRIMARY KEY(peer,id))");
+        db.execSQL("CREATE TABLE IF NOT EXISTS secure_notify (room TEXT NOT NULL,id TEXT NOT NULL,author TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(room,id,author))");
         db.execSQL("CREATE TABLE IF NOT EXISTS room_context (request_id TEXT PRIMARY KEY, payload BLOB NOT NULL)");
     }
 
@@ -204,9 +208,65 @@ final class E2eeLocalStore implements AutoCloseable {
         values.put("metadata",encrypt("message:"+context,metadata.toString().getBytes(StandardCharsets.UTF_8)));
         if (!binary.isEmpty()) values.put("attachment",encrypt("attachment:"+context,E2eeProtocol.unb64(binary)));
         if (pending!=null) values.put("outgoing",encrypt("outgoing:"+context,pending.toString().getBytes(StandardCharsets.UTF_8)));
-        long inserted=db.insertWithOnConflict("messages",null,values,SQLiteDatabase.CONFLICT_IGNORE);
-        if (inserted==-1 && !contains(room,id,author)) throw new IllegalStateException("Pesan belum tersimpan di perangkat.");
-        return inserted != -1;
+        db.beginTransaction();
+        try {
+            long inserted=db.insertWithOnConflict("messages",null,values,SQLiteDatabase.CONFLICT_IGNORE);
+            if (inserted==-1 && !contains(room,id,author)) throw new IllegalStateException("Pesan belum tersimpan di perangkat.");
+            if (inserted!=-1 && pending==null && metadata.optJSONObject("delivery_route")!=null) {
+                db.execSQL("INSERT INTO secure_notify(room,id,author,created) VALUES(?,?,?,?)",
+                        new Object[]{room,id,author,now});
+            }
+            db.setTransactionSuccessful();
+            return inserted!=-1;
+        } finally { db.endTransaction(); }
+    }
+
+    String inboxCursor() {
+        try (Cursor cursor=db.rawQuery("SELECT value FROM secure_sync_state WHERE name='inbox_cursor'",null)) {
+            return cursor.moveToFirst()?cursor.getString(0):"";
+        }
+    }
+
+    void inboxCursor(String value) {
+        db.execSQL("INSERT OR REPLACE INTO secure_sync_state(name,value) VALUES('inbox_cursor',?)",new Object[]{value});
+    }
+
+    long receiptChecked(String peer,String id) {
+        try (Cursor cursor=db.rawQuery("SELECT checked FROM secure_receipt_check WHERE peer=? AND id=?",new String[]{peer,id})) {
+            return cursor.moveToFirst()?cursor.getLong(0):0;
+        }
+    }
+
+    void receiptChecked(String peer,String id,long when) {
+        db.execSQL("INSERT OR REPLACE INTO secure_receipt_check(peer,id,checked) VALUES(?,?,?)",new Object[]{peer,id,when});
+    }
+
+    List<JSONObject> pendingNotices() throws Exception {
+        List<JSONObject> items=new ArrayList<>();
+        List<String[]> unreadable=new ArrayList<>();
+        long cutoff=System.currentTimeMillis()-24*60*60*1000L;
+        db.execSQL("DELETE FROM secure_notify WHERE created<? OR EXISTS (SELECT 1 FROM secure_seen s WHERE s.sender=secure_notify.author AND s.id=secure_notify.id)",new Object[]{cutoff});
+        String sql="SELECT n.room,n.id,n.author,m.metadata FROM secure_notify n JOIN messages m "
+                +"ON n.room=m.room AND n.id=m.id AND n.author=m.author ORDER BY n.rowid LIMIT 12";
+        try (Cursor cursor=db.rawQuery(sql,null)) {
+            while (cursor.moveToNext()) {
+                String room=cursor.getString(0),id=cursor.getString(1),author=cursor.getString(2);
+                try {
+                    JSONObject message=new JSONObject(new String(decrypt("message:"+room+":"+id+":"+author,cursor.getBlob(3)),StandardCharsets.UTF_8));
+                    items.add(new JSONObject().put("room",room).put("id",id).put("author",author).put("message",message));
+                } catch (Exception unavailable) {
+                    unreadable.add(new String[]{room,id,author});
+                }
+            }
+        }
+        for (String[] key:unreadable) {
+            db.execSQL("UPDATE secure_notify SET rowid=(SELECT MAX(rowid)+1 FROM secure_notify) WHERE room=? AND id=? AND author=?",key);
+        }
+        return items;
+    }
+
+    void finishNotice(String room,String id,String author) {
+        db.execSQL("DELETE FROM secure_notify WHERE room=? AND id=? AND author=?",new Object[]{room,id,author});
     }
 
     boolean contains(String room,String id,String author) {
@@ -331,7 +391,12 @@ final class E2eeLocalStore implements AutoCloseable {
 
     List<JSONObject> pending() throws Exception {
         List<JSONObject> items=new ArrayList<>();
-        try (Cursor cursor=db.rawQuery("SELECT room,id,author FROM messages WHERE outgoing IS NOT NULL ORDER BY time LIMIT 4",null)) {
+        String sql="SELECT m.room,m.id,m.author FROM messages m LEFT JOIN secure_send_retry r "
+                +"ON m.room=r.room AND m.id=r.id AND m.author=r.author WHERE m.outgoing IS NOT NULL "
+                +"AND (r.after_ms IS NULL OR r.after_ms<=?) AND NOT EXISTS (SELECT 1 FROM messages earlier "
+                +"WHERE earlier.room=m.room AND earlier.outgoing IS NOT NULL AND earlier.rowid<m.rowid) "
+                +"ORDER BY m.rowid LIMIT 4";
+        try (Cursor cursor=db.rawQuery(sql,new String[]{Long.toString(System.currentTimeMillis())})) {
             while (cursor.moveToNext()) {
                 String room=cursor.getString(0), id=cursor.getString(1), author=cursor.getString(2);
                 byte[] sealed = messageBlob("outgoing", room, id, author);
@@ -343,12 +408,29 @@ final class E2eeLocalStore implements AutoCloseable {
         return items;
     }
 
+    boolean hasOutgoing() {
+        try (Cursor cursor=db.rawQuery("SELECT 1 FROM messages WHERE outgoing IS NOT NULL LIMIT 1",null)) {
+            return cursor.moveToFirst();
+        }
+    }
+
+    void deferSend(String room,String id,String author,long wait) {
+        db.execSQL("INSERT OR REPLACE INTO secure_send_retry(room,id,author,after_ms) VALUES(?,?,?,?)",
+                new Object[]{room,id,author,System.currentTimeMillis()+wait});
+    }
+
+    private void clearSendRetry(String room,String id,String author) {
+        db.execSQL("DELETE FROM secure_send_retry WHERE room=? AND id=? AND author=?",new Object[]{room,id,author});
+    }
+
     void sent(String room,String id,String author) {
         db.execSQL("UPDATE messages SET outgoing=NULL WHERE room=? AND id=? AND author=?",new String[]{room,id,author});
+        clearSendRetry(room,id,author);
     }
 
     void failed(String room,String id,String author) {
         db.execSQL("UPDATE messages SET failed=1,outgoing=NULL WHERE room=? AND id=? AND author=?",new String[]{room,id,author});
+        clearSendRetry(room,id,author);
     }
 
     @Override public void close() { db.close(); }

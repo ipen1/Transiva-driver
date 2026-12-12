@@ -35,9 +35,29 @@ final class E2eeVoiceDrafts {
     private volatile String canonicalRoom="";
     private boolean working;
     private E2eeApi account;
-    private File unsaved;
-    private long unsavedDuration;
-    private JSONArray unsavedWaveform;
+    private final java.util.ArrayDeque<Capture> captures=new java.util.ArrayDeque<>();
+
+    private static final class Capture {
+        final File file;
+        final long duration;
+        final JSONArray waveform;
+        final Runnable complete;
+        final String id=UUID.randomUUID().toString().replace("-","");
+        boolean completed, attempted;
+
+        Capture(File file,long duration,JSONArray waveform,Runnable complete) {
+            this.file=file;
+            this.duration=duration;
+            this.waveform=waveform;
+            this.complete=complete;
+        }
+
+        void finishUi() {
+            if (completed) return;
+            completed=true;
+            complete.run();
+        }
+    }
 
     E2eeVoiceDrafts(Activity host,LinearLayout page,ScrollView scroll,Intent context,String kind,
                    Sender sender,Runnable rendered) {
@@ -53,7 +73,7 @@ final class E2eeVoiceDrafts {
         retry.setVisibility(View.GONE);
         page.addView(retry,Math.max(0,page.indexOfChild(scroll)+1),
                 new LinearLayout.LayoutParams(-1,-2));
-        retry.setOnClickListener(view -> send(unsaved,unsavedDuration,unsavedWaveform,() -> {}));
+        retry.setOnClickListener(view -> run(null));
         retry.setOnLongClickListener(view -> {
             if (!working) new android.app.AlertDialog.Builder(host).setTitle("Hapus draf pesan suara?")
                     .setPositiveButton("Hapus",(dialog,which)->discard()).setNegativeButton("Batal",null).show();
@@ -107,29 +127,38 @@ final class E2eeVoiceDrafts {
 
     private void update(boolean saved) {
         if (active) {
-            retry.setVisibility(saved || unsaved!=null?View.VISIBLE:View.GONE);
+            retry.setVisibility(saved || !captures.isEmpty()?View.VISIBLE:View.GONE);
             retry.setEnabled(!working);
         }
     }
 
     void send(File recording,long duration,JSONArray waveform,Runnable complete) {
-        send(recording,duration,waveform,complete,null);
-    }
-
-    void retryFailed(JSONObject message) {
-        send(null,0,null,() -> {},message);
-    }
-
-    private void send(File recording,long duration,JSONArray waveform,Runnable complete,JSONObject failed) {
-        if (working) { complete.run(); return; }
-        if (recording!=null && unsaved!=null && !recording.equals(unsaved)) {
-            recording.delete();
-            Toast.makeText(host,"Selesaikan draf suara yang tertunda terlebih dahulu.",Toast.LENGTH_SHORT).show();
-            complete.run();
+        Capture capture=new Capture(recording,duration,waveform,complete);
+        captures.addLast(capture);
+        if (working) {
+            capture.finishUi();
             return;
         }
+        run(null,capture);
+    }
+
+    void retryFailed(JSONObject message) { run(message); }
+
+    private void run(JSONObject failed) {
+        run(failed,failed==null?captures.peekFirst():null);
+    }
+
+    private void run(JSONObject failed,Capture capture) {
+        if (working) return;
+        if (capture!=null) capture.attempted=true;
+        final File recording=capture==null?null:capture.file;
         E2eeApi owner;
-        try { owner=session(); } catch (Exception unavailable) { complete.run(); return; }
+        try { owner=session(); } catch (Exception unavailable) {
+            if (capture!=null) capture.finishUi();
+            update(false);
+            if (active) Toast.makeText(host,"Sesi chat belum tersedia. Rekaman belum dihapus.",Toast.LENGTH_SHORT).show();
+            return;
+        }
         working=true;
         retry.setEnabled(false);
         IO.execute(() -> {
@@ -140,9 +169,9 @@ final class E2eeVoiceDrafts {
                 String room=room();
                 File draft;
                 if (recording!=null) {
-                    JSONObject message=read(recording,duration,waveform);
+                    JSONObject message=read(recording,capture.duration,capture.waveform);
                     owner.requireCurrent();
-                    draft=local.saveVoiceDraft(room,UUID.randomUUID().toString().replace("-",""),message);
+                    draft=local.saveVoiceDraft(room,capture.id,message);
                     persisted=true;
                     recording.delete();
                 } else if (failed!=null) {
@@ -182,25 +211,34 @@ final class E2eeVoiceDrafts {
             String notice=detail;
             main.post(() -> {
                 working=false;
-                complete.run();
-                if (!owner.isCurrent()) {
-                    if (!kept && recording!=null) recording.delete();
-                    return;
+                if (capture!=null) {
+                    if (kept) captures.remove(capture);
+                    capture.finishUi();
                 }
-                if (recording!=null) {
-                    unsaved=kept?null:recording;
-                    unsavedDuration=duration;
-                    unsavedWaveform=waveform;
-                }
+                if (!owner.isCurrent()) return;
                 update(saved);
-                if (!active || host.isFinishing()) return;
-                if (sent) rendered.run();
-                else if (failed!=null || saved || unsaved!=null) Toast.makeText(host,notice,Toast.LENGTH_SHORT).show();
+                if (active && !host.isFinishing()) {
+                    if (sent) rendered.run();
+                    else if (failed!=null || saved || !captures.isEmpty()) Toast.makeText(host,notice,Toast.LENGTH_SHORT).show();
+                }
+                Capture next=null;
+                for (Capture candidate:captures) {
+                    if (!candidate.attempted) { next=candidate;break; }
+                }
+                if (next!=null) run(null,next);
             });
         });
     }
 
     private void discard() {
+        if (working) return;
+        Capture capture=captures.pollFirst();
+        if (capture!=null) {
+            capture.file.delete();
+            capture.finishUi();
+            refresh();
+            return;
+        }
         E2eeApi owner;
         try { owner=session(); } catch (Exception unavailable) { return; }
         IO.execute(() -> {
@@ -209,11 +247,7 @@ final class E2eeVoiceDrafts {
                 File draft=nextDraft(store);
                 if (draft!=null) draft.delete();
             } catch (Exception ignored) {}
-            main.post(() -> {
-                if (unsaved!=null) unsaved.delete();
-                unsaved=null;
-                refresh();
-            });
+            main.post(this::refresh);
         });
     }
 

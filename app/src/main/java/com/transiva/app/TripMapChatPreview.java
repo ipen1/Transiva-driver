@@ -26,7 +26,12 @@ final class TripMapChatPreview {
     private float downX, downY, anchorX, swipeX;
     private boolean dragging, settling;
     private DriverUiScope scope;private boolean registered,busy,nextMerchant;
+    private static final java.util.concurrent.ExecutorService SECURE_IO=java.util.concurrent.Executors.newFixedThreadPool(2);
     private TripBubbleStore.Message current,securePreview;
+    private String secureOrder="";
+    private String previewAccount="";
+    private boolean secureBusy, secureRequested;
+    private long secureRefreshAt;
     private String identity="",shown="",dismissedSecure="";
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
@@ -75,8 +80,6 @@ final class TripMapChatPreview {
             case MotionEvent.ACTION_DOWN:
                 if (settling) return true;
                 bubble.animate().cancel();
-                bubble.setScaleX(1f);
-                bubble.setScaleY(1f);
                 bubble.setAlpha(1f);
                 downX = event.getRawX();
                 downY = event.getRawY();
@@ -145,11 +148,19 @@ final class TripMapChatPreview {
     }
     void start(){
         if(scope!=null)return;scope=new DriverUiScope(activity);
+        if (!previewAccount.equals(scope.owner.userId())) {
+            previewAccount=scope.owner.userId();
+            securePreview=null;
+            secureOrder="";
+        }
         try{ContextCompat.registerReceiver(activity,updates,new IntentFilter(TransivaFirebaseService.ACTION_DRIVER_DATA_CHANGED),ContextCompat.RECEIVER_NOT_EXPORTED);registered=true;}catch(RuntimeException e){NavigationDiagnostics.error(activity,"MAP_CHAT_RECEIVER_FAILED",e);}
         shown="";restore();main.post(poll);main.post(position);
     }
     void stop(){
         if(scope!=null)scope.close();scope=null;busy=false;
+        secureBusy=false;
+        secureRequested=false;
+        secureRefreshAt=0;
         if(registered){try{activity.unregisterReceiver(updates);}catch(IllegalArgumentException ignored){}}registered=false;
         main.removeCallbacksAndMessages(null);
         bubble.animate().cancel();
@@ -164,7 +175,11 @@ final class TripMapChatPreview {
         JSONObject o=order.get();String id=intent.getStringExtra("order_id");
         String room=intent.getStringExtra("room_id");
         if(o!=null&&(NavigationTargetPolicy.id(o).equalsIgnoreCase(id)||o.optString("id").equals(id)
-                || (!canonical(room).isEmpty() && canonical(room).equals(canonical(o.optString("room_id")))))){nextMerchant=type.equals("merchant_driver_chat");if(!busy){main.removeCallbacks(poll);main.postDelayed(poll,180);}}
+                || (!canonical(room).isEmpty() && canonical(room).equals(canonical(o.optString("room_id")))))) {
+            refreshSecure(scope,o);
+            nextMerchant=type.equals("merchant_driver_chat");
+            if(!busy){main.removeCallbacks(poll);main.postDelayed(poll,180);}
+        }
     }};
     private final Runnable poll=this::fetch;
     private void fetch(){
@@ -184,43 +199,66 @@ final class TripMapChatPreview {
                  .appendQueryParameter("page_mode","latest").appendQueryParameter("limit","24").build().toString();
         busy=true;
         if(!request.execute(()->{try{
-            TripBubbleStore.Message incoming=loadSecure(o);
-            request.post(()->{
-                if(scope==request && key.equals(NavigationTargetPolicy.identity(order.get()))) {
+            JSONObject response=DriverMessageApi.get(new SessionManager(activity),url,request.owner);
+            request.post(()->delivered(request,key,merchant,response));
+        }catch(Exception e){request.post(()->delivered(request,key,merchant,null));}}))delivered(request,key,merchant,null);
+    }
+
+    private void refreshSecure(DriverUiScope request,JSONObject snapshot) {
+        if (request==null || !request.alive() || snapshot==null || NavigationTargetPolicy.terminal(snapshot)) return;
+        if (secureBusy) { secureRequested=true; return; }
+        secureBusy=true;
+        String key=NavigationTargetPolicy.identity(snapshot);
+        SECURE_IO.execute(() -> {
+            TripBubbleStore.Message loaded=null;
+            boolean available=false;
+            try {
+                loaded=loadSecure(snapshot);
+                available=true;
+            } catch (Exception temporary) { /* Keep the previous decrypted preview for this order. */ }
+            TripBubbleStore.Message incoming=loaded;
+            boolean success=available;
+            request.post(() -> {
+                if (scope!=request) return;
+                secureBusy=false;
+                if (success && key.equals(NavigationTargetPolicy.identity(order.get()))) {
+                    secureOrder=key;
                     securePreview=incoming!=null && !incoming.key().equals(dismissedSecure)?incoming:null;
                     restore();
                 }
+                if (secureRequested) {
+                    secureRequested=false;
+                    refreshSecure(request,order.get());
+                }
             });
-            JSONObject response=DriverMessageApi.get(new SessionManager(activity),url,request.owner);request.post(()->delivered(request,key,merchant,response));}
-            catch(Exception e){request.post(()->delivered(request,key,merchant,null));}}))delivered(request,key,merchant,null);
+        });
     }
-    private TripBubbleStore.Message loadSecure(JSONObject o) {
-        try {
-            E2eeApi owner=new E2eeApi(activity);
-            if (!new java.io.File(activity.getNoBackupFilesDir(),"secure-chat-"+owner.uid+"/identity.sealed").isFile()) return null;
-            try (E2eeLocalStore local=new E2eeLocalStore(activity,owner.uid)) {
-                Set<String> rooms=new LinkedHashSet<>();
-                for (String candidate : new String[]{o.optString("simpel_room_id"),o.optString("room_id"),
-                        o.optString("chat_room_id"),NavigationTargetPolicy.id(o)}) {
-                    String normalized=canonical(candidate);
-                    if (!normalized.isEmpty()) rooms.add("order:"+normalized);
-                }
-                JSONObject customer=null;
-                for (String room:rooms) {
-                    JSONObject next=local.latestUnseen(room,owner.uid);
-                    if (next!=null && (customer==null || next.optLong("at")>customer.optLong("at"))) customer=next;
-                }
-                String dbId=o.optString("id");
-                JSONObject merchant=null;
-                if (merchantPin!=null && FoodTripPresentation.isFood(o) && dbId.matches("[1-9][0-9]*")) {
-                    merchant=local.latestUnseen("merchant:"+dbId,owner.uid);
-                }
-                boolean fromMerchant=merchant!=null && (customer==null || merchant.optLong("at")>customer.optLong("at"));
-                JSONObject latest=fromMerchant?merchant:customer;
-                if (latest==null || !owner.isCurrent()) return null;
-                return new TripBubbleStore.Message(latest.put("merchant",fromMerchant).put("raw",E2eeWorker.preview(latest)));
+
+    private TripBubbleStore.Message loadSecure(JSONObject o) throws Exception {
+        E2eeApi owner=new E2eeApi(activity);
+        if (!new java.io.File(activity.getNoBackupFilesDir(),"secure-chat-"+owner.uid+"/identity.sealed").isFile()) return null;
+        try (E2eeLocalStore local=new E2eeLocalStore(activity,owner.uid)) {
+            Set<String> rooms=new LinkedHashSet<>();
+            for (String candidate : new String[]{o.optString("simpel_room_id"),o.optString("room_id"),
+                    o.optString("chat_room_id"),NavigationTargetPolicy.id(o)}) {
+                String normalized=canonical(candidate);
+                if (!normalized.isEmpty()) rooms.add("order:"+normalized);
             }
-        } catch (Exception unavailable) { return null; }
+            JSONObject customer=null;
+            for (String room:rooms) {
+                JSONObject next=local.latestUnseen(room,owner.uid);
+                if (next!=null && (customer==null || next.optLong("at")>customer.optLong("at"))) customer=next;
+            }
+            String dbId=o.optString("id");
+            JSONObject merchant=null;
+            if (merchantPin!=null && FoodTripPresentation.isFood(o) && dbId.matches("[1-9][0-9]*")) {
+                merchant=local.latestUnseen("merchant:"+dbId,owner.uid);
+            }
+            owner.requireCurrent();
+            boolean fromMerchant=merchant!=null && (customer==null || merchant.optLong("at")>customer.optLong("at"));
+            JSONObject latest=fromMerchant?merchant:customer;
+            return latest==null?null:new TripBubbleStore.Message(latest.put("merchant",fromMerchant).put("raw",E2eeWorker.preview(latest)));
+        }
     }
 
     private static String canonical(String raw) {
@@ -254,12 +292,12 @@ final class TripMapChatPreview {
         String id=NavigationTargetPolicy.identity(order.get());
         if (!identity.equals(id)) {
             identity = id;
-            if(!shown.isEmpty()) securePreview=null;
+            if (!id.equals(secureOrder)) securePreview=null;
             bubble.animate().cancel();
             hide();
         }
         TripBubbleStore.Message legacy=TripBubbleStore.latest(activity,order.get());
-        current=securePreview!=null?securePreview:legacy;
+        current=id.equals(secureOrder) && securePreview!=null?securePreview:legacy;
         if(current==null||current.dismissed||NavigationTargetPolicy.terminal(order.get())){
             if (!shown.isEmpty()) hide();
             return;
@@ -294,31 +332,53 @@ final class TripMapChatPreview {
         if (hint.getVisibility() != visibility) hint.setVisibility(visibility);
     }
     private final Runnable position=new Runnable(){@Override public void run(){
-        if(scope==null||!scope.alive())return;restore();
+        if(scope==null||!scope.alive()){
+            securePreview=null;
+            hide();
+            return;
+        }
+        long now=SystemClock.elapsedRealtime();
+        if (now>=secureRefreshAt) {
+            secureRefreshAt=now+3200;
+            refreshSecure(scope,order.get());
+        }
+        restore();
         if(!dragging&&!settling&&current!=null&&!current.dismissed&&!NavigationTargetPolicy.terminal(order.get())){
             PointF point=current.merchant&&merchantPin!=null?merchantPin.get():customerPin.get();
             int top=Math.max(dp(6),visibleTop.getAsInt()+dp(6)),bottom=Math.min(mapLayer.getHeight(),visibleBottom.getAsInt())-dp(6);
-            int width=bubble.getWidth();
-            int height=bubble.getHeight();
-            boolean fits=width>0&&height>0&&top+height<=bottom;
-            if(fits){
-                boolean onMap=point!=null&&point.x>=0&&point.x<=mapLayer.getWidth()&&point.y>=top&&point.y<=bottom;
-                float x=onMap?point.x-width/2f:mapLayer.getWidth()-width-dp(9),y=top;
-                if(onMap){float above=point.y-height-dp(30);if(above>=top)y=above;else if(point.y+height+dp(10)<=bottom)y=point.y+dp(10);else x=point.x<mapLayer.getWidth()/2f?mapLayer.getWidth()-width-dp(9):dp(9);}
-                anchorX=Math.max(dp(8),Math.min(x,mapLayer.getWidth()-width-dp(8)));
+            int width=bubble.getWidth(),height=bubble.getHeight();
+            int mapWidth=mapLayer.getWidth(),mapHeight=mapLayer.getHeight();
+            if (width>0 && height>0 && mapWidth>0 && mapHeight>0) {
+                boolean fits=top+height<=bottom;
+                boolean onMap=fits && point!=null && point.x>=0 && point.x<=mapWidth && point.y>=top && point.y<=bottom;
+                float scale=fits?1f:.82f;
+                int shownWidth=Math.round(width*scale),shownHeight=Math.round(height*scale);
+                float x=onMap?point.x-width/2f:mapWidth-shownWidth-dp(9),y=top;
+                if (onMap) {
+                    float above=point.y-height-dp(30);
+                    if (above>=top)y=above;
+                    else if (point.y+height+dp(10)<=bottom)y=point.y+dp(10);
+                    else x=point.x<mapWidth/2f?mapWidth-width-dp(9):dp(9);
+                } else if (!fits) {
+                    // A compact corner preview survives transient changes in header or dock height.
+                    int preferredBottom=bottom>=shownHeight+dp(6)?bottom:mapHeight-dp(6);
+                    y=Math.max(dp(6),Math.min(top,preferredBottom-shownHeight));
+                }
+                anchorX=Math.max(dp(8),Math.min(x,mapWidth-shownWidth-dp(8)));
+                bubble.setPivotX(0);
+                bubble.setPivotY(0);
+                bubble.setScaleX(scale);
+                bubble.setScaleY(scale);
                 bubble.setTranslationX(anchorX);
                 bubble.setTranslationY(y);
                 if(bubble.getVisibility()!=View.VISIBLE){
-                    bubble.setVisibility(View.VISIBLE);bubble.setPivotX(width/2f);bubble.setPivotY(height);
+                    bubble.setVisibility(View.VISIBLE);
                     if (Build.VERSION.SDK_INT<26 || android.animation.ValueAnimator.areAnimatorsEnabled()) {
-                        bubble.setScaleX(.28f);bubble.setScaleY(.28f);bubble.setAlpha(0);
-                        bubble.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(245)
-                                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-                    } else {
-                        bubble.setScaleX(1f);bubble.setScaleY(1f);bubble.setAlpha(1f);
-                    }
+                        bubble.setAlpha(0);
+                        bubble.animate().alpha(1f).setDuration(160).start();
+                    } else bubble.setAlpha(1f);
                 }
-            }else bubble.setVisibility(View.INVISIBLE);
+            }
         }
         main.postDelayed(this,200);
     }};
