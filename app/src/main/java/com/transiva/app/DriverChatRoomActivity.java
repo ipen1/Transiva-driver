@@ -378,7 +378,7 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
 
         replies.attach(root,input);
         root.addView(inputCard, new LinearLayout.LayoutParams(-1, -2));
-        secureChat = E2eeEntry.attach(this, root, messagesScroll, messagesBox, "order",
+        secureChat = E2eeEntry.attach(this, root, messagesScroll, messagesBox, input, "order",
                 message -> addBubble(message, false));
 
         progress = new ProgressBar(this);

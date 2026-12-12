@@ -205,7 +205,7 @@ public class DriverMerchantChatActivity extends Activity {
         composer.addView(send,sp);
         send.setOnClickListener(v->sendText(input.getText().toString()));
         page.addView(composer);
-        secureChat = E2eeEntry.attach(this, page, scroll, messages, "merchant", this::addMessage);
+        secureChat = E2eeEntry.attach(this, page, scroll, messages, input, "merchant", this::addMessage);
     }
 
     private void chooseCall(){

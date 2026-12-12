@@ -382,8 +382,7 @@ abstract class DriverChatRoomActivityLayer1 extends Activity {
     }
 
     protected void scrollBottom() {
-        messagesScroll.post(() ->
-                messagesScroll.fullScroll(View.FOCUS_DOWN));
+        ChatRoomUi.followLatest(messagesScroll);
     }
 
     protected String absoluteUrl(String value) {

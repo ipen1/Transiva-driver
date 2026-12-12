@@ -57,13 +57,23 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
 
     protected void setupVoiceRecorder() {
         ChatVoiceNote.attachRecorder(this, voiceButton, REQUEST_AUDIO_PERMISSION, new ChatVoiceNote.Listener() {
-            @Override public void onState(String text, boolean recording, boolean cancelArmed) { statusText.setText(text); chatChrome.setRecording(recording, cancelArmed); }
+            @Override public void onState(String text, boolean recording, boolean cancelArmed) {
+                chatChrome.setRecording(recording,cancelArmed);
+                if (!recording && !text.isEmpty()) toast(text);
+            }
             @Override public void onReady(File file, long durationMs) { uploadVoiceNote(file, durationMs); }
+            @Override public void onReady(File file,long durationMs,org.json.JSONArray waveform) {
+                uploadVoiceNote(file,durationMs,waveform);
+            }
             @Override public void onError(String message) { toast(message); chatChrome.setRecording(false, false); }
         });
     }
 
     protected void uploadVoiceNote(File file, long durationMs) {
+        uploadVoiceNote(file,durationMs,null);
+    }
+
+    private void uploadVoiceNote(File file,long durationMs,org.json.JSONArray waveform) {
         if (file == null) return;
         if (readOnly || uploading || sending) {
             file.delete();
@@ -71,7 +81,7 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
         }
         uploading = true;
         chatChrome.setComposerAvailable(false);
-        if (secureChat != null && secureChat.sendVoice(file, durationMs, () -> {}, () -> {
+        if (secureChat != null && secureChat.sendVoice(file, durationMs, waveform, () -> {}, () -> {
             file.delete();
             uploading = false;
             setSendingEnabled(!readOnly);
@@ -102,7 +112,6 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
                 postUi(() -> {
                     uploading = false;
                     setSendingEnabled(true);
-                    statusText.setText("Voice note pending • jaringan");
                     toast(first(error.getMessage(), "Voice note gagal dikirim"));
                 });
             } finally {
@@ -227,6 +236,7 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
         chatStyle.profile(response,participantName,participantPhoto);
         boolean added = false;
         JSONArray receivedIds = new JSONArray();
+        int historyIndex=0;
 
         for (int i = 0; i < array.length(); i++) {
             JSONObject message = array.optJSONObject(i);
@@ -245,7 +255,13 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
                 messagesBox.removeView(acknowledged);
                 acknowledgedBubbles.remove(id);
             }
+            int before=messagesBox.getChildCount();
             addBubble(message,!firstLoad&&acknowledged==null);
+            if (reset && messagesBox.getChildCount()>before) {
+                View row=messagesBox.getChildAt(messagesBox.getChildCount()-1);
+                messagesBox.removeView(row);
+                messagesBox.addView(row,historyIndex++);
+            }
             if (id > 0 && "customer".equalsIgnoreCase(message.optString("sender_type"))
                     && message.optInt("is_delivered") == 0 && message.optInt("is_read") == 0) {
                 receivedIds.put(id);
