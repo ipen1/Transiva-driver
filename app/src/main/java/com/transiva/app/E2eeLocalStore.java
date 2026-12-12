@@ -152,7 +152,10 @@ final class E2eeLocalStore implements AutoCloseable {
         values.put("room",room);
         values.put("id",id);
         values.put("author",author);
-        values.put("time",System.currentTimeMillis());
+        long now = System.currentTimeMillis();
+        long sentAt = content.optLong("client_time", now);
+        long oldest = now - java.util.concurrent.TimeUnit.DAYS.toMillis(8);
+        values.put("time", sentAt >= oldest && sentAt <= now + 60000L ? sentAt : now);
         values.put("metadata",encrypt("message:"+context,metadata.toString().getBytes(StandardCharsets.UTF_8)));
         if (!binary.isEmpty()) values.put("attachment",encrypt("attachment:"+context,E2eeProtocol.unb64(binary)));
         if (pending!=null) values.put("outgoing",encrypt("outgoing:"+context,pending.toString().getBytes(StandardCharsets.UTF_8)));
@@ -168,12 +171,12 @@ final class E2eeLocalStore implements AutoCloseable {
 
     List<JSONObject> messages(String room,int limit) throws Exception {
         List<JSONObject> rows=new ArrayList<>();
-        try (Cursor cursor=db.rawQuery("SELECT id,author,metadata,outgoing IS NOT NULL,failed FROM messages WHERE room=? ORDER BY time DESC,rowid DESC LIMIT "+limit,
+        try (Cursor cursor=db.rawQuery("SELECT id,author,metadata,outgoing IS NOT NULL,failed,time FROM messages WHERE room=? ORDER BY time DESC,rowid DESC LIMIT "+limit,
                 new String[]{room})) {
             while (cursor.moveToNext()) {
                 String id=cursor.getString(0), author=cursor.getString(1);
                 JSONObject metadata=new JSONObject(new String(decrypt("message:"+room+":"+id+":"+author,cursor.getBlob(2)),StandardCharsets.UTF_8));
-                rows.add(metadata.put("id",id).put("author",author).put("pending",cursor.getInt(3)!=0).put("failed",cursor.getInt(4)!=0));
+                rows.add(metadata.put("id",id).put("author",author).put("pending",cursor.getInt(3)!=0).put("failed",cursor.getInt(4)!=0).put("local_time",cursor.getLong(5)));
             }
         }
         Collections.reverse(rows);
@@ -181,17 +184,42 @@ final class E2eeLocalStore implements AutoCloseable {
     }
 
     byte[] attachment(String room,String id,String author) throws Exception {
-        try (Cursor cursor=db.rawQuery("SELECT attachment FROM messages WHERE room=? AND id=? AND author=?",new String[]{room,id,author})) {
-            return cursor.moveToFirst() && !cursor.isNull(0) ? decrypt("attachment:"+room+":"+id+":"+author,cursor.getBlob(0)) : null;
+        byte[] blob = messageBlob("attachment", room, id, author);
+        return blob == null ? null : decrypt("attachment:"+room+":"+id+":"+author, blob);
+    }
+
+    private byte[] messageBlob(String column, String room, String id, String author) {
+        // Read in pieces so large encrypted envelopes never exceed a CursorWindow row.
+        String location = " FROM messages WHERE room=? AND id=? AND author=?";
+        try (Cursor cursor = db.rawQuery("SELECT length(" + column + ")" + location,
+                new String[]{room, id, author})) {
+            if (!cursor.moveToFirst() || cursor.isNull(0)) return null;
+            int length = cursor.getInt(0);
+            if (length < 1 || length > 3300000) throw new IllegalStateException("Ukuran lampiran lokal tidak valid.");
+            byte[] data = new byte[length];
+            for (int offset = 0; offset < length; ) {
+                int size = Math.min(length - offset, 384 * 1024);
+                try (Cursor part = db.rawQuery("SELECT substr(" + column + ",?,?)" + location,
+                        new String[]{Integer.toString(offset + 1), Integer.toString(size), room, id, author})) {
+                    if (!part.moveToFirst() || part.isNull(0)) return null;
+                    byte[] chunk = part.getBlob(0);
+                    if (chunk.length != size) return null;
+                    System.arraycopy(chunk, 0, data, offset, size);
+                    offset += size;
+                }
+            }
+            return data;
         }
     }
 
     List<JSONObject> pending() throws Exception {
         List<JSONObject> items=new ArrayList<>();
-        try (Cursor cursor=db.rawQuery("SELECT room,id,author,outgoing FROM messages WHERE outgoing IS NOT NULL ORDER BY time LIMIT 4",null)) {
+        try (Cursor cursor=db.rawQuery("SELECT room,id,author FROM messages WHERE outgoing IS NOT NULL ORDER BY time LIMIT 4",null)) {
             while (cursor.moveToNext()) {
                 String room=cursor.getString(0), id=cursor.getString(1), author=cursor.getString(2);
-                JSONObject payload=new JSONObject(new String(decrypt("outgoing:"+room+":"+id+":"+author,cursor.getBlob(3)),StandardCharsets.UTF_8));
+                byte[] sealed = messageBlob("outgoing", room, id, author);
+                if (sealed == null) continue;
+                JSONObject payload=new JSONObject(new String(decrypt("outgoing:"+room+":"+id+":"+author,sealed),StandardCharsets.UTF_8));
                 items.add(new JSONObject().put("room",room).put("id",id).put("author",author).put("payload",payload));
             }
         }

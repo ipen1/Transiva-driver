@@ -31,9 +31,17 @@ final class E2eeApi {
         }
     }
 
+    boolean isCurrent() {
+        SessionManager session = new SessionManager(context);
+        return uid.equals(session.getId()) && token.equals(session.getToken());
+    }
+
+    void requireCurrent() {
+        if (!isCurrent()) throw new SecurityException("Sesi chat sudah berubah.");
+    }
+
     JSONObject request(JSONObject body) throws Exception {
-        SessionManager session=new SessionManager(context);
-        if (!uid.equals(session.getId()) || !token.equals(session.getToken())) throw new SecurityException("Sesi chat sudah berubah.");
+        requireCurrent();
         HttpURLConnection connection=DriverHttpTransport.open(ENDPOINT);
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(8500);
@@ -59,6 +67,7 @@ final class E2eeApi {
                     if (output.size()+n>3300000) throw new IllegalStateException("Balasan chat terlalu besar.");
                     output.write(buffer,0,n);
                 }
+                requireCurrent();
                 JSONObject json=new JSONObject(new String(output.toByteArray(),StandardCharsets.UTF_8));
                 if (!json.optBoolean("success")) throw new HttpFailure(code,json.optString("message","Layanan chat aman belum tersedia."));
                 return json;

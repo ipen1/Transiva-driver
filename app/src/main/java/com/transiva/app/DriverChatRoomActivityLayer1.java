@@ -86,6 +86,7 @@ abstract class DriverChatRoomActivityLayer1 extends Activity {
                 +"&source="+URLEncoder.encode(orderSource,"UTF-8")+"&room_id="+URLEncoder.encode(roomId,"UTF-8");
     }
     protected ScrollView messagesScroll;
+    protected E2eeEntry secureChat;
     protected TextView participantText;
     protected TextView statusText;
     protected EditText input;
@@ -271,11 +272,18 @@ abstract class DriverChatRoomActivityLayer1 extends Activity {
 
         sending = true;
         setSendingEnabled(false);
+        final long replyId = replies.selected();
+        if (secureChat != null && secureChat.sendText(message, replies.encryptedQuote(), () -> {
+            if (clearDraft && message.equals(input.getText().toString().trim())) input.setText("");
+            replies.clear(replyId);
+        }, () -> {
+            sending = false;
+            setSendingEnabled(!readOnly);
+        })) return;
         final PendingText pending = addPendingText(message);
         if (clearDraft) input.setText("");
 
         JSONObject body = new JSONObject();
-        final long replyId = replies.selected();
 
         try {
             body.put("order_id", orderId);
@@ -284,7 +292,7 @@ abstract class DriverChatRoomActivityLayer1 extends Activity {
             body.put("room_id", roomId);
             body.put("sender_type", "driver");
             body.put("message", message);
-            if(replyId>0)body.put("reply_to_id",replyId);
+            if(replyId>0 && !E2eeEntry.localId(replyId))body.put("reply_to_id",replyId);
         } catch (Exception error) {
             sending = false;
             setSendingEnabled(true);

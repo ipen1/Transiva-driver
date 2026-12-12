@@ -71,6 +71,11 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
         }
         uploading = true;
         chatChrome.setComposerAvailable(false);
+        if (secureChat != null && secureChat.sendVoice(file, durationMs, () -> {}, () -> {
+            file.delete();
+            uploading = false;
+            setSendingEnabled(!readOnly);
+        })) return;
         boolean queued = chatScope.execute(() -> {
             try {
                 JSONObject upload = DriverMessageApi.uploadVoice(session, UPLOAD_VOICE_URL, orderId,
@@ -128,7 +133,6 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
         scrollBottom(); return new PendingText(wrapper, state);
     }
 
-    protected volatile boolean secureOrderChat;
 
     protected void loadMessages(boolean showLoading) {
         if (loading) return;
@@ -140,7 +144,8 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
 
         chatScope.execute(() -> {
             try {
-                String endpoint=chatEndpoint()+"&last_id="+requestedLastId+"&receipt_ids="+requestedReceipts+(secureOrderChat?"&calls_only=1&chat_ui=0":"");
+                String endpoint=chatEndpoint()+"&last_id="+requestedLastId+"&receipt_ids="+requestedReceipts+(secureChat != null && secureChat.secureActive() && !firstLoad
+                        ? "&calls_only=1&chat_ui=0" : "");
                 JSONObject response =
                         DriverMessageApi.get(session,endpoint,chatScope.owner);
 
@@ -384,15 +389,17 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
         boolean mine = sender.equals("driver");
         String content = message.optString("message", "");
 
+        boolean secure = E2eeEntry.secureRow(message);
         LinearLayout wrapper = messageWrapper(mine,message);
         replies.quote(wrapper,message,messagesBox,messagesScroll,mine);
 
-        if (content.startsWith(TraviSivaStickers.PREFIX)) {
+        if (secure && secureChat.addMedia(wrapper, message, mine)) {
+            // The attachment is opened directly from encrypted local storage.
+        } else if (content.startsWith(TraviSivaStickers.PREFIX)) {
             wrapper.addView(TraviSivaStickers.bubble(this, content));
-        } else if (ChatVoiceNote.isVoice(content)) {
+        } else if (!secure && ChatVoiceNote.isVoice(content)) {
             wrapper.addView(ChatVoiceNote.createPlayerBubble(this, absoluteVoiceContent(content), mine), new LinearLayout.LayoutParams(-2, -2));
-        } else if (content.startsWith(IMAGE_V2_PREFIX)
-                || content.startsWith(IMAGE_PREFIX)) {
+        } else if (!secure && (content.startsWith(IMAGE_V2_PREFIX) || content.startsWith(IMAGE_PREFIX))) {
             String previewUrl;
             String hdUrl;
 
@@ -443,7 +450,8 @@ abstract class DriverChatRoomActivityLayer2 extends DriverChatRoomActivityLayer1
         TextView timestamp=text("",10,"#64748B",false);
         chatStyle.receipt(timestamp,message,mine);
         chatStyle.appendMeta(wrapper,timestamp);
-        if(mine)receiptViews.put(message.optInt("id",0),timestamp);
+        if (secure && !message.optString("secure_state").isEmpty()) timestamp.setText(message.optString("secure_state"));
+        if(mine && !secure)receiptViews.put(message.optInt("id",0),timestamp);
         chatStyle.decorate(wrapper,message,mine,isSimpelRoom());
 
         if (animate) animateMessage(wrapper, mine);

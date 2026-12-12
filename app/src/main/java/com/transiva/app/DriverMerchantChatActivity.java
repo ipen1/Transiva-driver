@@ -114,7 +114,7 @@ public class DriverMerchantChatActivity extends Activity {
         super.onActivityResult(request,result,data);
     }
 
-    private volatile boolean secureOrderChat;
+    private E2eeEntry secureChat;
 
     private void build(){
         LinearLayout page=new LinearLayout(this);
@@ -205,10 +205,7 @@ public class DriverMerchantChatActivity extends Activity {
         composer.addView(send,sp);
         send.setOnClickListener(v->sendText(input.getText().toString()));
         page.addView(composer);
-        E2eeEntry.attach(this,page,"merchant",()-> {
-            secureOrderChat=true;
-            composer.setVisibility(View.GONE);
-        });
+        secureChat = E2eeEntry.attach(this, page, scroll, messages, "merchant", this::addMessage);
     }
 
     private void chooseCall(){
@@ -252,14 +249,14 @@ public class DriverMerchantChatActivity extends Activity {
     }
 
     private void load(boolean initial){
-        if (secureOrderChat) return;
         if(loading)return;loading=true;
         int cursor=lastId;
         String receiptIds=OrderChatStyle.receiptIds(receiptViews);
         long visible=focusedSince==0?0:android.os.SystemClock.elapsedRealtime()-Math.max(focusedSince,latestShownAt);
         int mark=canRead()&&visible>=1200&&cursor>readThrough?cursor:0;
         boolean queued=DriverNetworkExecutor.execute(()->{try{
-            String url=chatEndpoint()+"&last_id="+cursor+"&receipt_ids="+receiptIds+readParams(mark,visible);
+            String url=chatEndpoint()+"&last_id="+cursor+"&receipt_ids="+receiptIds+readParams(mark,visible)
+                        + (!initial && secureChat.secureActive() ? "&calls_only=1" : "");
             JSONObject r = DriverMessageApi.get(session, url);
             runOnUiThread(() -> {
                 if (r.optBoolean("success")) {
@@ -303,18 +300,20 @@ public class DriverMerchantChatActivity extends Activity {
         if(messages.getChildCount()==1&&messages.getChildAt(0) instanceof TextView
                 &&((TextView)messages.getChildAt(0)).getText().toString().startsWith("Belum ada pesan"))
             messages.removeAllViews();
-        boolean mine="driver".equalsIgnoreCase(message.optString("sender_type",""));
+        boolean mine=E2eeEntry.secureRow(message) ? message.optBoolean("secure_mine")
+                : "driver".equalsIgnoreCase(message.optString("sender_type",""));
         LinearLayout wrapper=new LinearLayout(this);
         wrapper.setOrientation(LinearLayout.VERTICAL);
         wrapper.setGravity(mine?Gravity.END:Gravity.START);
         TextView bubble=text(message.optString("message",""),14,mine?"#FFFFFF":"#0F172A",false);
         if(mine)bubble.setTextColor(Color.WHITE);
         DriverResponsiveUi.configureChatBubble(this, bubble, true);
-        wrapper.addView(bubble);
+        if (!secureChat.addMedia(wrapper, message, mine)) wrapper.addView(bubble);
         TextView timestamp=text("",10,"#64748B",false);
         chatStyle.receipt(timestamp,message,mine);
         chatStyle.appendMeta(wrapper,timestamp);
-        if(mine)receiptViews.put(message.optInt("id",0),timestamp);
+        if (E2eeEntry.secureRow(message) && !message.optString("secure_state").isEmpty()) timestamp.setText(message.optString("secure_state"));
+        if(mine && !E2eeEntry.secureRow(message))receiptViews.put(message.optInt("id",0),timestamp);
         chatStyle.decorate(wrapper,message,mine);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
         lp.setMargins(0,dp(2),0,dp(2));
@@ -323,6 +322,9 @@ public class DriverMerchantChatActivity extends Activity {
 
     private void sendText(String raw){
         String msg=safe(raw).trim();if(msg.isEmpty()||sending||!chatOpen)return;if(msg.length()>500){toast("Pesan maksimal 500 karakter.");return;}sending=true;send.setEnabled(false);
+        if (secureChat.sendText(msg, () -> {
+            if (raw.contentEquals(input.getText())) input.setText("");
+        }, () -> { sending = false; send.setEnabled(chatOpen); })) return;
         boolean queued=DriverNetworkExecutor.execute(()->{try{JSONObject p=new JSONObject();p.put("order_id",orderId);p.put("order_db_id",orderDbId);p.put("message",msg);JSONObject r=DriverMessageApi.post(session,BASE+"sendMerchantDriverChat.php",p);runOnUiThread(()->{if(r.optBoolean("success",false)){input.setText("");load(false);}else toast(r.optString("message","Pesan gagal dikirim"));});}catch(Exception e){runOnUiThread(()->toast("Koneksi gagal. Pesan belum dikirim."));}finally{main.post(()->{sending=false;send.setEnabled(chatOpen);});}});
         if(!queued){sending=false;send.setEnabled(chatOpen);toast("Koneksi sibuk. Coba kirim lagi.");}
     }

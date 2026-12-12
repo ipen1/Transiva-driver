@@ -151,6 +151,7 @@ public class DriverDashboardActivity extends DriverDashboardActivityLayer2 {
 
     @Override protected void onResume() {
         super.onResume();
+        E2eeWorker.enroll(this);
         if (mapPanel != null) mapPanel.resume();
         if (pendingBackgroundLocationSettings) {
             if (hasBackgroundLocationPermission()) {

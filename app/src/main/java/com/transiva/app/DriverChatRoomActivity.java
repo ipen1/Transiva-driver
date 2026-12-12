@@ -378,10 +378,8 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
 
         replies.attach(root,input);
         root.addView(inputCard, new LinearLayout.LayoutParams(-1, -2));
-        E2eeEntry.attach(this,root,"order",()-> {
-            secureOrderChat=true;
-            inputCard.setVisibility(View.GONE);
-        });
+        secureChat = E2eeEntry.attach(this, root, messagesScroll, messagesBox, "order",
+                message -> addBubble(message, false));
 
         progress = new ProgressBar(this);
         progress.setVisibility(View.GONE);
@@ -540,6 +538,13 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
 
     private void sendPreparedPhoto(ChatImageProcessor.ImagePayload payload, ChatPhotoTile tile, String operation) {
         try {
+            if (secureChat != null && secureChat.queuePhoto(payload.hdJpeg, payload.previewWebp)) {
+                postUi(() -> {
+                    photoReady();
+                    messagesBox.removeView(tile);
+                });
+                return;
+            }
             JSONObject response = DriverMessageApi.uploadImagePair(UPLOAD_IMAGE_URL, orderId, orderDbId,
                     orderSource, roomId, payload, chatScope.owner, operation,
                     percent -> postUi(() -> tile.progress(percent)));
