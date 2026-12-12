@@ -29,7 +29,10 @@ final class E2eeAttachments {
     private volatile boolean active;
     private volatile int generation;
     private MediaPlayer audio;
-    private TextView audioButton;
+    private E2eeVoiceBubble audioButton;
+    private E2eeApi audioOwner;
+    private boolean prepared;
+    private final Runnable playback=this::updateProgress;
 
     E2eeAttachments(Activity host) {
         this.host = host;
@@ -53,20 +56,23 @@ final class E2eeAttachments {
         if (!E2eeEntry.secureRow(message)) return false;
         String type = message.optString("type");
         if (!"image".equals(type) && !"voice".equals(type)) return false;
+        if ("voice".equals(type)) {
+            E2eeVoiceBubble voice = new E2eeVoiceBubble(host,message,mine);
+            voice.setOnClickListener(view -> toggleVoice(message,voice,owner));
+            container.addView(voice,new LinearLayout.LayoutParams(-2,-2));
+            return true;
+        }
         TextView open = new TextView(host);
         open.setTextSize(14);
         open.setPadding(dp(6), dp(5), dp(6), dp(5));
         if (mine) open.setTextColor(0xffffffff);
-        boolean image = "image".equals(type);
-        open.setText(image ? "Ketuk untuk lihat HD" : "Putar pesan suara");
-        open.setOnClickListener(view -> openAttachment(message, type, open, owner));
-        if (image) {
-            ImageView preview = ChatPhotoTile.image(host);
-            container.addView(preview, ChatPhotoTile.imageSize(host));
-            preview.setContentDescription("Buka foto terenkripsi");
-            preview.setOnClickListener(view -> openAttachment(message, type, open, owner));
-            loadThumbnail(message, preview, owner);
-        }
+        open.setText("Ketuk untuk lihat HD");
+        open.setOnClickListener(view -> openPhoto(message, owner));
+        ImageView preview = ChatPhotoTile.image(host);
+        container.addView(preview, ChatPhotoTile.imageSize(host));
+        preview.setContentDescription("Buka foto terenkripsi");
+        preview.setOnClickListener(view -> openPhoto(message, owner));
+        loadThumbnail(message, preview, owner);
         container.addView(open, new LinearLayout.LayoutParams(-2, -2));
         return true;
     }
@@ -100,50 +106,68 @@ final class E2eeAttachments {
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, sample);
     }
 
-    private void openAttachment(JSONObject message, String type, TextView button, E2eeApi owner) {
-        if (audioButton == button) {
-            stopAudio();
+    private void openPhoto(JSONObject message,E2eeApi owner) {
+        read(message,owner,bytes -> {
+            Bitmap bitmap=decodePhoto(bytes,2048);
+            return () -> {
+                if (bitmap==null) return;
+                ImageView view=new ImageView(host);
+                view.setAdjustViewBounds(true);
+                view.setImageBitmap(bitmap);
+                AlertDialog dialog=new AlertDialog.Builder(host).setView(view)
+                        .setPositiveButton("Tutup",null).create();
+                dialog.show();
+                if (dialog.getWindow()!=null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            };
+        });
+    }
+
+    private void toggleVoice(JSONObject message,E2eeVoiceBubble voice,E2eeApi owner) {
+        if (audioButton==voice && prepared) {
+            try {
+                if (audio.isPlaying()) {
+                    audio.pause();
+                    voice.setPlaying(false);
+                } else {
+                    audio.start();
+                    voice.setPlaying(true);
+                    main.removeCallbacks(playback);
+                    main.post(playback);
+                }
+            } catch (RuntimeException invalid) { stopAudio(); }
             return;
         }
-        if (owner == null) return;
-        final int requestGeneration = generation;
+        if (audioButton==voice) return;
+        read(message,owner,bytes -> () -> play(bytes,voice,owner,generation));
+    }
+
+    private interface Open { Runnable show(byte[] bytes); }
+
+    private void read(JSONObject message,E2eeApi owner,Open open) {
+        if (owner==null) return;
+        int requestGeneration=generation;
         IO.execute(() -> {
-            if (!canDisplay(owner, requestGeneration)) return;
-            try (E2eeLocalStore local = new E2eeLocalStore(host, owner.uid)) {
+            if (!canDisplay(owner,requestGeneration)) return;
+            try (E2eeLocalStore local=new E2eeLocalStore(host,owner.uid)) {
                 owner.requireCurrent();
-                byte[] bytes = local.attachment(message.getString("secure_room"),
-                        message.getString("secure_message_id"), message.getString("author"));
-                if (bytes == null) return;
-                if ("image".equals(type)) {
-                    Bitmap bitmap = decodePhoto(bytes, 2048);
-                    main.post(() -> {
-                        if (bitmap == null || !canDisplay(owner, requestGeneration)) return;
-                        ImageView view = new ImageView(host);
-                        view.setAdjustViewBounds(true);
-                        view.setImageBitmap(bitmap);
-                        AlertDialog dialog = new AlertDialog.Builder(host).setView(view)
-                                .setPositiveButton("Tutup", null).create();
-                        dialog.show();
-                        if (dialog.getWindow() != null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-                    });
-                } else {
-                    main.post(() -> {
-                        if (canDisplay(owner, requestGeneration)) play(bytes, button, owner, requestGeneration);
-                    });
-                }
+                byte[] bytes=local.attachment(message.getString("secure_room"),
+                        message.getString("secure_message_id"),message.getString("author"));
+                if (bytes==null) return;
+                Runnable result=open.show(bytes);
+                main.post(() -> { if (canDisplay(owner,requestGeneration)) result.run(); });
             } catch (Exception failure) {
                 main.post(() -> {
-                    if (canDisplay(owner, requestGeneration)) Toast.makeText(host, "Lampiran belum bisa dibuka.", Toast.LENGTH_SHORT).show();
+                    if (canDisplay(owner,requestGeneration)) Toast.makeText(host,"Lampiran belum bisa dibuka.",Toast.LENGTH_SHORT).show();
                 });
             }
         });
     }
 
-    private void play(byte[] bytes, TextView button, E2eeApi owner, int requestGeneration) {
+    private void play(byte[] bytes, E2eeVoiceBubble button, E2eeApi owner, int requestGeneration) {
         stopAudio();
         audio = new MediaPlayer();
         audioButton = button;
-        audioButton.setText("Hentikan pesan suara");
+        audioOwner=owner;
         try {
             audio.setDataSource(new MediaDataSource() {
                 @Override public int readAt(long position, byte[] buffer, int offset, int size) {
@@ -156,20 +180,36 @@ final class E2eeAttachments {
                 @Override public void close() { /* Content lives only in memory. */ }
             });
             audio.setOnPreparedListener(player -> {
-                if (player == audio && canDisplay(owner, requestGeneration)) player.start();
+                if (player!=audio || !canDisplay(owner,requestGeneration)) return;
+                prepared=true;
+                player.start();
+                button.setPlaying(true);
+                main.post(playback);
             });
-            audio.setOnCompletionListener(player -> stopAudio());
-            audio.setOnErrorListener((player, what, extra) -> { stopAudio(); return true; });
+            audio.setOnCompletionListener(player -> { if (player==audio) stopAudio(); });
+            audio.setOnErrorListener((player, what, extra) -> { if (player==audio) stopAudio(); return true; });
             audio.prepareAsync();
         } catch (Exception error) { stopAudio(); }
+    }
+
+    private void updateProgress() {
+        if (!prepared || audio==null || audioButton==null) return;
+        if (audioOwner==null || !audioOwner.isCurrent()) { stopAudio(); return; }
+        try {
+            audioButton.progress(audio.getCurrentPosition(),audio.getDuration());
+            if (audio.isPlaying()) main.postDelayed(playback,110);
+        } catch (RuntimeException invalid) { stopAudio(); }
     }
 
     private void stopAudio() {
         if (audio == null) return;
         audio.release();
         audio = null;
-        if (audioButton != null) audioButton.setText("Putar pesan suara");
-        audioButton = null;
+        main.removeCallbacks(playback);
+        prepared=false;
+        if (audioButton!=null) audioButton.reset();
+        audioButton=null;
+        audioOwner=null;
     }
 
     private int dp(int value) {

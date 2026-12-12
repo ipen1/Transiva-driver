@@ -8,10 +8,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 final class E2eeApi {
-    static final String SCOPE = "driver";
+    static final String SCOPE = "customer";
     private static final String ENDPOINT = "https://transiva.my.id/server/chat_e2ee_native.php";
     static final class HttpFailure extends Exception {
         final int status;
@@ -42,10 +43,11 @@ final class E2eeApi {
 
     JSONObject request(JSONObject body) throws Exception {
         requireCurrent();
-        HttpURLConnection connection=DriverHttpTransport.open(ENDPOINT);
+        HttpURLConnection connection=(HttpURLConnection)new URL(ENDPOINT).openConnection();
         connection.setInstanceFollowRedirects(false);
-        connection.setConnectTimeout(8500);
-        connection.setReadTimeout(14000);
+        boolean typing = "typing".equals(body.optString("action"));
+        connection.setConnectTimeout(typing ? 2400 : 8500);
+        connection.setReadTimeout(typing ? 3000 : 14000);
         connection.setRequestMethod("POST");
         connection.setDoOutput(true);
         connection.setUseCaches(false);

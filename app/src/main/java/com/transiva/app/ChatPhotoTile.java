@@ -37,7 +37,7 @@ final class ChatPhotoTile extends LinearLayout {
         frame.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
         status = new TextView(context);
         status.setTextSize(11);
-        status.setTextColor(DriverAppSettings.isDarkMode(context) ? 0xffd7e5fb : 0xff425b79);
+        status.setTextColor(CustomerAppSettings.isDarkMode(context) ? 0xffd7e5fb : 0xff425b79);
         status.setPadding(dp(context, 5), dp(context, 4), dp(context, 4), 0);
         addView(status, new LinearLayout.LayoutParams(-2, -2));
         preparing();
@@ -53,7 +53,7 @@ final class ChatPhotoTile extends LinearLayout {
     private static void styleCorners(View view) {
         Context context = view.getContext();
         GradientDrawable background = new GradientDrawable();
-        background.setColor(DriverAppSettings.isDarkMode(context) ? 0xff1e3048 : 0xffdae8f9);
+        background.setColor(CustomerAppSettings.isDarkMode(context) ? 0xff1e3048 : 0xffdae8f9);
         background.setCornerRadius(dp(context, 13));
         view.setBackground(background);
         view.setClipToOutline(true);
@@ -114,7 +114,7 @@ final class ChatPhotoTile extends LinearLayout {
     static void clearServerRows(LinearLayout messages) {
         for (int i = messages.getChildCount() - 1; i >= 0; i--) {
             View row=messages.getChildAt(i);
-            if (!(row instanceof ChatPhotoTile) && !PENDING_TEXT_TAG.equals(row.getTag())) messages.removeViewAt(i);
+            if (!(row instanceof ChatPhotoTile) && !PENDING_TEXT_TAG.equals(row.getTag()) && !ChatRoomUi.isLocal(row)) messages.removeViewAt(i);
         }
     }
 
