@@ -214,6 +214,7 @@
         <activity android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" android:name=".DriverProfileActivity" android:exported="false" android:theme="@style/AppTheme" />
         <activity android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" android:name=".DriverReceiptHistoryActivity" android:exported="false" android:theme="@style/AppTheme" />
         <activity android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" android:name=".DriverReceiptDetailActivity" android:exported="false" android:theme="@style/AppTheme" />
+        <activity android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" android:name=".DriverManualDepositActivity" android:exported="false" android:theme="@style/AppTheme" />
         <activity android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" android:name=".DriverTopUpActivity" android:exported="false" android:theme="@style/AppTheme" />
         <activity android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" android:name=".DriverMidtransPaymentActivity" android:exported="false" android:theme="@style/AppTheme" />
         <activity android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" android:name=".DriverDuitkuPaymentActivity" android:exported="false" android:theme="@style/AppTheme" />
