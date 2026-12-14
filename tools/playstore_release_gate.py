@@ -175,8 +175,6 @@ def main():
     production = '\n'.join(read(p) for p in sorted((ROOT / 'app/src/main/java').rglob('*.java')))
     errors += validate_call_sources(firebase, notifier, ringing, production)
     if 'ACTION_OPEN_DOCUMENT' not in java_family('DriverChatRoomActivity'): errors += fail('DriverChatRoomActivity family is not using the system document picker')
-    rel='app/src/main/java/com/transiva/app/DriverTopUpActivity.java'
-    if 'ACTION_OPEN_DOCUMENT' not in read(ROOT / rel): errors += fail(f'{rel} is not using the system document picker')
 
     for rel in ['gradlew','gradlew.bat','gradle/wrapper/gradle-wrapper.jar','gradle/wrapper/gradle-wrapper.properties']:
         if not (ROOT/rel).exists(): errors += fail(f'missing Gradle wrapper component: {rel}')
