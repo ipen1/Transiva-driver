@@ -33,7 +33,8 @@ public final class DriverDuitkuPaymentActivity extends Activity {
         page.setFitsSystemWindows(true);
         page.setBackgroundColor(DriverThemeTokens.background(this));
         TextView title = new TextView(this);
-        title.setText("Deposit Driver · Duitku QRIS");
+        title.setText("va".equals(getIntent().getStringExtra("deposit_method"))
+                ? "Deposit Virtual Account" : "Deposit QRIS");
         title.setTextSize(18);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(Color.WHITE);

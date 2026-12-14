@@ -42,7 +42,8 @@ public class DriverTopUpActivity extends Activity {
     private ProgressBar progress;
     private EditText amountInput;
     private TextView balanceText, statusText, activeAmount, activeOrder, activeHint, cooldownText;
-    private Button payButton, continueButton, cancelButton;
+    private Button payButton, payVa, copyVa, continueButton, cancelButton;
+    private String vaNumber = "", activeMethod = "qris";
     private String activeOrderId = "", activePaymentUrl = "";
     private boolean automaticAvailable;
     private int activeAmountValue = 0, cooldownSeconds = 0;
@@ -127,18 +128,31 @@ public class DriverTopUpActivity extends Activity {
 
         continueButton = button("Lanjutkan Pembayaran"); continueButton.setOnClickListener(v->openActivePayment()); activeCard.addView(continueButton,new LinearLayout.LayoutParams(-1,dp(52)));
         cancelButton = outline("Batalkan Deposit"); cancelButton.setTextColor(DriverThemeTokens.color(this, "#D92D20")); cancelButton.setBackground(stroke("#FFF7F7","#F2B8B5",18,1));
+        copyVa = outline("Salin nomor VA");
+        copyVa.setOnClickListener(v -> copyVirtualAccount());
+        activeCard.addView(copyVa, new LinearLayout.LayoutParams(-1, dp(48)));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1,dp(50)); clp.setMargins(0,dp(9),0,0); activeCard.addView(cancelButton,clp); cancelButton.setOnClickListener(v->confirmCancel());
     }
 
     private void depositCard() {
         depositCard = card(); depositCard.setPadding(dp(16),dp(16),dp(16),dp(16)); add(depositCard,0,0,0,14);
         depositCard.addView(text("Deposit Otomatis",17,"#0B3A78",true));
-        TextView sub = text("Saldo masuk otomatis setelah pembayaran QRIS terverifikasi.",12,"#64748B",false); sub.setPadding(0,dp(5),0,dp(12)); depositCard.addView(sub);
+        TextView sub = text("QRIS min. Rp10.000 · Virtual Account min. Rp50.000",12,"#64748B",false); sub.setPadding(0,dp(5),0,dp(12)); depositCard.addView(sub);
         amountInput = new EditText(this); amountInput.setSingleLine(true); amountInput.setTextSize(18); amountInput.setTypeface(Typeface.DEFAULT_BOLD); amountInput.setTextColor(DriverThemeTokens.color(this, "#0F172A")); amountInput.setHint("Contoh: 50000"); amountInput.setHintTextColor(DriverThemeTokens.color(this, "#94A3B8")); amountInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); amountInput.setImeOptions(EditorInfo.IME_ACTION_DONE); amountInput.setPadding(dp(16),0,dp(16),0); amountInput.setBackground(stroke("#FFFFFF","#D7E6F8",18,1));
         depositCard.addView(amountInput,new LinearLayout.LayoutParams(-1,dp(54)));
         LinearLayout q1 = new LinearLayout(this); q1.setOrientation(LinearLayout.HORIZONTAL); LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(-1,-2); qlp.setMargins(0,dp(12),0,0); depositCard.addView(q1,qlp); quick(q1,20000); quick(q1,50000); quick(q1,100000);
         LinearLayout q2 = new LinearLayout(this); q2.setOrientation(LinearLayout.HORIZONTAL); LinearLayout.LayoutParams q2lp = new LinearLayout.LayoutParams(-1,-2); q2lp.setMargins(0,dp(8),0,0); depositCard.addView(q2,q2lp); quick(q2,200000); quick(q2,500000); quick(q2,1000000);
-        payButton = button("Bayar via Duitku"); payButton.setEnabled(false); LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1,dp(54)); blp.setMargins(0,dp(16),0,0); depositCard.addView(payButton,blp); payButton.setOnClickListener(v->createPayment());
+        payButton = button("Bayar QRIS");
+        payButton.setEnabled(false);
+        depositCard.addView(payButton, new LinearLayout.LayoutParams(-1, dp(54)));
+        payButton.setOnClickListener(v -> createPayment("qris"));
+        payVa = outline("Virtual Account");
+        payVa.setEnabled(false);
+        depositCard.addView(payVa, new LinearLayout.LayoutParams(-1, dp(50)));
+        payVa.setOnClickListener(v -> createPayment("va"));
+        Button manual = outline("Deposit Manual");
+        add(manual, 0, 0, 0, 0);
+        manual.setOnClickListener(v -> startActivity(new Intent(this, DriverManualDepositActivity.class)));
         cooldownText = text("",12,"#B45309",true); cooldownText.setGravity(Gravity.CENTER); cooldownText.setPadding(0,dp(10),0,0); cooldownText.setVisibility(View.GONE); depositCard.addView(cooldownText);
         Button refresh = outline("Muat Ulang Status");
         refresh.setOnClickListener(v -> { if (activeOrderId.isEmpty()) loadState(true); else checkActivePayment(0); });
@@ -184,16 +198,12 @@ public class DriverTopUpActivity extends Activity {
         automaticAvailable = response.optBoolean("available");
         cooldownSeconds = response.optInt("cooldown_seconds",0);
         if(a != null && ("PENDING".equalsIgnoreCase(a.optString("status")) || "CREATING".equalsIgnoreCase(a.optString("status")))) {
-            activeOrderId = a.optString("order_id",""); activePaymentUrl = a.optString("redirect_url",""); activeAmountValue = a.optInt("amount",0);
-            activeAmount.setText(rupiah(activeAmountValue)); activeOrder.setText("Order ID  "+activeOrderId); activeCard.setVisibility(View.VISIBLE);
+            showInvoice(a);
             setDepositEnabled(false);
-            activeHint.setText(activePaymentUrl.isEmpty() ? "Duitku sedang menyiapkan tagihan. Cek kembali statusnya."
-                    : "Lanjutkan pembayaran atau arsipkan tagihan yang belum dibayar.");
-            continueButton.setText(activePaymentUrl.isEmpty() ? "Cek Status" : "Lanjutkan Pembayaran");
             setStatus("Selesaikan transaksi aktif sebelum membuat deposit otomatis baru.");
         } else {
             activeOrderId=""; activePaymentUrl=""; activeAmountValue=0; activeCard.setVisibility(View.GONE); setDepositEnabled(cooldownSeconds<=0);
-            if (!automaticAvailable) setStatus(response.optString("message", "Deposit QRIS belum tersedia."));
+            if (!automaticAvailable) setStatus(response.optString("message", "Deposit otomatis belum tersedia."));
         }
         startCooldown(cooldownSeconds);
     }
@@ -201,6 +211,7 @@ public class DriverTopUpActivity extends Activity {
     private void setDepositEnabled(boolean enabled) {
         boolean allowAutomatic = enabled && automaticAvailable;
         payButton.setEnabled(allowAutomatic);
+        payVa.setEnabled(allowAutomatic);
         payButton.setAlpha(allowAutomatic ? 1f : .5f);
     }
 
@@ -216,24 +227,54 @@ public class DriverTopUpActivity extends Activity {
         uiScope.post(cooldownTicker);
     }
 
-    private void createPayment() {
+    private void createPayment(String method) {
         if (!automaticAvailable || !activeOrderId.isEmpty() || !payButton.isEnabled()) return;
         int amount=parse(amountInput.getText().toString()); if(amount<MIN_DEPOSIT || amount>5000000){info("Nominal Tidak Valid","Masukkan Rp10.000 sampai Rp5.000.000.");return;}
+        if ("va".equals(method) && amount < 50000) {
+            info("Nominal Tidak Valid", "Minimal deposit Virtual Account Rp50.000.");
+            return;
+        }
         setBusy(true,"Menyiapkan transaksi...");
         if (!uiScope.execute(() -> {
             try {
-                JSONObject req=new JSONObject(); req.put("amount",amount);
+                JSONObject req=new JSONObject(); req.put("amount",amount).put("method",method);
                 JSONObject j=postJson(DUITKU_API+"create",req,UUID.randomUUID().toString());
-                boolean ok=j.optBoolean("success",false); String msg=j.optString("message","Gagal membuat deposit"); String url=j.optString("redirect_url",""); String order=j.optString("order_id",""); int cd=j.optInt("cooldown_seconds",0);
+                boolean ok=j.optBoolean("success",false); String msg=j.optString("message","Gagal membuat deposit"); int cd=j.optInt("cooldown_seconds",0);
                 uiScope.post(() -> {
                     setBusy(false,msg);
                     if(!ok){ if(cd>0) startCooldown(cd); info("Deposit",msg); loadState(false); return; }
-                    activeOrderId=order; activePaymentUrl=url; activeAmountValue=j.optInt("amount",amount);
-                    if(!url.isEmpty()) openPayment(url);
-                    else loadState(false);
+                    showInvoice(j);
+                    setDepositEnabled(false);
+                    if (!vaNumber.isEmpty()) setStatus("Bayar sesuai nominal tagihan menggunakan nomor VA di atas.");
+                    else if (!activePaymentUrl.isEmpty()) openPayment(activePaymentUrl);
                 });
             } catch(Exception e) { uiScope.post(() -> { setBusy(false,"Koneksi bermasalah"); info("Koneksi","Gagal menghubungi server pembayaran."); }); }
         })) setBusy(false,"Sistem sedang sibuk. Coba lagi.");
+    }
+
+    private void showInvoice(JSONObject invoice) {
+        activeOrderId = invoice.optString("order_id");
+        activePaymentUrl = invoice.optString("redirect_url");
+        activeAmountValue = invoice.optInt("amount");
+        activeMethod = invoice.optString("method", "qris");
+        vaNumber = invoice.optString("va_number");
+        activeAmount.setText(rupiah(activeAmountValue));
+        String name = "va".equals(activeMethod) ? invoice.optString("bank", "Virtual Account") : "QRIS";
+        activeOrder.setText(name + "\n" + activeOrderId);
+        activeHint.setText(!vaNumber.isEmpty() ? "Nomor VA " + vaNumber
+                : activePaymentUrl.isEmpty() ? "Tagihan sedang disiapkan. Cek kembali statusnya."
+                : "Lanjutkan pembayaran atau arsipkan tagihan yang belum dibayar.");
+        copyVa.setVisibility(vaNumber.isEmpty() ? View.GONE : View.VISIBLE);
+        continueButton.setText(activePaymentUrl.isEmpty() ? "Cek Status" : "Lanjutkan Pembayaran");
+        activeCard.setVisibility(View.VISIBLE);
+    }
+
+    private void copyVirtualAccount() {
+        android.content.ClipboardManager clipboard = getSystemService(android.content.ClipboardManager.class);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Virtual Account", vaNumber));
+            setStatus("Nomor Virtual Account disalin.");
+        }
     }
 
     private void openActivePayment() {
@@ -244,6 +285,7 @@ public class DriverTopUpActivity extends Activity {
     private void openPayment(String url) {
         Intent intent = new Intent(this, DriverDuitkuPaymentActivity.class);
         intent.putExtra("payment_url", url);
+        intent.putExtra("deposit_method", activeMethod);
         startActivity(intent);
     }
 
@@ -269,7 +311,7 @@ public class DriverTopUpActivity extends Activity {
     private void confirmCancel() {
         if(activeOrderId.isEmpty()) return;
         PremiumDialogs.builder(this)
-                .setTitle("Arsipkan Tagihan QRIS?")
+                .setTitle("Arsipkan Tagihan?")
                 .setMessage("Arsipkan hanya jika tagihan belum dibayar. Pembayaran yang sudah dilakukan tetap diperiksa.")
                 .setNegativeButton("Kembali",null)
                 .setPositiveButton("Batalkan Deposit",(d,w)->cancelActive())
