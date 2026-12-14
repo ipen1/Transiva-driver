@@ -626,11 +626,30 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
                     DriverThemeTokens.border(this), 11, 4));
             tripFollowButton.setPadding(0, dp(15), 0, 0);
             flp.width = dp(48);
+            android.widget.ImageButton merchant = isFoodOrder() ? new android.widget.ImageButton(this) : null;
+            FrameLayout.LayoutParams merchantPosition = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.BOTTOM | Gravity.RIGHT);
+            if (merchant != null) {
+                merchantPosition.setMargins(0, 0, dp(62), flp.bottomMargin);
+                merchant.setContentDescription("Chat merchant");
+                merchant.setImageDrawable(TripChrome.icon(this, R.drawable.ic_food_merchant, 19, TripChrome.ink(this)));
+                merchant.setBackground(TripChrome.control(this, DriverThemeTokens.surface(this),
+                        DriverThemeTokens.border(this), 11, 4));
+                merchant.setBackgroundTintList(null);
+                merchant.setElevation(dp(4));
+                merchant.setOnClickListener(v -> {
+                    if (communicationController != null) communicationController.openMerchantChat();
+                });
+                mapFrame.addView(merchant, merchantPosition);
+            }
             premiumDockPanel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
                 int margin = premiumMap.getHeight() - t + dp(8);
                 if (flp.bottomMargin != margin) {
                     flp.bottomMargin = margin;
                     tripFollowButton.setLayoutParams(flp);
+                    if (merchant != null) {
+                        merchantPosition.bottomMargin = margin;
+                        merchant.setLayoutParams(merchantPosition);
+                    }
                 }
             });
             premiumMap.addView(c, 0, new FrameLayout.LayoutParams(-1, -1));

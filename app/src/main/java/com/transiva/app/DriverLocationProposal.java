@@ -72,14 +72,24 @@ final class DriverLocationProposal {
     }
 
     static boolean canAddStop(JSONObject order) {
-        if (!canEditRoute(order) || "pending".equals(order.optString("price_change_status"))
-                || "qris".equalsIgnoreCase(order.optString("payment_method"))) return false;
+        return stopUnavailableReason(order).isEmpty();
+    }
+
+    static String stopUnavailableReason(JSONObject order) {
+        if (!canEditRoute(order)) return "Persinggahan hanya tersedia saat perjalanan masih aktif.";
+        if ("qris".equalsIgnoreCase(order.optString("payment_method"))) {
+            return "Persinggahan tambahan tidak tersedia untuk pesanan dengan pembayaran QRIS.";
+        }
+        if ("pending".equals(order.optString("price_change_status"))) {
+            return "Tunggu konfirmasi perubahan harga sebelum menambah persinggahan.";
+        }
         JSONObject policy = order.optJSONObject("stop_pricing");
         if (policy == null) {
             try { policy = new JSONObject(order.optString("note", "{}")).optJSONObject("stop_pricing"); }
             catch (org.json.JSONException ignored) { }
         }
-        return policy == null || DriverEcosystemFeatures.from(order).waypoints.length() < policy.optInt("max_stops");
+        return policy == null || DriverEcosystemFeatures.from(order).waypoints.length() < policy.optInt("max_stops")
+                ? "" : "Batas persinggahan untuk pesanan ini sudah tercapai.";
     }
 
     static Button actionButton(Activity activity) {

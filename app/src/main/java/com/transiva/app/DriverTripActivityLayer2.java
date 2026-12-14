@@ -226,6 +226,12 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
                 addDetailRouteAction(routeActions,addStop,6);
             }
             c.addView(options);
+            String stopReason = DriverLocationProposal.stopUnavailableReason(order);
+            if (!stopReason.isEmpty()) {
+                TextView unavailable = text(stopReason, 12, "#475569", false);
+                unavailable.setPadding(dp(6), dp(8), dp(6), dp(4));
+                c.addView(unavailable);
+            }
             add(c,0,0,0,dp(6));
             return;
         }
@@ -245,9 +251,8 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
         FoodTripButtons.decorate(this,nav,"navigation");
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1); np.setMarginStart(dp(6)); quick.addView(nav, np);
         LinearLayout.LayoutParams qp = new LinearLayout.LayoutParams(-1,-2); qp.setMargins(0,dp(1),0,0); c.addView(quick, qp);
-        Button merchantChat = null;
-        if (isFoodOrder()) {
-            merchantChat = outline("Merchant");
+        if (isFoodOrder() && !premiumRideTrip()) {
+            Button merchantChat = outline("Merchant");
             compactTripAction(merchantChat);
             merchantChat.setContentDescription("Chat Merchant");
             FoodTripButtons.decorate(this,merchantChat,"merchant");
@@ -273,14 +278,6 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
             addDockButton(actions, addStop, R.drawable.ic_trip_add_stop, TripChrome.ActionColor.AMBER);
             addDockButton(actions, details, R.drawable.ic_trip_details, TripChrome.ActionColor.RED);
             actionDock.addView(actions, 0, new LinearLayout.LayoutParams(-1, -2));
-            if (merchantChat != null) {
-                quick.removeView(merchantChat);
-                TripDockActions merchantActions = new TripDockActions(this);
-                addDockButton(merchantActions, merchantChat, R.drawable.ic_food_merchant, TripChrome.ActionColor.PEARL_WHITE);
-                LinearLayout.LayoutParams merchantRow = new LinearLayout.LayoutParams(-1, -2);
-                merchantRow.topMargin = dp(5);
-                actionDock.addView(merchantActions, 1, merchantRow);
-            }
 
             dockHint.setGravity(Gravity.CENTER);
             dockHint.setTextSize(11);

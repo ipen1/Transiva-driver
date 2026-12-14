@@ -20,6 +20,7 @@ public final class TripCommunicationController {
     private final String driverUsername;
     private final Button chatButton;
     private boolean registered;
+    private TripUnreadBadge badge;
 
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { refreshUnread(); }
@@ -153,7 +154,17 @@ public final class TripCommunicationController {
         if (chatButton == null) return;
         int count = DriverMessageUnreadRepository.unreadCount(host, orderId(), roomId());
         String label = host.premiumRideTrip() && !host.tripDetailsScreen() ? "Hubungi" : "Pelanggan";
-        chatButton.setText(count > 0 ? label + " · " + (count > 99 ? "99+" : count) : label);
+        if (host.premiumRideTrip() && !host.tripDetailsScreen()) {
+            if (badge == null) {
+                badge = new TripUnreadBadge(chatButton);
+                chatButton.setForegroundGravity(android.view.Gravity.FILL);
+                chatButton.setForeground(badge);
+            }
+            badge.setCount(count);
+            chatButton.setText(label);
+        } else {
+            chatButton.setText(count > 0 ? label + " · " + (count > 99 ? "99+" : count) : label);
+        }
         chatButton.setContentDescription(count > 0 ? "Chat pelanggan, " + count + " pesan baru" : "Chat pelanggan");
         if (count > 0 && !host.premiumRideTrip()) chatButton.setTextColor(Color.WHITE);
     }

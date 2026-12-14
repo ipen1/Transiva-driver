@@ -192,19 +192,50 @@ public class DriverManualDepositActivity extends Activity {
     private void submitManualDeposit() {
         int amount=parse(amountInput.getText().toString());
         if(amount<MIN_DEPOSIT || amount>5000000){info("Nominal Tidak Valid","Masukkan Rp10.000 sampai Rp5.000.000.");return;}
-        if(proofUri==null){info("Bukti Transfer","Pilih foto bukti transfer terlebih dahulu.");return;}
+        if (proofUri == null) {
+            info("Bukti Transfer", "Pilih foto bukti transfer terlebih dahulu.");
+            return;
+        }
+        final Uri proof = proofUri;
+        PremiumDialogs.builder(this).setTitle("Konfirmasi deposit manual")
+                .setMessage("Pastikan bukti menunjukkan pembayaran " + rupiah(amount) + ".")
+                .setNegativeButton("Periksa lagi", null)
+                .setPositiveButton("Kirim bukti", (d,w) -> sendManualDeposit(amount, proof)).show();
+    }
+
+    private void sendManualDeposit(int amount, Uri uri) {
+        if (!manualSubmitButton.isEnabled()) return;
         setBusy(true,"Mengirim deposit manual..."); manualSubmitButton.setEnabled(false);
-        final Uri uri=proofUri;
         if (!uiScope.execute(() -> {
             try {
                 JSONObject j=uploadManual(amount,uri); boolean ok=j.optBoolean("success",false); String msg=j.optString("message",ok?"Deposit dikirim":"Deposit gagal");
-                uiScope.post(() -> { manualSubmitButton.setEnabled(true); setBusy(false,msg); if(ok){ proofUri=null; proofNameText.setText("Belum ada bukti dipilih"); amountInput.setText(""); info("Deposit Terkirim","Deposit manual menunggu verifikasi admin."); } else info("Deposit Manual",msg); });
-            } catch(Exception e){ uiScope.post(() -> {manualSubmitButton.setEnabled(true);setBusy(false,"Koneksi bermasalah");info("Deposit Manual","Gagal mengirim deposit manual.");}); }
+                uiScope.post(() -> {
+                    manualSubmitButton.setEnabled(true);
+                    setBusy(false, msg);
+                    if (ok) {
+                        proofUri = null;
+                        proofNameText.setText("Belum ada bukti dipilih");
+                        amountInput.setText("");
+                        info("Deposit Terkirim", "Pengajuan #" + j.optString("deposit_id")
+                                + " menunggu verifikasi admin. Lihat Riwayat deposit manual untuk mengecek status.");
+                    } else info("Deposit Manual", msg);
+                });
+            } catch (Exception error) {
+                uiScope.post(() -> {
+                    manualSubmitButton.setEnabled(true);
+                    String message = error instanceof ProofTooLarge ? "Ukuran bukti maksimal 5 MB."
+                            : "Gagal mengirim deposit manual. Periksa koneksi dan riwayat pengajuan.";
+                    setBusy(false, message);
+                    info("Deposit Manual", message);
+                });
+            }
         })) {
             manualSubmitButton.setEnabled(true);
             setBusy(false, "Sistem sedang sibuk. Coba lagi.");
         }
     }
+
+    private static final class ProofTooLarge extends java.io.IOException {}
 
     private JSONObject uploadManual(int amount,Uri uri)throws Exception {
         String boundary="----Transiva"+System.currentTimeMillis(); HttpURLConnection c=null;
@@ -215,7 +246,16 @@ public class DriverManualDepositActivity extends Activity {
             out.write(("--"+boundary+crlf+"Content-Disposition: form-data; name=\"amount\""+crlf+crlf+amount+crlf).getBytes(StandardCharsets.UTF_8));
             out.write(("--" + boundary + crlf + "Content-Disposition: form-data; name=\"proof\"; filename=\"proof.bin\""
                     + crlf + "Content-Type: application/octet-stream" + crlf + crlf).getBytes(StandardCharsets.UTF_8));
-            try(InputStream in=getContentResolver().openInputStream(uri)){ byte[] buf=new byte[8192]; int n; while(in!=null&&(n=in.read(buf))>0)out.write(buf,0,n); }
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new java.io.IOException("Bukti pembayaran tidak bisa dibaca.");
+                byte[] buffer = new byte[8192];
+                long sent = 0;
+                for (int count; (count = in.read(buffer)) != -1; ) {
+                    sent += count;
+                    if (sent > 5L * 1024L * 1024L) throw new ProofTooLarge();
+                    out.write(buffer, 0, count);
+                }
+            }
             out.write((crlf+"--"+boundary+"--"+crlf).getBytes(StandardCharsets.UTF_8)); out.flush(); out.close();
             int code=c.getResponseCode(); InputStream is=(code>=200&&code<300)?c.getInputStream():c.getErrorStream(); String raw=read(is); return raw.trim().isEmpty()?new JSONObject():checkedJson(raw);
         } finally {if(c!=null){uiScope.owner.release(c);c.disconnect();}}

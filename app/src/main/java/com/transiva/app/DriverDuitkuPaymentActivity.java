@@ -2,6 +2,7 @@ package com.transiva.app;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
@@ -45,6 +46,11 @@ public final class DriverDuitkuPaymentActivity extends Activity {
 
         web = new WebView(this);
         page.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        Button external = new Button(this);
+        external.setAllCaps(false);
+        external.setText("Buka di browser");
+        external.setOnClickListener(view -> openBrowser(Uri.parse(url)));
+        page.addView(external, new LinearLayout.LayoutParams(-1, dp(48)));
         Button check = new Button(this);
         check.setAllCaps(false);
         check.setText("Kembali dan cek saldo");
@@ -66,11 +72,28 @@ public final class DriverDuitkuPaymentActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 return intercept(Uri.parse(url), true);
             }
+            @Override public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
+                if (request.isForMainFrame()) external.setText("Halaman gagal dimuat · Buka di browser");
+            }
             @Override public void onPageFinished(WebView view, String url) {
                 if (isReturn(Uri.parse(url))) returnToDeposit();
             }
         });
         web.loadUrl(url);
+    }
+
+    private void openBrowser(Uri origin) {
+        if (!isDuitku(origin)) return;
+        try {
+            Intent browser = new Intent(Intent.ACTION_VIEW, origin);
+            Bundle tab = new Bundle();
+            tab.putBinder("android.support.customtabs.extra.SESSION", null);
+            browser.putExtras(tab);
+            startActivity(browser);
+        } catch (android.content.ActivityNotFoundException error) {
+            PremiumDialogs.builder(this).setMessage("Browser belum tersedia di perangkat ini.")
+                    .setPositiveButton("Tutup", null).show();
+        }
     }
 
     private boolean intercept(Uri url, boolean mainFrame) {
