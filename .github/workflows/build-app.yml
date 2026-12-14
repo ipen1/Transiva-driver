@@ -109,26 +109,35 @@ jobs:
           build_log="$(mktemp)"
           trap 'rm -f "$build_log"' EXIT
           tasks=(clean testDebugUnitTest assembleDebugAndroidTest lintRelease)
-          if ./gradlew "${tasks[@]}" --console=plain 2>&1 | tee "$build_log"; then
-            exit 0
-          else
-            failure=("${PIPESTATUS[@]}")
-          fi
+          run_checks() {
+            local -a pipeline_status
+            if ./gradlew "${tasks[@]}" --console=plain "$@" 2>&1 | tee "$build_log"; then
+              return 0
+            else
+              pipeline_status=("${PIPESTATUS[@]}")
+            fi
+            if ((pipeline_status[1] != 0)); then
+              exit "${pipeline_status[1]}"
+            fi
+            return "${pipeline_status[0]}"
+          }
 
-          # Retry a missing Central artifact once, with fresh metadata and the alternate official URL.
-          # Preserve normal unit test, lint and other failures without retrying them.
-          if [[ "${failure[0]}" == 0 || "${failure[1]}" != 0 ]]; then
-            exit "${failure[1]}"
-          fi
-          if ! grep -Eq 'Could not find [^[:space:]]+\.jar([[:space:]]|$)' "$build_log" \
-            || ! grep -Fq 'https://repo.maven.apache.org/maven2/' "$build_log" \
-            || grep -Eq '(status code|HTTP) (403|429)' "$build_log"; then
-            exit "${failure[0]}"
-          fi
+          central_artifact_missing() {
+            grep -Fq 'Could not find ' "$build_log" \
+              && grep -Fq 'https://repo.maven.apache.org/maven2/' "$build_log" \
+              && ! grep -Eq '(status code|HTTP)[[:space:]:]+(401|403|429)' "$build_log"
+          }
 
-          echo "::warning::Maven Central artifact missing. Retrying with the alternate official endpoint."
+          if run_checks; then exit 0; else failure=$?; fi
+          if ! central_artifact_missing; then exit "$failure"; fi
+
+          echo "::warning::Maven Central artifact missing. Refreshing dependencies on the primary endpoint."
+          if run_checks --refresh-dependencies; then exit 0; else failure=$?; fi
+          if ! central_artifact_missing; then exit "$failure"; fi
+
+          echo "::warning::Maven Central artifact still missing. Retrying with the Google-hosted Maven Central mirror."
           export TRANSIVA_MAVEN_CENTRAL_ALTERNATE=1
-          ./gradlew "${tasks[@]}" --console=plain --refresh-dependencies
+          run_checks --refresh-dependencies
           printf '%s\n' 'TRANSIVA_MAVEN_CENTRAL_ALTERNATE=1' >> "$GITHUB_ENV"
 
       - name: Upload lint reports on failure
