@@ -65,11 +65,14 @@ final class TripSwipeControl extends FrameLayout {
         if (!enabled && dragging) resetDrag();
         label.setText(instruction);
         label.setTextColor(enabled ? TripChrome.ink(getContext()) : DriverThemeTokens.textSecondary(getContext()));
-        setBackground(DriverNavigationUi.roundRect(DriverThemeTokens.color(getContext(),
-                enabled ? "#DCEBFF" : "#F2F7FF"), dp(28)));
+        boolean dark = DriverThemeTokens.isDark(getContext());
+        android.graphics.drawable.GradientDrawable track = DriverNavigationUi.roundRect(
+                dark ? (enabled ? 0xff1b2b40 : 0xff142235) : (enabled ? 0xffe5f1ff : 0xfff2f7ff), dp(28));
+        track.setStroke(dp(1), dark ? 0xff324960 : 0xffc9dbee);
+        setBackground(track);
         thumb.setText(enabled ? "›" : "🔒");
-        thumb.setBackground(DriverNavigationUi.roundRect(
-                enabled ? TripChrome.BLUE : DriverThemeTokens.border(getContext()), dp(24)));
+        thumb.setBackground(enabled ? TripChrome.action(getContext(), TripChrome.ActionColor.BLUE, 24)
+                : DriverNavigationUi.roundRect(DriverThemeTokens.border(getContext()), dp(24)));
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {

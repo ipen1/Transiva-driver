@@ -179,7 +179,6 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
         Button addStop=outline("Tambah persinggahan");
         addStop.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_trip_add_stop,0,0,0);
         addStop.setVisibility(DriverLocationProposal.canAddStop(order) ? View.VISIBLE : View.GONE);
-        styleDockAction(addStop, R.drawable.ic_trip_add_stop, false);
         addStop.setMinHeight(dp(48));
         addStop.setOnClickListener(v->DriverLocationProposal.show(this,session,order,trustedArrivalFix(),true));
         if (tripDetailsScreen()) options.addView(addStop, btnLp(6));
@@ -233,7 +232,7 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
 
         if (communicationController != null) communicationController.onStop();
         LinearLayout quick = new LinearLayout(this); quick.setOrientation(LinearLayout.HORIZONTAL);
-        customerChatBtn = premiumRideTrip() ? outline(isFoodOrder()||DeliveryTripPresentation.shop(order) ? "Pelanggan" : "Hubungi") : primary("Pelanggan");
+        customerChatBtn = premiumRideTrip() ? outline("Hubungi") : primary("Pelanggan");
         customerChatBtn.setContentDescription("Chat pelanggan");
         FoodTripButtons.decorate(this,customerChatBtn,"customer");
         compactTripAction(customerChatBtn);
@@ -269,16 +268,19 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
             addStop.setText("+ Singgah");
             addStop.setContentDescription("Tambah persinggahan");
             TripDockActions actions = new TripDockActions(this);
-            addDockButton(actions, nav, R.drawable.ic_food_navigation, true);
-            String customerLabel = isFoodOrder() || DeliveryTripPresentation.shop(order) ? "Pelanggan" : "Hubungi";
-            addDockButton(actions, customerChatBtn, R.drawable.ic_food_chat, false, customerLabel);
+            addDockButton(actions, nav, R.drawable.ic_food_navigation, TripChrome.ActionColor.BLUE);
+            addDockButton(actions, customerChatBtn, R.drawable.ic_food_chat, TripChrome.ActionColor.GREEN, "Hubungi");
+            addDockButton(actions, addStop, R.drawable.ic_trip_add_stop, TripChrome.ActionColor.AMBER);
+            addDockButton(actions, details, R.drawable.ic_trip_details, TripChrome.ActionColor.RED);
+            actionDock.addView(actions, 0, new LinearLayout.LayoutParams(-1, -2));
             if (merchantChat != null) {
                 quick.removeView(merchantChat);
-                addDockButton(actions, merchantChat, R.drawable.ic_food_merchant, false);
+                TripDockActions merchantActions = new TripDockActions(this);
+                addDockButton(merchantActions, merchantChat, R.drawable.ic_food_merchant, TripChrome.ActionColor.PEARL_WHITE);
+                LinearLayout.LayoutParams merchantRow = new LinearLayout.LayoutParams(-1, -2);
+                merchantRow.topMargin = dp(5);
+                actionDock.addView(merchantActions, 1, merchantRow);
             }
-            addDockButton(actions, addStop, R.drawable.ic_trip_add_stop, false);
-            addDockButton(actions, details, R.drawable.ic_trip_details, false);
-            actionDock.addView(actions, 0, new LinearLayout.LayoutParams(-1, -2));
 
             dockHint.setGravity(Gravity.CENTER);
             dockHint.setTextSize(11);
@@ -305,28 +307,18 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
         c.addView(options);
         add(c,0,0,0,dp(10));
     }
-    private void addDockButton(TripDockActions row, Button button, int icon, boolean primaryAction) {
-        addDockButton(row, button, icon, primaryAction, button.getText().toString());
+    private void addDockButton(TripDockActions row, Button button, int icon, TripChrome.ActionColor color) {
+        addDockButton(row, button, icon, color, button.getText().toString());
     }
 
-    private void addDockButton(TripDockActions row, Button button, int icon, boolean primaryAction, String label) {
-        styleDockAction(button, icon, primaryAction);
-        row.addAction(button, label);
-    }
-
-    private void styleDockAction(Button button, int icon, boolean primaryAction) {
-        int ink = primaryAction ? TripChrome.PEARL : TripChrome.ink(this);
-        int fill = primaryAction ? TripChrome.BLUE : DriverThemeTokens.surfaceAlt(this);
-        if (icon == R.drawable.ic_food_merchant) {
-            fill = DriverThemeTokens.isDark(this) ? 0xff15372e : 0xffe7f4ee;
-        }
+    private void addDockButton(TripDockActions row, Button button, int icon, TripChrome.ActionColor color, String label) {
+        int ink = color.ink;
         button.setBackgroundTintList(null);
-        button.setBackground(TripChrome.control(this, fill,
-                primaryAction ? 0 : DriverThemeTokens.border(this), 10, 0));
+        button.setBackground(TripChrome.action(this, color, 11));
         button.setTextColor(ink);
         button.setCompoundDrawableTintList(null);
-        button.setCompoundDrawablesRelative(null, TripChrome.icon(this, icon, 17, ink), null, null);
-        button.setCompoundDrawablePadding(dp(2));
+        button.setCompoundDrawablesRelative(null, TripChrome.icon(this, icon, 18, ink), null, null);
+        button.setCompoundDrawablePadding(dp(3));
         button.setGravity(Gravity.CENTER);
         button.setIncludeFontPadding(false);
         button.setTextSize(11);
@@ -335,9 +327,10 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
         button.setMinimumWidth(0);
         button.setMinHeight(dp(48));
         button.setMinimumHeight(dp(48));
-        button.setPadding(dp(3), dp(3), dp(3), dp(3));
-        button.setElevation(0);
+        button.setPadding(dp(3), dp(5), dp(3), dp(5));
         button.setStateListAnimator(null);
+        button.setElevation(dp(1));
+        row.addAction(button, label);
     }
 
     private void compactTripAction(Button button){

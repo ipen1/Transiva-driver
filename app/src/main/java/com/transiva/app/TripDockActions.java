@@ -13,7 +13,7 @@ final class TripDockActions extends ViewGroup {
 
     TripDockActions(Context context) {
         super(context);
-        gap = dp(4);
+        gap = dp(6);
     }
 
     void addAction(Button button, String label) {

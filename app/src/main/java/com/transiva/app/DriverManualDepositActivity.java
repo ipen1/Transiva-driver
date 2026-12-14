@@ -86,24 +86,28 @@ public class DriverManualDepositActivity extends Activity {
         r.addView(back,new LinearLayout.LayoutParams(dp(44),dp(44)));
         LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setPadding(dp(12),0,0,0); r.addView(c,new LinearLayout.LayoutParams(0,-2,1));
         c.addView(text("Deposit Manual",22,"#0B3A78",true));
-        c.addView(text("Tambah saldo Transpay",12,"#64748B",false));
+        c.addView(text("Saldo masuk setelah bukti diverifikasi admin",12,"#64748B",false));
     }
 
     private void manualDepositCard() {
         manualCard = card(); manualCard.setPadding(dp(16),dp(16),dp(16),dp(16)); add(manualCard,0,0,0,0);
-        manualCard.addView(text("Deposit Manual",17,"#0B3A78",true));
-        TextView sub=text("Transfer lalu kirim bukti. Saldo masuk setelah diverifikasi admin.",12,"#64748B",false); sub.setPadding(0,dp(5),0,dp(12)); manualCard.addView(sub);
+        manualCard.addView(text("1. Masukkan nominal",17,"#0B3A78",true));
+        TextView sub=text("Minimal Rp10.000. Masukkan nominal yang sama saat membayar.",12,"#64748B",false); sub.setPadding(0,dp(5),0,dp(12)); manualCard.addView(sub);
         amountInput = new EditText(this);
         amountInput.setSingleLine();
-        amountInput.setHint("Nominal, minimal Rp10.000");
+        amountInput.setHint("Rp 50.000");
         amountInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        manualCard.addView(amountInput, new LinearLayout.LayoutParams(-1, dp(54)));
+        new DepositPresentation(this, DriverThemeTokens.isDark(this)).amountField(amountInput);
+        manualCard.addView(amountInput, new LinearLayout.LayoutParams(-1, -2));
         statusText = text("", 12, "#475569", false);
         manualCard.addView(statusText);
         TextView scan = text("Pindai QRIS Transiva dan masukkan nominal deposit.",12,"#334155",true);
+        manualCard.addView(text("2. Bayar lewat QRIS", 16, "#0B3A78", true));
         manualCard.addView(scan);
         ImageView barcode = new ImageView(this);
         barcode.setContentDescription("QRIS statis untuk deposit manual Transiva");
+        barcode.setBackgroundColor(0xffffffff);
+        barcode.setPadding(dp(8), dp(8), dp(8), dp(8));
         barcode.setScaleType(ImageView.ScaleType.FIT_CENTER);
         barcode.setVisibility(View.GONE);
         LinearLayout.LayoutParams qrParams = new LinearLayout.LayoutParams(-1, dp(225));
@@ -112,13 +116,14 @@ public class DriverManualDepositActivity extends Activity {
         TextView imageStatus = text("Memuat QRIS manual…",12,"#64748B",false);
         manualCard.addView(imageStatus);
         loadManualQr(barcode, imageStatus);
-        Button chooseProofButton = outline("Pilih Bukti Transfer");
+        manualCard.addView(text("3. Unggah bukti pembayaran", 16, "#0B3A78", true));
+        Button chooseProofButton = outline("Pilih Bukti Pembayaran");
         LinearLayout.LayoutParams proofButtonParams = new LinearLayout.LayoutParams(-1, dp(50));
         proofButtonParams.setMargins(0, dp(12), 0, 0);
         manualCard.addView(chooseProofButton, proofButtonParams);
         chooseProofButton.setOnClickListener(v -> pickProof());
         proofNameText=text("Belum ada bukti dipilih",11,"#64748B",false); proofNameText.setPadding(0,dp(7),0,0); manualCard.addView(proofNameText);
-        manualSubmitButton=button("Kirim Deposit Manual"); LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-1,dp(54)); mp.setMargins(0,dp(12),0,0); manualCard.addView(manualSubmitButton,mp); manualSubmitButton.setOnClickListener(v->submitManualDeposit());
+        manualSubmitButton=button("Kirim Bukti Deposit"); LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-1,dp(54)); mp.setMargins(0,dp(12),0,0); manualCard.addView(manualSubmitButton,mp); manualSubmitButton.setOnClickListener(v->submitManualDeposit());
     }
 
     private void loadManualQr(ImageView barcode, TextView imageStatus) {

@@ -502,7 +502,6 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         parent.addView(box, new LinearLayout.LayoutParams(0,-2,1));
     }
     protected void addLocationCard(String title, String body, boolean pickup){
-        // Satu baris tanpa tombol navigasi samping. Tombol navigasi utama tetap ada di kartu Aksi Perjalanan.
         LinearLayout c = card(); c.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout row=new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -541,12 +540,15 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
 
     private View addTripPointButton(LinearLayout row, int icon, String description, Runnable action) {
         android.widget.ImageButton button = new android.widget.ImageButton(this);
-        button.setImageDrawable(TripChrome.icon(this, icon, 18, TripChrome.ink(this)));
+        TripChrome.ActionColor color = icon == R.drawable.ic_food_navigation
+                ? TripChrome.ActionColor.BLUE : TripChrome.ActionColor.PEARL_WHITE;
+        button.setImageDrawable(TripChrome.icon(this, icon, 19, color.ink));
         button.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        int imagePadding = dp(14);
+        int imagePadding = dp(12);
         button.setContentDescription(description);
         button.setBackgroundTintList(null);
-        button.setBackground(TripChrome.control(this, DriverThemeTokens.surfaceAlt(this), 0, 10, 6));
+        button.setBackground(new android.graphics.drawable.InsetDrawable(
+                TripChrome.action(this, color, 10), dp(3)));
         button.setPadding(imagePadding, imagePadding, imagePadding, imagePadding);
         button.setOnClickListener(view -> action.run());
         LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(dp(48),dp(48));
