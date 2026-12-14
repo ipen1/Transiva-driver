@@ -79,7 +79,7 @@ public class PlayStorePolicyInvariantTest {
     }
 
     @Test
-    public void chatUsesDocumentPickerAndDepositUsesDuitku() throws Exception {
+    public void chatAndManualDepositUseSystemPicker() throws Exception {
         String chat = readFromRepo(
                 "app/src/main/java/com/transiva/app/DriverChatRoomActivity.java");
         String topUp = readFromRepo(
@@ -87,6 +87,9 @@ public class PlayStorePolicyInvariantTest {
         assertTrue(chat.contains("ACTION_OPEN_DOCUMENT"));
         assertFalse(topUp.contains("ACTION_OPEN_DOCUMENT"));
         assertTrue(topUp.contains("driver_duitku_deposit.php"));
+        assertTrue(topUp.contains("DriverManualDepositActivity.class"));
+        String manual = readFromRepo("app/src/main/java/com/transiva/app/DriverManualDepositActivity.java");
+        assertTrue(manual.contains("ACTION_OPEN_DOCUMENT"));
     }
 
     private static int occurrences(String text, String needle) {
