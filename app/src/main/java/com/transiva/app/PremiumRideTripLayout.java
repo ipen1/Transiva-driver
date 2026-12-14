@@ -3,6 +3,7 @@ package com.transiva.app;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -146,6 +147,52 @@ final class PremiumRideTripLayout {
 
         headerPanel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> host.updatePremiumMapInsets());
         dockPanel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> host.updatePremiumMapInsets());
+    }
+
+    void bindMapControls(FrameLayout mapFrame, TextView follow) {
+        FrameLayout.LayoutParams followPosition = (FrameLayout.LayoutParams) follow.getLayoutParams();
+        followPosition.width = dp(48);
+        follow.setLayoutParams(followPosition);
+        follow.setText("");
+        follow.setCompoundDrawablesRelative(null,
+                TripChrome.icon(host, R.drawable.ic_trip_correct_location, 18, TripChrome.ink(host)),
+                null, null);
+        follow.setBackground(TripChrome.control(host, DriverThemeTokens.surface(host),
+                DriverThemeTokens.border(host), 11, 4));
+        follow.setPadding(0, dp(15), 0, 0);
+
+        ImageButton merchant = host.isFoodOrder() ? addMerchantShortcut(mapFrame, followPosition.bottomMargin) : null;
+        dockPanel.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int margin = premiumMap.getHeight() - top + dp(8);
+            moveMapControlAboveDock(follow, margin);
+            if (merchant != null) moveMapControlAboveDock(merchant, margin);
+        });
+    }
+
+    private ImageButton addMerchantShortcut(FrameLayout mapFrame, int bottomMargin) {
+        ImageButton button = new ImageButton(host);
+        button.setContentDescription("Chat merchant");
+        button.setImageDrawable(TripChrome.icon(host, R.drawable.ic_food_merchant, 19, TripChrome.ink(host)));
+        button.setBackground(TripChrome.control(host, DriverThemeTokens.surface(host),
+                DriverThemeTokens.border(host), 11, 4));
+        button.setBackgroundTintList(null);
+        button.setElevation(dp(4));
+        button.setOnClickListener(v -> {
+            TripCommunicationController communication = host.communicationController;
+            if (communication != null) communication.openMerchantChat();
+        });
+        FrameLayout.LayoutParams position = new FrameLayout.LayoutParams(dp(48), dp(48),
+                Gravity.BOTTOM | Gravity.RIGHT);
+        position.setMargins(0, 0, dp(62), bottomMargin);
+        mapFrame.addView(button, position);
+        return button;
+    }
+
+    private static void moveMapControlAboveDock(View control, int bottomMargin) {
+        FrameLayout.LayoutParams position = (FrameLayout.LayoutParams) control.getLayoutParams();
+        if (position.bottomMargin == bottomMargin) return;
+        position.bottomMargin = bottomMargin;
+        control.setLayoutParams(position);
     }
 
     private TextView itineraryLine(String label, String color, java.util.function.Supplier<String> address, boolean pickup) {
