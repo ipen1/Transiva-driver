@@ -112,7 +112,11 @@ public class DriverManualDepositActivity extends Activity {
         TextView imageStatus = text("Memuat QRIS manual…",12,"#64748B",false);
         manualCard.addView(imageStatus);
         loadManualQr(barcode, imageStatus);
-        chooseProofButton=outline("Pilih Bukti Transfer"); LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(50)); cp.setMargins(0,dp(12),0,0); manualCard.addView(chooseProofButton,cp); chooseProofButton.setOnClickListener(v->pickProof());
+        Button chooseProofButton = outline("Pilih Bukti Transfer");
+        LinearLayout.LayoutParams proofButtonParams = new LinearLayout.LayoutParams(-1, dp(50));
+        proofButtonParams.setMargins(0, dp(12), 0, 0);
+        manualCard.addView(chooseProofButton, proofButtonParams);
+        chooseProofButton.setOnClickListener(v -> pickProof());
         proofNameText=text("Belum ada bukti dipilih",11,"#64748B",false); proofNameText.setPadding(0,dp(7),0,0); manualCard.addView(proofNameText);
         manualSubmitButton=button("Kirim Deposit Manual"); LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-1,dp(54)); mp.setMargins(0,dp(12),0,0); manualCard.addView(manualSubmitButton,mp); manualSubmitButton.setOnClickListener(v->submitManualDeposit());
     }
