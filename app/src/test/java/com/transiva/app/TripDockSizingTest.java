@@ -45,4 +45,9 @@ public class TripDockSizingTest {
         assertEquals("Berbayar  00:00", WaitingClock.text(300, 300));
         assertEquals("Berbayar  00:01", WaitingClock.text(301, 300));
     }
+    @org.junit.Test public void usesToolbarFallbackWhenMapControlsWouldOverlap() {
+        org.junit.Assert.assertEquals(0, TripDockSizing.mapControlsThatFit(320, 60, 48, 8));
+        org.junit.Assert.assertEquals(1, TripDockSizing.mapControlsThatFit(110, 72, 48, 8));
+        org.junit.Assert.assertEquals(2, TripDockSizing.mapControlsThatFit(320, 72, 48, 8));
+    }
 }
