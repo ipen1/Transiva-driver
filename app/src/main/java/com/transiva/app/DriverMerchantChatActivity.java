@@ -294,7 +294,7 @@ public class DriverMerchantChatActivity extends Activity {
             main.postDelayed(reportVisibleRead,1250);
         }
         if(initial&&messages.getChildCount()==0){TextView e=text("Belum ada pesan. Gunakan Quick Chat atau ketik pesan ke merchant.",12,"#64748B",false);e.setGravity(Gravity.CENTER);e.setPadding(dp(20),dp(40),dp(20),dp(20));messages.addView(e);}
-        if(r.optBoolean("ended",false)){input.setEnabled(false);send.setEnabled(false);}if(initial||(wasAtBottom&&(lastId>priorId||addedCall)))scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+        if(r.optBoolean("ended",false)){input.setEnabled(false);send.setEnabled(false);}if(initial||(wasAtBottom&&(lastId>priorId||addedCall)))ChatRoomUi.followLatest(scroll);
     }
     private void addMessage(JSONObject message){
         if(messages.getChildCount()==1&&messages.getChildAt(0) instanceof TextView
@@ -325,7 +325,7 @@ public class DriverMerchantChatActivity extends Activity {
         if (secureChat.sendText(msg, () -> {
             if (raw.contentEquals(input.getText())) input.setText("");
         }, () -> { sending = false; send.setEnabled(chatOpen); })) return;
-        boolean queued=DriverNetworkExecutor.execute(()->{try{JSONObject p=new JSONObject();p.put("order_id",orderId);p.put("order_db_id",orderDbId);p.put("message",msg);JSONObject r=DriverMessageApi.post(session,BASE+"sendMerchantDriverChat.php",p);runOnUiThread(()->{if(r.optBoolean("success",false)){input.setText("");load(false);}else toast(r.optString("message","Pesan gagal dikirim"));});}catch(Exception e){runOnUiThread(()->toast("Koneksi gagal. Pesan belum dikirim."));}finally{main.post(()->{sending=false;send.setEnabled(chatOpen);});}});
+        boolean queued=DriverNetworkExecutor.execute(()->{try{JSONObject p=new JSONObject();p.put("order_id",orderId);p.put("order_db_id",orderDbId);p.put("message",msg);JSONObject r=DriverMessageApi.post(session,BASE+"sendMerchantDriverChat.php",p);runOnUiThread(()->{if(r.optBoolean("success",false)){if(raw.contentEquals(input.getText()))input.setText("");load(false);}else toast(r.optString("message","Pesan gagal dikirim"));});}catch(Exception e){runOnUiThread(()->toast("Koneksi gagal. Pesan belum dikirim."));}finally{main.post(()->{sending=false;send.setEnabled(chatOpen);});}});
         if(!queued){sending=false;send.setEnabled(chatOpen);toast("Koneksi sibuk. Coba kirim lagi.");}
     }
 

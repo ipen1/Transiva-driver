@@ -155,7 +155,7 @@ public final class E2eeWorker extends Worker {
         Intent target=openRoom(context,kind,request);
         if (target==null) return true;
         target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        String preview=preview(message);
+        String preview=E2eeChatControls.showPreview(context,api.uid) ? preview(message) : "Pesan terenkripsi baru";
         String title = "barber".equals(kind) ? "Chat Barber"
                 : "merchant".equals(kind) ? ("driver".equals(E2eeApi.SCOPE)?"Merchant":"Driver")
                 : "driver".equals(E2eeApi.SCOPE) ? "Pelanggan" : "Driver";
@@ -174,6 +174,7 @@ public final class E2eeWorker extends Worker {
         PendingIntent tap=PendingIntent.getActivity(context,notification,target,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         android.os.Bundle marker = new android.os.Bundle();
         marker.putString("transiva_e2ee_id",messageId);
+        marker.putString("transiva_e2ee_owner",api.uid);
         try {
             notifications.notify(notification,
                     new androidx.core.app.NotificationCompat.Builder(context,ensureChannel(manager))

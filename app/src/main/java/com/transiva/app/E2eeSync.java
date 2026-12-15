@@ -35,6 +35,12 @@ final class E2eeSync {
                     } else if (error.status==403 || error.status==404 || error.status==409 || error.status==422) {
                         local.failed(room,id,author);
                     } else throw error;
+                } catch (java.io.IOException unavailable) {
+                    if (api.online()) deferred |= !local.networkSendFailed(room,id,author);
+                    else {
+                        local.deferSend(room,id,author,30000L);
+                        deferred=true;
+                    }
                 }
             }
         }

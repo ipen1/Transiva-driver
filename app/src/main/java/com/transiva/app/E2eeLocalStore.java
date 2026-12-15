@@ -92,6 +92,7 @@ final class E2eeLocalStore implements AutoCloseable {
         db.execSQL("CREATE TABLE IF NOT EXISTS secure_seen (sender TEXT NOT NULL, id TEXT NOT NULL, uploaded INTEGER NOT NULL DEFAULT 0, saved_at INTEGER NOT NULL, PRIMARY KEY(sender,id))");
         db.execSQL("CREATE TABLE IF NOT EXISTS secure_seen_retry (sender TEXT NOT NULL,id TEXT NOT NULL,after_ms INTEGER NOT NULL,PRIMARY KEY(sender,id))");
         db.execSQL("CREATE TABLE IF NOT EXISTS secure_sync_state (name TEXT PRIMARY KEY,value TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS secure_send_failures (room TEXT NOT NULL,id TEXT NOT NULL,author TEXT NOT NULL,attempts INTEGER NOT NULL,PRIMARY KEY(room,id,author))");
         db.execSQL("CREATE TABLE IF NOT EXISTS secure_send_retry (room TEXT NOT NULL,id TEXT NOT NULL,author TEXT NOT NULL,after_ms INTEGER NOT NULL,PRIMARY KEY(room,id,author))");
         db.execSQL("CREATE TABLE IF NOT EXISTS secure_receipt_check (peer TEXT NOT NULL,id TEXT NOT NULL,checked INTEGER NOT NULL,PRIMARY KEY(peer,id))");
         db.execSQL("CREATE TABLE IF NOT EXISTS secure_notify (room TEXT NOT NULL,id TEXT NOT NULL,author TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(room,id,author))");
@@ -392,9 +393,9 @@ final class E2eeLocalStore implements AutoCloseable {
     List<JSONObject> pending() throws Exception {
         List<JSONObject> items=new ArrayList<>();
         String sql="SELECT m.room,m.id,m.author FROM messages m LEFT JOIN secure_send_retry r "
-                +"ON m.room=r.room AND m.id=r.id AND m.author=r.author WHERE m.outgoing IS NOT NULL "
+                +"ON m.room=r.room AND m.id=r.id AND m.author=r.author WHERE m.outgoing IS NOT NULL AND m.failed=0 "
                 +"AND (r.after_ms IS NULL OR r.after_ms<=?) AND NOT EXISTS (SELECT 1 FROM messages earlier "
-                +"WHERE earlier.room=m.room AND earlier.outgoing IS NOT NULL AND earlier.rowid<m.rowid) "
+                +"WHERE earlier.room=m.room AND earlier.outgoing IS NOT NULL AND earlier.failed=0 AND earlier.rowid<m.rowid) "
                 +"ORDER BY m.rowid LIMIT 4";
         try (Cursor cursor=db.rawQuery(sql,new String[]{Long.toString(System.currentTimeMillis())})) {
             while (cursor.moveToNext()) {
@@ -409,7 +410,7 @@ final class E2eeLocalStore implements AutoCloseable {
     }
 
     boolean hasOutgoing() {
-        try (Cursor cursor=db.rawQuery("SELECT 1 FROM messages WHERE outgoing IS NOT NULL LIMIT 1",null)) {
+        try (Cursor cursor=db.rawQuery("SELECT 1 FROM messages WHERE outgoing IS NOT NULL AND failed=0 LIMIT 1",null)) {
             return cursor.moveToFirst();
         }
     }
@@ -419,8 +420,26 @@ final class E2eeLocalStore implements AutoCloseable {
                 new Object[]{room,id,author,System.currentTimeMillis()+wait});
     }
 
+    boolean networkSendFailed(String room,String id,String author) {
+        db.beginTransaction();
+        try {
+            String[] key={room,id,author};
+            db.execSQL("INSERT OR IGNORE INTO secure_send_failures(room,id,author,attempts) VALUES(?,?,?,0)",key);
+            db.execSQL("UPDATE secure_send_failures SET attempts=attempts+1 WHERE room=? AND id=? AND author=?",key);
+            int attempts;
+            try (Cursor row=db.rawQuery("SELECT attempts FROM secure_send_failures WHERE room=? AND id=? AND author=?",key)) {
+                attempts=row.moveToFirst()?row.getInt(0):1;
+            }
+            if (attempts>=5) failed(room,id,author);
+            else deferSend(room,id,author,Math.min(120000L,10000L<<attempts));
+            db.setTransactionSuccessful();
+            return attempts>=5;
+        } finally { db.endTransaction(); }
+    }
+
     private void clearSendRetry(String room,String id,String author) {
         db.execSQL("DELETE FROM secure_send_retry WHERE room=? AND id=? AND author=?",new Object[]{room,id,author});
+        db.execSQL("DELETE FROM secure_send_failures WHERE room=? AND id=? AND author=?",new Object[]{room,id,author});
     }
 
     void sent(String room,String id,String author) {
@@ -429,8 +448,26 @@ final class E2eeLocalStore implements AutoCloseable {
     }
 
     void failed(String room,String id,String author) {
-        db.execSQL("UPDATE messages SET failed=1,outgoing=NULL WHERE room=? AND id=? AND author=?",new String[]{room,id,author});
+        db.execSQL("UPDATE messages SET failed=1 WHERE room=? AND id=? AND author=?",new String[]{room,id,author});
         clearSendRetry(room,id,author);
+    }
+
+    boolean retry(String room,String id,String author,String fingerprint) throws Exception {
+        db.beginTransaction();
+        try {
+            byte[] encoded=messageBlob("outgoing",room,id,author);
+            if (encoded==null) return false;
+            JSONObject request=new JSONObject(new String(
+                    decrypt("outgoing:"+room+":"+id+":"+author,encoded),StandardCharsets.UTF_8));
+            if (!fingerprint.equals(request.optString("peer_fingerprint"))) return false;
+            ContentValues values=new ContentValues();
+            values.put("failed",0);
+            boolean updated=db.update("messages",values,"room=? AND id=? AND author=? AND failed=1",
+                    new String[]{room,id,author})==1;
+            if (updated) clearSendRetry(room,id,author);
+            db.setTransactionSuccessful();
+            return updated;
+        } finally { db.endTransaction(); }
     }
 
     @Override public void close() { db.close(); }

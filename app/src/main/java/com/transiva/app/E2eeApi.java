@@ -38,6 +38,10 @@ final class E2eeApi {
         }
     }
 
+    boolean online() { return E2eeChatControls.online(context); }
+
+    boolean isStaff() { return token.startsWith("staff_"); }
+
     boolean isCurrent() {
         SessionManager session = new SessionManager(context);
         return uid.equals(session.getId()) && token.equals(session.getToken());
@@ -61,11 +65,21 @@ final class E2eeApi {
         connection.setRequestProperty("Authorization","Bearer "+token);
         connection.setRequestProperty("X-App-Scope",SCOPE);
         connection.setRequestProperty("X-Device-UUID",DeviceIdentityManager.getInstallationUuid(context));
+        String transfer=null;
         try {
             byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);
-            signRequest(connection,bytes);
+            if (!isStaff()) signRequest(connection,bytes);
             connection.setFixedLengthStreamingMode(bytes.length);
-            try (OutputStream out=connection.getOutputStream()) {out.write(bytes);}
+            transfer="send".equals(body.optString("action")) && bytes.length>32000
+                    ? E2eeChatControls.transferKey(uid,body.optString("id")) : null;
+            try (OutputStream out=connection.getOutputStream()) {
+                for (int offset=0; offset<bytes.length;) {
+                    int count=Math.min(32768,bytes.length-offset);
+                    out.write(bytes,offset,count);
+                    offset+=count;
+                    if (transfer!=null) E2eeChatControls.transfer(transfer,Math.min(99,offset*100/bytes.length));
+                }
+            }
             int code=connection.getResponseCode();
             try (InputStream in=code>=200 && code<300 ? connection.getInputStream() : connection.getErrorStream();
                  ByteArrayOutputStream output=new ByteArrayOutputStream()) {
@@ -81,7 +95,10 @@ final class E2eeApi {
                 if (!json.optBoolean("success")) throw new HttpFailure(code,json);
                 return json;
             }
-        } finally { connection.disconnect(); }
+        } finally {
+            if (transfer!=null) E2eeChatControls.transfer(transfer,null);
+            connection.disconnect();
+        }
     }
 
     private void signRequest(HttpURLConnection connection,byte[] body) throws Exception {
