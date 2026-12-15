@@ -44,6 +44,9 @@ public class DriverManualDepositActivity extends Activity {
     private EditText amountInput;
     private TextView statusText, proofNameText;
     private Button manualSubmitButton;
+    private ImageView manualQr;
+    private TextView manualQrStatus;
+    private boolean checkingQr, eligible, uploading;
     private Uri proofUri;
 
     @Override protected void onCreate(Bundle state) {
@@ -115,7 +118,8 @@ public class DriverManualDepositActivity extends Activity {
         manualCard.addView(barcode, qrParams);
         TextView imageStatus = text("Memuat QRIS manual…",12,"#64748B",false);
         manualCard.addView(imageStatus);
-        loadManualQr(barcode, imageStatus);
+        manualQr = barcode;
+        manualQrStatus = imageStatus;
         manualCard.addView(text("3. Unggah bukti pembayaran", 16, "#0B3A78", true));
         Button chooseProofButton = outline("Pilih Bukti Pembayaran");
         LinearLayout.LayoutParams proofButtonParams = new LinearLayout.LayoutParams(-1, dp(50));
@@ -126,12 +130,47 @@ public class DriverManualDepositActivity extends Activity {
         manualSubmitButton=button("Kirim Bukti Deposit"); LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-1,dp(54)); mp.setMargins(0,dp(12),0,0); manualCard.addView(manualSubmitButton,mp); manualSubmitButton.setOnClickListener(v->submitManualDeposit());
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (!uploading) loadManualQr(manualQr, manualQrStatus);
+    }
+
     private void loadManualQr(ImageView barcode, TextView imageStatus) {
-        imageStatus.setText("Memuat QRIS manual…");
+        if (checkingQr) return;
+        checkingQr = true;
+        eligible = false;
+        barcode.setVisibility(View.GONE);
+        imageStatus.setVisibility(View.VISIBLE);
+        imageStatus.setText("Memeriksa pengajuan manual…");
         imageStatus.setOnClickListener(null);
         if (!uiScope.execute(() -> {
             HttpURLConnection connection = null;
             Bitmap decoded = null;
+            try {
+                connection = com.transiva.app.driver.data.DriverConnectionRepository.open(
+                        BASE_URL + "server/manual_deposit_history.php?eligibility=1");
+                connection.setConnectTimeout(10000);
+                connection.setReadTimeout(10000);
+                uiScope.owner.pin(connection);
+                JSONObject result = checkedJson(read(connection.getInputStream()));
+                if (!result.optBoolean("success")) throw new java.io.IOException("Status deposit belum dapat diperiksa");
+                if (!result.optBoolean("can_pay")) {
+                    JSONObject pending = result.optJSONObject("pending");
+                    uiScope.post(() -> {
+                        checkingQr = false;
+                        imageStatus.setText("Pengajuan #" + (pending == null ? "—" : pending.optString("deposit_id"))
+                                + " menunggu verifikasi. Jika sudah membayar lagi, simpan bukti dan hubungi bantuan Transiva.");
+                        imageStatus.setOnClickListener(v -> loadManualQr(barcode, imageStatus));
+                    });
+                    return;
+                }
+            } catch (Exception error) {
+                uiScope.post(() -> manualQrRetry(barcode, imageStatus));
+                return;
+            } finally {
+                if (connection != null) { uiScope.owner.release(connection); connection.disconnect(); }
+            }
+            connection = null;
             try {
                 connection = com.transiva.app.driver.data.DriverConnectionRepository.open(BASE_URL + "assets/qris.jpg");
                 connection.setInstanceFollowRedirects(false);
@@ -169,6 +208,8 @@ public class DriverManualDepositActivity extends Activity {
                     manualQrRetry(barcode, imageStatus);
                     return;
                 }
+                checkingQr = false;
+                eligible = true;
                 barcode.setImageBitmap(qr);
                 barcode.setVisibility(View.VISIBLE);
                 imageStatus.setVisibility(View.GONE);
@@ -177,7 +218,9 @@ public class DriverManualDepositActivity extends Activity {
     }
 
     private void manualQrRetry(ImageView barcode, TextView imageStatus) {
-        imageStatus.setText("QRIS manual belum termuat. Ketuk untuk memuat ulang.");
+        checkingQr = false;
+        imageStatus.setVisibility(View.VISIBLE);
+        imageStatus.setText("Status pengajuan atau QRIS belum tersedia. Ketuk untuk coba lagi.");
         imageStatus.setOnClickListener(view -> loadManualQr(barcode, imageStatus));
     }
 
@@ -205,23 +248,28 @@ public class DriverManualDepositActivity extends Activity {
 
     private void sendManualDeposit(int amount, Uri uri) {
         if (!manualSubmitButton.isEnabled()) return;
+        if (!eligible) { info("Pengajuan belum dapat dibuat", "Periksa status QRIS dan pengajuan sebelumnya."); return; }
+        uploading = true;
         setBusy(true,"Mengirim deposit manual..."); manualSubmitButton.setEnabled(false);
         if (!uiScope.execute(() -> {
             try {
                 JSONObject j=uploadManual(amount,uri); boolean ok=j.optBoolean("success",false); String msg=j.optString("message",ok?"Deposit dikirim":"Deposit gagal");
                 uiScope.post(() -> {
+                    uploading = false;
                     manualSubmitButton.setEnabled(true);
                     setBusy(false, msg);
                     if (ok) {
                         proofUri = null;
                         proofNameText.setText("Belum ada bukti dipilih");
                         amountInput.setText("");
+                        loadManualQr(manualQr, manualQrStatus);
                         info("Deposit Terkirim", "Pengajuan #" + j.optString("deposit_id")
                                 + " menunggu verifikasi admin. Lihat Riwayat deposit manual untuk mengecek status.");
                     } else info("Deposit Manual", msg);
                 });
             } catch (Exception error) {
                 uiScope.post(() -> {
+                    uploading = false;
                     manualSubmitButton.setEnabled(true);
                     String message = error instanceof ProofTooLarge ? "Ukuran bukti maksimal 5 MB."
                             : "Gagal mengirim deposit manual. Periksa koneksi dan riwayat pengajuan.";
@@ -230,6 +278,7 @@ public class DriverManualDepositActivity extends Activity {
                 });
             }
         })) {
+            uploading = false;
             manualSubmitButton.setEnabled(true);
             setBusy(false, "Sistem sedang sibuk. Coba lagi.");
         }

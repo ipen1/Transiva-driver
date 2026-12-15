@@ -35,7 +35,7 @@ public class DriverTopUpActivity extends DepositTopUpScreen {
     }
 
     @Override protected void startRequest(String action, JSONObject body, String key, Result result, Runnable failed) {
-        String path = "manual_history".equals(action) ? "manual_deposit_history.php"
+        String path = action.startsWith("history?") ? "manual_deposit_history.php" + action.substring("history".length())
                 : "driver_duitku_deposit.php?action=" + action;
         if (!uiScope.execute(() -> {
             try {

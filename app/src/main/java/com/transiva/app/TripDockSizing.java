@@ -12,6 +12,11 @@ final class TripDockSizing {
         return Math.max(1, Math.min(fit, (buttonCount + 1) / 2));
     }
 
+    static int mapControlsThatFit(int width, int height, int control, int gap) {
+        if (height < control + 2 * gap || width < control + 2 * gap) return 0;
+        return width >= 2 * control + 3 * gap ? 2 : 1;
+    }
+
     static int cellStart(int width, int columns, int gap, int column) {
         return (width - gap * (columns - 1)) * column / columns + gap * column;
     }

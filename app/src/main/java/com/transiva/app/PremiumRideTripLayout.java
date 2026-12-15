@@ -17,6 +17,7 @@ final class PremiumRideTripLayout {
     final TextView pickupLine, deliveryLine;
     final DriverTripFareBadge fare;
     final TripDetailsDragPanel detailsDrag;
+    private View mapFollowButton;
 
     PremiumRideTripLayout(DriverTripActivity host) {
         this.host = host;
@@ -67,6 +68,14 @@ final class PremiumRideTripLayout {
                     new android.view.ContextThemeWrapper(host, style), more);
             menu.getMenu().add("Buka menu lengkap").setOnMenuItemClickListener(item -> {
                 host.showPremiumDetails();
+                return true;
+            });
+            menu.getMenu().add("Pusatkan lokasi").setOnMenuItemClickListener(item -> {
+                if (mapFollowButton != null) mapFollowButton.performClick();
+                return true;
+            });
+            if (host.isFoodOrder()) menu.getMenu().add("Chat merchant").setOnMenuItemClickListener(item -> {
+                if (host.communicationController != null) host.communicationController.openMerchantChat();
                 return true;
             });
             menu.getMenu().add("Catatan pelanggan").setOnMenuItemClickListener(item -> {
@@ -150,6 +159,7 @@ final class PremiumRideTripLayout {
     }
 
     void bindMapControls(FrameLayout mapFrame, TextView follow) {
+        mapFollowButton = follow;
         FrameLayout.LayoutParams followPosition = (FrameLayout.LayoutParams) follow.getLayoutParams();
         followPosition.width = dp(48);
         follow.setLayoutParams(followPosition);
@@ -162,11 +172,23 @@ final class PremiumRideTripLayout {
         follow.setPadding(0, dp(15), 0, 0);
 
         ImageButton merchant = host.isFoodOrder() ? addMerchantShortcut(mapFrame, followPosition.bottomMargin) : null;
-        dockPanel.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-            int margin = premiumMap.getHeight() - top + dp(8);
+        Runnable update = () -> {
+            if (premiumMap.getHeight() == 0) return;
+            int room = dockPanel.getTop() - headerPanel.getBottom();
+            int slots = TripDockSizing.mapControlsThatFit(premiumMap.getWidth(), room, dp(48), dp(8));
+            int margin = premiumMap.getHeight() - dockPanel.getTop() + dp(8);
+            follow.setVisibility(slots >= 1 ? View.VISIBLE : View.INVISIBLE);
             moveMapControlAboveDock(follow, margin);
-            if (merchant != null) moveMapControlAboveDock(merchant, margin);
-        });
+            if (merchant != null) {
+                merchant.setVisibility(slots >= 2 ? View.VISIBLE : View.INVISIBLE);
+                moveMapControlAboveDock(merchant, margin);
+            }
+        };
+        View.OnLayoutChangeListener listener = (v,l,t,r,b,ol,ot,or,ob) -> update.run();
+        dockPanel.addOnLayoutChangeListener(listener);
+        headerPanel.addOnLayoutChangeListener(listener);
+        mapFrame.addOnLayoutChangeListener(listener);
+        mapFrame.post(update);
     }
 
     private ImageButton addMerchantShortcut(FrameLayout mapFrame, int bottomMargin) {

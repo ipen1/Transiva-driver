@@ -603,7 +603,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
                 googleMap.getUiSettings().setZoomGesturesEnabled(true);
                 googleMap.getUiSettings().setRotateGesturesEnabled(true);
                 googleMap.getUiSettings().setTiltGesturesEnabled(true);
-                googleMap.setOnCameraMoveStartedListener(reason->{if(reason==com.google.android.gms.maps.GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE){tripCameraFollowing=false;tripCameraBrowsing=true;if(tripFollowButton!=null)tripFollowButton.setVisibility(View.VISIBLE);}});
+                googleMap.setOnCameraMoveStartedListener(reason->{if(reason==com.google.android.gms.maps.GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE){tripCameraFollowing=false;tripCameraBrowsing=true;if(tripFollowButton!=null && !premiumRideTrip())tripFollowButton.setVisibility(View.VISIBLE);}});
             } catch (Throwable ignored) { TransivaDiagnostics.error(this,"order","NON_FATAL_EXCEPTION",ignored); }
             if(tripSavedCamera!=null){googleMap.moveCamera(CameraUpdateFactory.newCameraPosition(tripSavedCamera));tripSavedCamera=null;}
             if (premiumRideTrip()) updatePremiumMapInsets();

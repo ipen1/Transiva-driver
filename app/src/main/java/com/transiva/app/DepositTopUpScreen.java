@@ -160,7 +160,7 @@ abstract class DepositTopUpScreen extends Activity {
         activity.addView(progress, new LinearLayout.LayoutParams(-1, dp(8)));
         retry = button(activity, "Lanjutkan permintaan sebelumnya", true, this::retryPending);
         refresh = button(activity, "Muat ulang deposit", false, () -> load(true, ""));
-        history = button(activity, "Riwayat deposit manual", false, this::manualHistory);
+        history = button(activity, "Riwayat deposit", false, this::chooseHistory);
         amount.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
@@ -380,8 +380,16 @@ abstract class DepositTopUpScreen extends Activity {
         }
     }
 
-    private void manualHistory() {
-        run("Memuat riwayat deposit manual…", "manual_history", null, null, data -> {
+    private void chooseHistory() {
+        String[] methods = {"QRIS", "Virtual Account", "Manual"};
+        String[] keys = {"qris", "va", "manual"};
+        new AlertDialog.Builder(this).setTitle("Riwayat deposit")
+                .setItems(methods, (dialog, index) -> historyPage(keys[index], methods[index], ""))
+                .setNegativeButton("Tutup", null).show();
+    }
+
+    private void historyPage(String method, String title, String before) {
+        run("Memuat riwayat deposit…", "history?method=" + method + "&before=" + Uri.encode(before), null, null, data -> {
             if (!data.optBoolean("success")) {
                 feedback(message(data, "Riwayat belum dapat dimuat."), false);
                 return;
@@ -392,15 +400,22 @@ abstract class DepositTopUpScreen extends Activity {
                 JSONObject item = items.optJSONObject(i);
                 if (item == null) continue;
                 if (entries.length() > 0) entries.append("\n\n");
-                entries.append("Pengajuan #").append(item.optString("deposit_id")).append("  ·  ")
-                        .append(money(item.optInt("amount"))).append("\n").append("PENDING".equals(item.optString("status")) ? "Menunggu verifikasi admin" : stateLabel(item.optString("status")));
+                entries.append("Referensi ").append(item.optString("deposit_id")).append("  ·  ")
+                        .append(money(item.optInt("amount"))).append("\n").append("manual".equals(method) && "PENDING".equals(item.optString("status")) ? "Menunggu verifikasi admin" : stateLabel(item.optString("status")));
                 if (!item.isNull("created_at") && !item.optString("created_at").isEmpty()) entries.append("  ·  ").append(item.optString("created_at"));
                 if (!item.optString("reason").isEmpty()) entries.append("\n").append(item.optString("reason"));
             }
             feedback("", false);
-            new AlertDialog.Builder(this).setTitle("Riwayat deposit manual")
-                    .setMessage(entries.length() == 0 ? "Belum ada pengajuan." : entries.toString())
-                    .setPositiveButton("Tutup", null).show();
+            AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("Riwayat " + title)
+                    .setMessage(entries.length() == 0 ? "Belum ada transaksi." : entries.toString())
+                    .setNegativeButton("Tutup", null);
+            if (entries.length() > 0) dialog.setNeutralButton("Salin rincian", (d, which) -> {
+                ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+                if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("Riwayat deposit", entries));
+            });
+            String next = data.isNull("next_before") ? "" : data.optString("next_before");
+            if (!next.isEmpty()) dialog.setPositiveButton("Lebih lama", (d, which) -> historyPage(method, title, next));
+            dialog.show();
         });
     }
 
