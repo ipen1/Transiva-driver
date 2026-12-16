@@ -1,5 +1,4 @@
 package com.transiva.app;
-
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Handler;
@@ -12,9 +11,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
-
 import org.json.JSONObject;
-
 import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -24,15 +21,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-
 final class E2eeEntry implements View.OnAttachStateChangeListener {
     private static final ExecutorService IO = Executors.newFixedThreadPool(2);
     private static final java.util.Set<E2eeEntry> OPEN = new java.util.HashSet<>();
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static final String CHECKING = "Menyiapkan chat terenkripsi…";
-
     interface Renderer { void add(JSONObject message); }
-
     private final Activity host;
     private final E2eeAttachments attachments;
     private final LinearLayout rows;
@@ -68,18 +62,17 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
     private volatile boolean legacy;
     private volatile boolean blocked;
     private boolean started;
-    private int historyLimit = 60;
+    private static final int HISTORY_PAGE = 60;
+    private long oldestTime, oldestRow;
     private int lastScroll;
     private boolean hasOlder;
     private boolean loadingOlder;
     private volatile int generation;
-
     private static final class Rendered {
         final View view;
         String state;
         final String author;
         final String id;
-
         Rendered(View view, String state, String author, String id) {
             this.view = view;
             this.state = state;
@@ -179,7 +172,6 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         lastScroll = y;
         if (!active || !hasOlder || loadingOlder || !movingUp || y > dp(48)) return;
         loadingOlder = true;
-        historyLimit += 60;
         main.removeCallbacks(tick);
         main.post(tick);
     }
@@ -241,7 +233,8 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         final JSONObject previous = room;
         final int requestGeneration = generation;
         final boolean paginate = loadingOlder;
-        final int limit = historyLimit;
+        final int limit=HISTORY_PAGE;
+        final long beforeTime=paginate?oldestTime:0,beforeRow=paginate?oldestRow:0;
         final boolean probe = !started || SystemClock.elapsedRealtime() >= nextProbe;
         final String priorRegistration = registered;
         final String priorHistoryRoom = historyRoom;
@@ -325,7 +318,8 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                         try { ready = prepareKeys(local, state, enrollment); }
                         catch (SecurityException changed) { keyChanged = true; }
                     }
-                    items = local.messages(localRoom, limit + 1);
+                    items = localRoom.equals(priorHistoryRoom)
+                            ? local.messages(localRoom,limit+1,beforeTime,beforeRow) : local.messages(localRoom,limit+1);
                     if (state != null) E2eeSync.statuses(owner,local,state.optString("peer"),items);
                 } catch (Exception unavailable) { /* Retry on the next refresh. */ }
             }
@@ -353,7 +347,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                 if (probe) recovery.update(owner,route,result,recoveryKey,trustChanged);
                 if (probe) {
                     nextProbe = SystemClock.elapsedRealtime() + (fresh && keysReady ? 60000 : 10000);
-                    if (probe) legacy = fresh && !result.optBoolean("enabled") && !result.optBoolean("secure_paused") && !result.optBoolean("staff_chat_read_only");
+                    legacy = fresh && !result.optBoolean("enabled") && !result.optBoolean("secure_paused") && !result.optBoolean("staff_chat_read_only");
                 }
                 blocked = trustChanged;
                 boolean secure = result != null && result.optBoolean("enabled");
@@ -363,14 +357,21 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                     for (Rendered row : displayed.values()) rows.removeView(row.view);
                     displayed.clear();
                 chatControls.reset();
-                    historyRoom = savedRoom;
+                    historyRoom = savedRoom; oldestRow=0; hasOlder=false;
                     queuedSeen.clear();
                 }
                 voiceDrafts.useRoom(savedRoom);
                 if (history != null) {
-                    hasOlder = history.size() > limit;
-                    if (hasOlder) history.remove(0);
-                    render(history, owner.uid, paginate);
+                    boolean more=history.size()>limit;
+                    if (more) history.remove(0);
+                    if (paginate || oldestRow==0) {
+                        hasOlder=more;
+                        if (!history.isEmpty()) {
+                            oldestTime=history.get(0).optLong("local_time");
+                            oldestRow=history.get(0).optLong("local_row");
+                        }
+                    }
+                    render(history,owner.uid,paginate && beforeRow>0 && savedRoom.equals(priorHistoryRoom));
                 }
                 if (paginate) loadingOlder = false;
                 boolean outstanding = false;
@@ -385,14 +386,13 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
             });
         });
     }
-
     private void showHistoryNow() {
         E2eeApi owner = session;
         JSONObject state = room;
         String localRoom = historyRoom;
         if (owner==null || state==null || localRoom.isEmpty()) return;
-        int version=generation, limit=historyLimit;
-        IO.execute(() -> postLocal(owner,state,localRoom,version,limit));
+        int version=generation;
+        IO.execute(() -> postLocal(owner,state,localRoom,version,HISTORY_PAGE));
     }
 
     private void postLocal(E2eeApi owner,JSONObject state,String localRoom,int version,int limit) {
@@ -525,7 +525,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         }
         int anchorTop = anchor == null ? 0 : anchor.getTop();
         int scrollBefore = scroll.getScrollY();
-        View nextSecure = null;
+        View nextSecure = anchor;
         boolean changed = false;
         int incoming=0;
         boolean alreadyLoaded=!displayed.isEmpty();

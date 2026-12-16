@@ -68,7 +68,7 @@ public class DriverManualDepositActivity extends Activity {
         page.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(18), dp(16), dp(30));
+        root.setPadding(dp(12), dp(10), dp(12), dp(20));
         scroll.addView(root, new ScrollView.LayoutParams(-1, -2));
         progress = new ProgressBar(this);
         progress.setVisibility(View.GONE);
@@ -93,7 +93,7 @@ public class DriverManualDepositActivity extends Activity {
     }
 
     private void manualDepositCard() {
-        manualCard = card(); manualCard.setPadding(dp(16),dp(16),dp(16),dp(16)); add(manualCard,0,0,0,0);
+        manualCard = card(); manualCard.setPadding(dp(12),dp(11),dp(12),dp(11)); add(manualCard,0,0,0,0);
         manualCard.addView(text("1. Masukkan nominal",17,"#0B3A78",true));
         TextView sub=text("Minimal Rp10.000. Masukkan nominal yang sama saat membayar.",12,"#64748B",false); sub.setPadding(0,dp(5),0,dp(12)); manualCard.addView(sub);
         amountInput = new EditText(this);

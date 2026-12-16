@@ -102,17 +102,27 @@ abstract class DepositTopUpScreen extends Activity {
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(darkMode() ? 0xff091625 : 0xfff3f8fe);
         root = column();
-        root.setPadding(dp(16), dp(16), dp(16), dp(24));
+        root.setPadding(dp(12), dp(8), dp(12), dp(18));
         root.setFocusableInTouchMode(true);
         scroll.addView(root);
         setContentView(scroll);
 
-        button(root, "‹  Isi Saldo", false, this::finish).setContentDescription("Kembali dari Isi Saldo");
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        root.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
+        Button back = makeButton("‹", false, this::finish);
+        back.setContentDescription("Kembali");
+        toolbar.addView(back, new LinearLayout.LayoutParams(dp(48), -2));
+        TextView title = label(toolbar, "Isi Saldo", 18, true);
+        title.setPadding(dp(10), 0, 0, 0);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        history = makeButton("Riwayat", false, this::chooseHistory);
+        toolbar.addView(history, new LinearLayout.LayoutParams(-2, -2));
         LinearLayout wallet = card();
         wallet.setBackground(presentation.balance());
-        TextView walletTitle = label(wallet, balanceLabel(), 14, true);
+        TextView walletTitle = label(wallet, balanceLabel(), 12, true);
         walletTitle.setTextColor(0xffdbeaff);
-        balance = label(wallet, "Memuat saldo…", 26, true);
+        balance = label(wallet, "Memuat saldo…", 24, true);
         balance.setTextColor(0xffffffff);
 
         invoiceCard = card();
@@ -123,14 +133,14 @@ abstract class DepositTopUpScreen extends Activity {
         archive = button(invoiceCard, "Arsipkan tagihan", false, this::confirmArchive);
 
         LinearLayout methods = card();
-        label(methods, "Pilih metode deposit", 18, true);
+        label(methods, "Metode deposit", 15, true);
         qris = presentation.addMethod(methods, DepositPresentation.Method.QRIS, () -> select("qris", true));
         va = presentation.addMethod(methods, DepositPresentation.Method.VA, () -> select("va", true));
         manual = presentation.addMethod(methods, DepositPresentation.Method.MANUAL,
                 () -> startActivity(new Intent(this, manualActivity())));
 
         form = card();
-        methodTitle = label(form, "", 17, true);
+        methodTitle = label(form, "", 15, true);
         amount = new EditText(this);
         amount.setSingleLine();
         amount.setInputType(InputType.TYPE_CLASS_NUMBER);
@@ -160,7 +170,7 @@ abstract class DepositTopUpScreen extends Activity {
         activity.addView(progress, new LinearLayout.LayoutParams(-1, dp(8)));
         retry = button(activity, "Lanjutkan permintaan sebelumnya", true, this::retryPending);
         refresh = button(activity, "Muat ulang deposit", false, () -> load(true, ""));
-        history = button(activity, "Riwayat deposit", false, this::chooseHistory);
+        
         amount.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
@@ -440,6 +450,8 @@ abstract class DepositTopUpScreen extends Activity {
         boolean ready = !busy && available && !live && pending == null && secondsLeft(cooldownUntil) == 0;
         quote.setEnabled(ready);
         amount.setEnabled(!busy && pending == null);
+        qris.setSelected("qris".equals(method));
+        va.setSelected("va".equals(method));
         qris.setEnabled(!busy);
         va.setEnabled(!busy);
         manual.setEnabled(!busy);
@@ -566,10 +578,10 @@ abstract class DepositTopUpScreen extends Activity {
 
     private LinearLayout card() {
         LinearLayout layout = column();
-        layout.setPadding(dp(14), dp(12), dp(14), dp(12));
+        layout.setPadding(dp(12), dp(9), dp(12), dp(9));
         layout.setBackground(shape(darkMode() ? 0xff14243a : 0xffffffff));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(10);
+        lp.topMargin = dp(6);
         root.addView(layout, lp);
         return layout;
     }
@@ -578,7 +590,7 @@ abstract class DepositTopUpScreen extends Activity {
         TextView label = new TextView(this);
         label.setText(text);
         label.setTextSize(size);
-        label.setPadding(0, dp(4), 0, dp(4));
+        label.setPadding(0, dp(3), 0, dp(3));
         label.setTextColor(darkMode() ? 0xffeaf4ff : 0xff142c4c);
         if (bold) label.setTypeface(Typeface.DEFAULT_BOLD);
         parent.addView(label);
@@ -600,7 +612,11 @@ abstract class DepositTopUpScreen extends Activity {
         button.setTextColor(prominent || darkMode() ? 0xfff3f8ff : 0xff17477e);
         button.setBackground(shape(prominent ? 0xff145abc : darkMode() ? 0xff243c5a : 0xffeaf3ff));
         button.setMinimumHeight(dp(48));
-        button.setPadding(dp(6), dp(7), dp(6), dp(7));
+        button.setMinHeight(dp(48));
+        button.setMinimumWidth(0);
+        button.setMinWidth(0);
+        button.setTextSize(13);
+        button.setPadding(dp(9), dp(4), dp(9), dp(4));
         button.setOnClickListener(v -> click.run());
         return button;
     }

@@ -25,7 +25,7 @@ final class DepositPresentation {
     }
 
     GradientDrawable balance() {
-        return gradient(0xff0e3267, 0xff155cc0, 22);
+        return gradient(0xff112b4c, 0xff1d5394, 16);
     }
 
     void amountField(EditText input) {
@@ -46,8 +46,8 @@ final class DepositPresentation {
         button.setAllCaps(false);
         button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         button.setTextSize(13);
-        button.setPadding(dp(14), dp(10), dp(14), dp(10));
-        button.setMinimumHeight(dp(64));
+        button.setPadding(dp(12), dp(5), dp(12), dp(5));
+        button.setMinimumHeight(dp(52));
         button.setStateListAnimator(null);
         button.setBackgroundTintList(null);
         SpannableString copy = new SpannableString(method.title + "\n" + method.description);
@@ -63,13 +63,16 @@ final class DepositPresentation {
                 dark ? 0xff263448 : 0xffeef1f5, 15);
         StateListDrawable states = new StateListDrawable();
         states.addState(new int[]{-android.R.attr.state_enabled}, disabled);
+        GradientDrawable selected=gradient(dark?0xff214470:0xffd9ebff,dark?0xff193254:0xffeff7ff,15);
+        selected.setStroke(dp(2),dark?0xff8abaff:0xff1f65bf);
+        states.addState(new int[]{android.R.attr.state_selected},new RippleDrawable(ColorStateList.valueOf(0x30718fc9),selected,null));
         states.addState(new int[0], new RippleDrawable(ColorStateList.valueOf(0x30718fc9), surface, null));
         button.setBackground(states);
         button.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled}, {}},
                 new int[]{dark ? 0xffa9b8ca : 0xff51637a, dark ? 0xfff0f6ff : method.ink}));
         button.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = dp(8);
+        params.topMargin = dp(5);
         parent.addView(button, params);
         return button;
     }
@@ -86,11 +89,11 @@ final class DepositPresentation {
     }
 
     enum Method {
-        QRIS("QRIS", "Pindai kode • Otomatis • Min. Rp10.000",
+        QRIS("QRIS", "Pindai kode · Min. Rp10.000",
                 0xffeaf5ff, 0xffd5e9ff, 0xffabcef8, 0xff123a6e, 0xff1a385f, 0xff102747),
-        VA("Virtual Account (VA)", "Transfer ke nomor VA • Otomatis • Min. Rp50.000",
+        VA("Virtual Account (VA)", "Transfer bank · Min. Rp50.000",
                 0xffeff8ff, 0xffe4eefd, 0xffbacfee, 0xff223e6a, 0xff243753, 0xff192a42),
-        MANUAL("Deposit Manual", "Bayar via QRIS, kirim bukti • Verifikasi admin",
+        MANUAL("Deposit Manual", "QRIS dan bukti bayar · Verifikasi Admin",
                 0xfffff8e8, 0xfffff0cd, 0xffe8c982, 0xff62400c, 0xff44351f, 0xff30291f);
 
         final String title, description;

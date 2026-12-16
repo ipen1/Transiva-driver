@@ -277,13 +277,23 @@ final class E2eeLocalStore implements AutoCloseable {
     }
 
     List<JSONObject> messages(String room,int limit) throws Exception {
+        return messages(room,limit,0,0);
+    }
+
+    List<JSONObject> messages(String room,int limit,long beforeTime,long beforeRow) throws Exception {
         List<JSONObject> rows=new ArrayList<>();
-        try (Cursor cursor=db.rawQuery("SELECT id,author,metadata,outgoing IS NOT NULL,failed,time FROM messages WHERE room=? ORDER BY time DESC,rowid DESC LIMIT "+limit,
-                new String[]{room})) {
+        boolean older=beforeRow>0;
+        String where=older?"room=? AND (time<? OR (time=? AND rowid<?))":"room=?";
+        String stamp=Long.toString(beforeTime);
+        String[] params=older?new String[]{room,stamp,stamp,Long.toString(beforeRow)}:new String[]{room};
+        String query="SELECT id,author,metadata,outgoing IS NOT NULL,failed,time,rowid FROM messages WHERE "
+                +where+" ORDER BY time DESC,rowid DESC LIMIT "+limit;
+        try (Cursor cursor=db.rawQuery(query,params)) {
             while (cursor.moveToNext()) {
                 String id=cursor.getString(0), author=cursor.getString(1);
                 JSONObject metadata=new JSONObject(new String(decrypt("message:"+room+":"+id+":"+author,cursor.getBlob(2)),StandardCharsets.UTF_8));
-                rows.add(metadata.put("id",id).put("author",author).put("pending",cursor.getInt(3)!=0).put("failed",cursor.getInt(4)!=0).put("local_time",cursor.getLong(5)));
+                rows.add(metadata.put("id",id).put("author",author).put("pending",cursor.getInt(3)!=0)
+                        .put("failed",cursor.getInt(4)!=0).put("local_time",cursor.getLong(5)).put("local_row",cursor.getLong(6)));
             }
         }
         Collections.reverse(rows);

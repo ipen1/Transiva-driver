@@ -28,6 +28,7 @@ import java.util.concurrent.Executors;
 final class E2eeChatControls {
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
     private static final ConcurrentHashMap<String,Integer> TRANSFERS=new ConcurrentHashMap<>();
+    private static final java.util.Map<String,java.util.Set<ProgressBar>> PROGRESS_VIEWS=new java.util.HashMap<>();
     private static final Handler MAIN=new Handler(Looper.getMainLooper());
     static final String PRIVATE_PREVIEW="Pesan terenkripsi baru";
 
@@ -146,8 +147,20 @@ final class E2eeChatControls {
     static String transferKey(String uid,String id) { return uid+":"+id; }
 
     static void transfer(String key,Integer progress) {
-        if (progress==null) TRANSFERS.remove(key);
-        else TRANSFERS.put(key,progress);
+        Integer previous=progress==null?TRANSFERS.remove(key):TRANSFERS.put(key,progress);
+        if (java.util.Objects.equals(previous,progress)) return;
+        MAIN.post(() -> {
+            java.util.Set<ProgressBar> views=PROGRESS_VIEWS.get(key);
+            if (views!=null) for (ProgressBar view:views) renderProgress(view,TRANSFERS.get(key));
+        });
+    }
+
+    private static void renderProgress(ProgressBar bar,Integer value) {
+        bar.setVisibility(value==null?View.GONE:View.VISIBLE);
+        if (value!=null) {
+            bar.setProgress(value);
+            bar.setContentDescription("Mengunggah lampiran · "+value+"%");
+        }
     }
 
     static void row(Activity host,View row,String state,JSONObject message,E2eeApi owner,JSONObject room,Runnable refresh) {
@@ -162,19 +175,19 @@ final class E2eeChatControls {
             container.addView(progress,new LinearLayout.LayoutParams(ChatRoomUi.dp(host,108),ChatRoomUi.dp(host,8)));
             String key=transferKey(owner.uid,id);
             View.OnAttachStateChangeListener listener=new View.OnAttachStateChangeListener() {
-                private final Runnable sample=this::sample;
-                private void sample() {
-                    if (!progress.isAttachedToWindow()) return;
-                    Integer value=TRANSFERS.get(key);
-                    progress.setVisibility(value==null?View.GONE:View.VISIBLE);
-                    if (value!=null) {
-                        progress.setProgress(value);
-                        progress.setContentDescription("Mengunggah lampiran · "+value+"%");
+                @Override public void onViewAttachedToWindow(View view) {
+                    java.util.Set<ProgressBar> bars=PROGRESS_VIEWS.get(key);
+                    if (bars==null) {
+                        bars=new java.util.HashSet<>();
+                        PROGRESS_VIEWS.put(key,bars);
                     }
-                    MAIN.postDelayed(sample,500);
+                    bars.add(progress);
+                    renderProgress(progress,TRANSFERS.get(key));
                 }
-                @Override public void onViewAttachedToWindow(View view) { sample(); }
-                @Override public void onViewDetachedFromWindow(View view) { MAIN.removeCallbacks(sample); }
+                @Override public void onViewDetachedFromWindow(View view) {
+                    java.util.Set<ProgressBar> bars=PROGRESS_VIEWS.get(key);
+                    if (bars!=null && bars.remove(progress) && bars.isEmpty()) PROGRESS_VIEWS.remove(key);
+                }
             };
             progress.addOnAttachStateChangeListener(listener);
             if (progress.isAttachedToWindow()) listener.onViewAttachedToWindow(progress);
