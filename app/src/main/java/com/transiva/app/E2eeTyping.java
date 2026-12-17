@@ -75,6 +75,18 @@ final class E2eeTyping {
         });
     }
 
+    static JSONObject routeFor(JSONObject room, JSONObject target, boolean legacyOrder) {
+        if (room == null || target == null) return null;
+        if (legacyOrder) return target;
+        try {
+            return new JSONObject(target.toString())
+                    .put("expected_room", room.getString("room"))
+                    .put("expected_peer", room.getString("peer"));
+        } catch (org.json.JSONException incomplete) {
+            return null;
+        }
+    }
+
     void attach() {
         if (active) return;
         active=true;

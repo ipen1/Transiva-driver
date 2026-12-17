@@ -114,7 +114,8 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         badge.setMargins(dp(10),dp(4),dp(10),dp(5));
         page.addView(banner, index < 0 ? Math.min(1, page.getChildCount()) : index,badge);
         chatControls=new E2eeChatControls(host,page,scroll,banner);
-        typing = new E2eeTyping(rows,scroll,input,() -> session,this::typingRoute,
+        typing = new E2eeTyping(rows, scroll, input, () -> session,
+                () -> E2eeTyping.routeFor(room, route, "order".equals(kind) && usesLegacy()),
                 this::canExchangeTyping);
         voiceDrafts=new E2eeVoiceDrafts(host,page,scroll,context,kind,this::enqueue,() -> {
             showHistoryNow();
@@ -189,17 +190,6 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         if (!current() || blocked || room == null) return false;
         return (room.optBoolean("enabled") && room.optBoolean("writable"))
                 || ("order".equals(kind) && usesLegacy());
-    }
-
-    private JSONObject typingRoute() {
-        JSONObject state=room;
-        JSONObject target=route;
-        if (state==null || target==null) return null;
-        if ("order".equals(kind) && usesLegacy()) return target;
-        try {
-            return new JSONObject(target.toString()).put("expected_room",state.getString("room"))
-                    .put("expected_peer",state.getString("peer"));
-        } catch (org.json.JSONException incomplete) { return null; }
     }
 
     private boolean current() {
