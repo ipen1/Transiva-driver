@@ -19,8 +19,16 @@ final class DriverTripFoodCard {
         JSONObject order = host.order;
         JSONObject shoppingPlan=DriverShoppingPlanView.plan(order);
         if (shoppingPlan != null) {
-            host.add(DriverShoppingPlanView.view(host, shoppingPlan, false), 0, 0, 0, host.dp(10));
-            host.addPlainNoteCard();
+            LinearLayout costs = host.card();
+            costs.addView(host.text("Rincian TransTitip", 14, "#0B3A78", true));
+            int budget = shoppingPlan.optInt("goods_budget");
+            if (budget > 0) host.rowText(costs, "Plafon barang", host.rupiah(budget));
+            boolean adjusted = "approved".equalsIgnoreCase(order.optString("price_change_status"));
+            host.rowText(costs, adjusted ? "Total disetujui" : "Ongkir",
+                    host.rupiah(host.optDouble("price", "fare", "total")));
+            costs.addView(host.text("Harga barang sesuai struk toko", 12, "#64748B", false));
+            host.add(costs, 0, 0, 0, host.dp(6));
+            host.add(DriverShoppingPlanView.view(host, shoppingPlan, false), 0, 0, 0, host.dp(8));
             return;
         }
         JSONObject food = host.isFoodOrder() ? FoodTripPresentation.food(order) : host.parseFoodNote();

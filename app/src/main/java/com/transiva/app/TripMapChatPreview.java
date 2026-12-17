@@ -17,6 +17,7 @@ final class TripMapChatPreview {
     private final Activity activity;private final FrameLayout mapLayer;
     private final Supplier<JSONObject> order;private final Supplier<PointF> customerPin;
     private Supplier<PointF> merchantPin;private final IntSupplier visibleTop,visibleBottom;
+    private IntSupplier rightInset = () -> 0;
     private final Runnable openCustomer;private Runnable openMerchant;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final LinearLayout bubble;
@@ -331,6 +332,10 @@ final class TripMapChatPreview {
         int visibility = overflow ? View.VISIBLE : View.GONE;
         if (hint.getVisibility() != visibility) hint.setVisibility(visibility);
     }
+    void setRightInset(IntSupplier inset) {
+        rightInset = inset;
+    }
+
     private final Runnable position=new Runnable(){@Override public void run(){
         if(scope==null||!scope.alive()){
             securePreview=null;
@@ -347,7 +352,7 @@ final class TripMapChatPreview {
             PointF point=current.merchant&&merchantPin!=null?merchantPin.get():customerPin.get();
             int top=Math.max(dp(6),visibleTop.getAsInt()+dp(6)),bottom=Math.min(mapLayer.getHeight(),visibleBottom.getAsInt())-dp(6);
             int width=bubble.getWidth(),height=bubble.getHeight();
-            int mapWidth=mapLayer.getWidth(),mapHeight=mapLayer.getHeight();
+            int mapWidth=mapLayer.getWidth()-Math.max(0,rightInset.getAsInt()),mapHeight=mapLayer.getHeight();
             if (width>0 && height>0 && mapWidth>0 && mapHeight>0) {
                 boolean fits=top+height<=bottom;
                 boolean onMap=fits && point!=null && point.x>=0 && point.x<=mapWidth && point.y>=top && point.y<=bottom;

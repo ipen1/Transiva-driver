@@ -11,7 +11,7 @@ final class DeliveryTripPresentation {
     static boolean special(JSONObject o){return shop(o)||send(o);}
     static String kind(JSONObject o){return shop(o)?"shop":send(o)?"send":"food";}
     static String type(JSONObject o){return(o.optString("order_type")+" "+o.optString("service_name")).toLowerCase(Locale.US);}
-    static String service(JSONObject o){return shop(o)?"TransShop":send(o)?"TransSend":FoodTripPresentation.isFood(o)?"Transfood":"";}
+    static String service(JSONObject o){return shop(o)?"TransTitip":send(o)?"TransSend":FoodTripPresentation.isFood(o)?"Transfood":"";}
     static JSONObject plan(JSONObject o){JSONObject p=o.optJSONObject("shopping_plan");return p==null?FoodTripPresentation.food(o).optJSONObject("shopping_plan"):p;}
     static String note(JSONObject o){
         JSONObject p=plan(o),pickup=p==null?null:p.optJSONObject("pickup");

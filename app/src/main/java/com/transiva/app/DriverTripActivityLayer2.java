@@ -567,7 +567,7 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
             boolean received=order.optInt("customer_received",0)==1;
             boolean pending="pending".equals(order.optString("price_change_status"));
             showAction(finishBtn,received && !pending);
-            if(dockHint!=null)dockHint.setText(pending?"Menunggu persetujuan biaya customer":received?"Customer telah mengonfirmasi. Geser untuk selesai.":"Menunggu konfirmasi customer");
+            if(dockHint!=null)dockHint.setText(pending?"Menunggu persetujuan biaya customer":received?"Customer telah mengonfirmasi. Geser untuk selesai.":"Customer perlu mengonfirmasi di layar pesanan");
             showAction(updatePriceBtn, true);
             distanceInfo.setText("🏁 Anda sudah tiba di lokasi pengantaran.");
             distanceHint.setText("Serahkan pesanan ke customer. Setelah diterima, geser Selesaikan Order.");

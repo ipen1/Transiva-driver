@@ -35,7 +35,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
     private LinearLayout itinerary;
     private TextView pickupLine, deliveryLine;
     private TripMapChatPreview chatPreview;
-    private int premiumTop = -1, premiumBottom = -1;
+    private int premiumTop = -1, premiumBottom = -1, premiumRight = -1;
     private final TripMapLifecycle tripMapLifecycle = new TripMapLifecycle();
     @Override protected boolean premiumRideTrip() { return order != null; }
     private View retainedMapSlot;
@@ -49,7 +49,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
     private DriverApiClient realtimeClient;
     private String realtimeSignature="";
     private DriverOrderSyncSignal orderSignal;
-    private final Runnable realtimeTripPoll=new Runnable(){ public void run(){ if(!realtimeTripRunning||order==null||session==null)return; refreshButtons();refreshTripRealtime(); if(tripRecovery.due(android.os.SystemClock.elapsedRealtime()))requestStableRoute(true); mainHandler.postDelayed(this,3000L); } };
+    private final Runnable realtimeTripPoll=new Runnable(){ public void run(){ if(!realtimeTripRunning||order==null||session==null)return; refreshButtons();refreshTripRealtime(); if(tripRecovery.due(android.os.SystemClock.elapsedRealtime()))requestStableRoute(true); mainHandler.postDelayed(this,tripConnectionLost ? 6000L : 3000L); } };
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);
         // Keep navigation/trip information visible while this Activity is in front.
@@ -322,7 +322,8 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         progressBar.setVisibility(View.GONE);
         premiumMap.addView(progressBar, new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER));
         chatPreview = FoodTripChatFactory.trip(this, premiumMap, () -> order,
-                () -> premiumHeaderPanel.getBottom(), () -> premiumDockPanel.getTop() - dp(46));
+                () -> premiumHeaderPanel.getBottom(), () -> (premiumLayout.wide() ? premiumMap.getHeight() : premiumDockPanel.getTop()) - dp(46));
+        chatPreview.setRightInset(() -> premiumLayout.wide() ? premiumDockPanel.getWidth() + dp(9) : 0);
         setContentView(premiumMap);
         addMapCard();
         DriverAppSettings.apply(this);
@@ -350,15 +351,18 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
     void updatePremiumMapInsets() {
         if (tripSliding || googleMap == null || premiumHeaderPanel == null || premiumDockPanel.getTop() <= 0) return;
         int topInset = premiumHeaderPanel.getBottom() + dp(4);
-        int bottomInset = premiumMap.getHeight() - premiumDockPanel.getTop() + dp(5);
+        boolean wide = premiumLayout != null && premiumLayout.wide();
+        int bottomInset = wide ? dp(8) : premiumMap.getHeight() - premiumDockPanel.getTop() + dp(5);
+        int rightInset = wide ? premiumDockPanel.getWidth() + dp(12) : dp(5);
         if (mapView != null) {
             TransivaMapLayers.moveAboveDock(mapView, topInset + dp(4), bottomInset + dp(51));
         }
         if (topInset + bottomInset + dp(46) >= premiumMap.getHeight()) return;
-        if (topInset == premiumTop && bottomInset == premiumBottom) return;
+        if (topInset == premiumTop && bottomInset == premiumBottom && rightInset == premiumRight) return;
         premiumTop = topInset;
         premiumBottom = bottomInset;
-        googleMap.setPadding(dp(5), topInset, dp(5), bottomInset);
+        premiumRight = rightInset;
+        googleMap.setPadding(dp(5), topInset, rightInset, bottomInset);
         fitNativeOverview();
     }
     protected void renderEmpty(){

@@ -18,6 +18,9 @@ final class PremiumRideTripLayout {
     final DriverTripFareBadge fare;
     final TripDetailsDragPanel detailsDrag;
     private View mapFollowButton;
+    private boolean wide;
+
+    boolean wide() { return wide; }
 
     PremiumRideTripLayout(DriverTripActivity host) {
         this.host = host;
@@ -132,7 +135,7 @@ final class PremiumRideTripLayout {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int width = Math.min(View.MeasureSpec.getSize(widthSpec), dp(560));
                 int maxHeight = View.MeasureSpec.getSize(heightSpec);
-                int panelLimit = Math.round(maxHeight * .44f);
+                int panelLimit = Math.round(maxHeight * (wide ? .88f : .42f));
                 int verticalPadding = getPaddingTop() + getPaddingBottom();
                 int contentWidth = View.MeasureSpec.makeMeasureSpec(
                         Math.max(0, width - getPaddingLeft() - getPaddingRight()), View.MeasureSpec.EXACTLY);
@@ -153,6 +156,17 @@ final class PremiumRideTripLayout {
         bottom.setMargins(dp(7), 0, dp(7), dp(6));
         dockPanel = dock;
         premiumMap.addView(dockPanel, bottom);
+        premiumMap.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            boolean sideDock = r - l >= dp(680) && r - l > b - t;
+            if (wide == sideDock && (!wide || r - l == or - ol)) return;
+            wide = sideDock;
+            bottom.width = wide ? dp(300) : -1;
+            bottom.gravity = Gravity.BOTTOM | (wide ? Gravity.RIGHT : Gravity.CENTER_HORIZONTAL);
+            dockPanel.setLayoutParams(bottom);
+            FrameLayout.LayoutParams header = (FrameLayout.LayoutParams) headerPanel.getLayoutParams();
+            header.width = wide ? r - l - dp(315) : -1;
+            headerPanel.setLayoutParams(header);
+        });
 
         headerPanel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> host.updatePremiumMapInsets());
         dockPanel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> host.updatePremiumMapInsets());
@@ -172,14 +186,20 @@ final class PremiumRideTripLayout {
         follow.setPadding(0, dp(15), 0, 0);
 
         ImageButton merchant = host.isFoodOrder() ? addMerchantShortcut(mapFrame, followPosition.bottomMargin) : null;
+        final int followRight = followPosition.rightMargin;
+        final int merchantRight = merchant == null ? 0 : ((FrameLayout.LayoutParams) merchant.getLayoutParams()).rightMargin;
         Runnable update = () -> {
             if (premiumMap.getHeight() == 0) return;
-            int room = dockPanel.getTop() - headerPanel.getBottom();
-            int slots = TripDockSizing.mapControlsThatFit(premiumMap.getWidth(), room, dp(48), dp(8));
-            int margin = premiumMap.getHeight() - dockPanel.getTop() + dp(8);
+            int bottom = wide ? premiumMap.getHeight() : dockPanel.getTop();
+            int reserved = wide ? dockPanel.getWidth() + dp(8) : 0;
+            int room = bottom - headerPanel.getBottom();
+            int slots = TripDockSizing.mapControlsThatFit(premiumMap.getWidth() - reserved, room, dp(48), dp(8));
+            int margin = premiumMap.getHeight() - bottom + dp(8);
+            reserveMapControlSpace(follow, followRight + reserved);
             follow.setVisibility(slots >= 1 ? View.VISIBLE : View.INVISIBLE);
             moveMapControlAboveDock(follow, margin);
             if (merchant != null) {
+                reserveMapControlSpace(merchant, merchantRight + reserved);
                 merchant.setVisibility(slots >= 2 ? View.VISIBLE : View.INVISIBLE);
                 moveMapControlAboveDock(merchant, margin);
             }
@@ -189,6 +209,14 @@ final class PremiumRideTripLayout {
         headerPanel.addOnLayoutChangeListener(listener);
         mapFrame.addOnLayoutChangeListener(listener);
         mapFrame.post(update);
+    }
+
+    private void reserveMapControlSpace(View control, int rightMargin) {
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) control.getLayoutParams();
+        if (params.rightMargin != rightMargin) {
+            params.rightMargin = rightMargin;
+            control.setLayoutParams(params);
+        }
     }
 
     private ImageButton addMerchantShortcut(FrameLayout mapFrame, int bottomMargin) {
