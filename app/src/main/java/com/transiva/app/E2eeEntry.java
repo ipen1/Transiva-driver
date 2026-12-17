@@ -115,7 +115,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         page.addView(banner, index < 0 ? Math.min(1, page.getChildCount()) : index,badge);
         chatControls=new E2eeChatControls(host,page,scroll,banner);
         typing = new E2eeTyping(rows,scroll,input,() -> session,this::typingRoute,
-                () -> secureActive() && !blocked && room.optBoolean("writable"));
+                this::canExchangeTyping);
         voiceDrafts=new E2eeVoiceDrafts(host,page,scroll,context,kind,this::enqueue,() -> {
             showHistoryNow();
             main.removeCallbacks(tick);
@@ -185,10 +185,17 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         return current() && state != null && state.optBoolean("enabled");
     }
 
+    private boolean canExchangeTyping() {
+        if (!current() || blocked || room == null) return false;
+        return (room.optBoolean("enabled") && room.optBoolean("writable"))
+                || ("order".equals(kind) && usesLegacy());
+    }
+
     private JSONObject typingRoute() {
         JSONObject state=room;
         JSONObject target=route;
         if (state==null || target==null) return null;
+        if ("order".equals(kind) && usesLegacy()) return target;
         try {
             return new JSONObject(target.toString()).put("expected_room",state.getString("room"))
                     .put("expected_peer",state.getString("peer"));
@@ -350,6 +357,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                     legacy = fresh && !result.optBoolean("enabled") && !result.optBoolean("secure_paused") && !result.optBoolean("staff_chat_read_only");
                 }
                 blocked = trustChanged;
+                if (probe) typing.routeReady();
                 boolean secure = result != null && result.optBoolean("enabled");
                 ChatRoomUi.secureLabel(banner,E2eeChatControls.label(result,secure && keysReady,legacy,
                         trustChanged,recovery.needsTransfer(),E2eeChatControls.online(host)),secure && keysReady && !trustChanged);

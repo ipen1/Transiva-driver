@@ -21,12 +21,12 @@ import java.util.concurrent.Executors;
 
 final class E2eeTyping {
     interface Value<T> { T get(); }
-    private static final long RECENCY = 3500;
-    private static final long HEARTBEAT = 2800;
-    private static final long ACTIVE_DELAY = 1500;
-    private static final long IDLE_DELAY = 4200;
-    private static final long ACTIVE_WINDOW = 16000;
-    private static final ExecutorService IO=Executors.newSingleThreadExecutor();
+    private static final long RECENCY = 3800;
+    private static final long HEARTBEAT = 2300;
+    private static final long ACTIVE_DELAY = 1200;
+    private static final long IDLE_DELAY = 2000;
+    private static final long RETRY_DELAY = 3200;
+    private static final ExecutorService IO=Executors.newFixedThreadPool(2);
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Value<E2eeApi> session;
     private final Value<JSONObject> route;
@@ -37,7 +37,7 @@ final class E2eeTyping {
     private final View dots;
     private final Runnable tick=this::exchange;
     private boolean active, running, advertised, publishSoon;
-    private long lastEdit, lastHeartbeat, lastActivity;
+    private long lastEdit, lastHeartbeat, lastRemoteSeen;
     private int generation;
     private int indicatorRevision;
 
@@ -68,7 +68,6 @@ final class E2eeTyping {
                 if (!active || !input.isEnabled() || !input.hasFocus() || !input.hasWindowFocus()) return;
                 long now=SystemClock.elapsedRealtime();
                 boolean first=lastEdit==0 || now-lastEdit>=RECENCY;
-                lastActivity=now;
                 lastEdit=s.toString().trim().isEmpty()?0:now;
                 if ((first && lastEdit!=0) || (lastEdit==0 && (advertised || running))) signalNow();
             }
@@ -77,20 +76,26 @@ final class E2eeTyping {
     }
 
     void attach() {
+        if (active) return;
         active=true;
         input.getViewTreeObserver().addOnWindowFocusChangeListener(focusChanged);
         pulse();
     }
 
     void pulse() {
-        lastActivity=SystemClock.elapsedRealtime();
-        wake(150);
+        signalNow();
+    }
+
+    void routeReady() {
+        if (active) signalNow();
     }
 
     void detach() {
         active=false;
         generation++;
         lastEdit=0;
+        lastRemoteSeen=0;
+        advertised=false;
         publishSoon=false;
         if (input.getViewTreeObserver().isAlive()) {
             input.getViewTreeObserver().removeOnWindowFocusChangeListener(focusChanged);
@@ -101,6 +106,7 @@ final class E2eeTyping {
 
     void incomingMessage() {
         indicatorRevision++;
+        lastRemoteSeen=0;
         dots.setVisibility(View.GONE);
     }
 
@@ -115,7 +121,9 @@ final class E2eeTyping {
     private void showRemote(boolean isTyping) {
         int visibility=isTyping?View.VISIBLE:View.GONE;
         if (dots.getVisibility()==visibility) return;
-        boolean follow=isTyping && !scroll.canScrollVertically(1);
+        View content = scroll.getChildAt(0);
+        int remaining = content == null ? 0 : content.getBottom() - scroll.getScrollY() - scroll.getHeight();
+        boolean follow = isTyping && remaining <= ChatRoomUi.dp(scroll.getContext(), 48);
         dots.setVisibility(visibility);
         if (follow) ChatRoomUi.followLatest(scroll);
     }
@@ -141,8 +149,9 @@ final class E2eeTyping {
         if (!active) return;
         if (running) return;
         if (!available.get()) {
-            if (dots.getVisibility()!=View.GONE) dots.setVisibility(View.GONE);
-            lastEdit=0;
+            showRemote(false);
+            lastRemoteSeen=0;
+            advertised=false;
             wake(IDLE_DELAY);
             return;
         }
@@ -156,32 +165,41 @@ final class E2eeTyping {
         boolean publish=typing!=advertised || (typing && now-lastHeartbeat>=HEARTBEAT);
         int epoch=generation;
         int revision=indicatorRevision;
+        String requestContext=context.toString();
         running=true;
         IO.execute(() -> {
             Boolean remote=null;
             try {
-                JSONObject request=new JSONObject(context.toString()).put("action","typing");
+                JSONObject request=new JSONObject(requestContext).put("action","typing");
                 if (publish) request.put("typing",typing);
                 JSONObject response=owner.request(request);
-                remote=response.optBoolean("peer_typing");
+                if (response.has("peer_typing")) remote=response.optBoolean("peer_typing");
             } catch (Exception unavailable) { /* The next heartbeat expires the transient indicator. */ }
             Boolean result=remote;
             main.post(() -> {
                 running=false;
-                if (active && generation==epoch && owner.isCurrent()) {
-                    if (revision==indicatorRevision) {
-                        showRemote(Boolean.TRUE.equals(result) && visible() && input.hasWindowFocus() && available.get());
+                JSONObject currentRoute = active ? route.get() : null;
+                boolean sameRoom = active && generation == epoch && owner.isCurrent()
+                        && currentRoute != null && requestContext.equals(currentRoute.toString());
+                if (sameRoom) {
+                    if (revision == indicatorRevision) {
+                        long receivedAt = SystemClock.elapsedRealtime();
+                        if (Boolean.TRUE.equals(result)) lastRemoteSeen = receivedAt;
+                        else if (Boolean.FALSE.equals(result)) lastRemoteSeen = 0;
+                        boolean fresh = lastRemoteSeen > 0 && receivedAt - lastRemoteSeen < RECENCY;
+                        showRemote(fresh && visible() && input.hasWindowFocus() && available.get());
                     }
-                    if (Boolean.TRUE.equals(result)) lastActivity=SystemClock.elapsedRealtime();
-                    if (publish && result!=null) {
+                    if (publish && result != null) {
                         advertised=typing;
                         lastHeartbeat=now;
                     }
+                } else {
+                    advertised=false;
                 }
-                boolean recent=SystemClock.elapsedRealtime()-lastActivity<ACTIVE_WINDOW;
                 boolean immediate=publishSoon;
                 publishSoon=false;
-                wake(immediate?0:result!=null && recent ? ACTIVE_DELAY : IDLE_DELAY);
+                wake(immediate ? 0 : result == null ? RETRY_DELAY : typing || Boolean.TRUE.equals(result)
+                        ? ACTIVE_DELAY : IDLE_DELAY);
             });
         });
     }
