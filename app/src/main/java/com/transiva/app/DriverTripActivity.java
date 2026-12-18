@@ -142,6 +142,11 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
         JSONObject waiting=snapshot.optJSONObject("smart_waiting"),active=waiting==null?null:waiting.optJSONObject("active");
         return active==null?"":active.optString("id")+"|"+active.optString("point_key");
     }
+    @Override protected void refreshAfterTripWriteFailure() {
+        super.refreshAfterTripWriteFailure();
+        refreshTripRealtime();
+    }
+
     private void refreshTripRealtime(){
         if(NavigationTargetPolicy.terminal(order)||tripCancelRunning||realtimeBusy||updatingStatus||waypointArrivalBusy||!realtimeTripRunning||tripRouteScope==null||!tripRouteScope.alive())return;
         final long dbId=order.optLong("id",0);

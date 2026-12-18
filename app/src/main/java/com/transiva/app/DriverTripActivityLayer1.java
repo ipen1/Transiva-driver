@@ -124,6 +124,7 @@ abstract class DriverTripActivityLayer1 extends Activity {
     protected boolean tripStateReady(){if(actionSession!=null)return actionSession.fresh();return tripStateFresh&&tripLastSync>=0&&android.os.SystemClock.elapsedRealtime()-tripLastSync<=15000L;}
     protected void tripMutationStarted(){tripMutationVersion++;}
     protected void tripNeedsSync(){tripStateFresh=false;refreshButtons();}
+    protected void refreshAfterTripWriteFailure() { tripNeedsSync(); }
     protected double lastDriverLat = 0, lastDriverLng = 0;
     protected double renderedDriverLat = 0, renderedDriverLng = 0;
     protected double prevDriverLat = 0, prevDriverLng = 0;
@@ -303,7 +304,7 @@ abstract class DriverTripActivityLayer1 extends Activity {
     protected void confirm(String msg, String next){ if(updatingStatus)return; PremiumDialogs.builder(this).setTitle("Konfirmasi").setMessage(msg).setNegativeButton("Batal",null).setPositiveButton("Ya",(d,w)->updateStatus(next)).show(); }
     protected void updateStatus(String next){
         if (tripCancelRunning||updatingStatus||waypointArrivalBusy) return;
-        if(!tripStateReady()){info("Sinkronisasi perjalanan","Menunggu status terbaru dari server. Coba lagi sebentar.");return;}
+        if(!tripStateReady()){refreshAfterTripWriteFailure();info("Sinkronisasi perjalanan","Menunggu status terbaru dari server. Coba lagi sebentar.");return;}
         if(("arrived_delivery".equals(next)||"finished".equals(next)||"completed".equals(next))&&!isPickupOrder()
                 && DriverEcosystemFeatures.from(order).nextPendingWaypoint()!=null){
             info("Persinggahan belum selesai","Tiba di persinggahan berikutnya melalui geser utama terlebih dahulu.");return;
@@ -397,6 +398,7 @@ abstract class DriverTripActivityLayer1 extends Activity {
                 updatingStatus=false;
                 if (actionSession != null) actionSession.failed();
                 setLoading(false);
+                refreshAfterTripWriteFailure();
 
                 String lower = errorMessage.toLowerCase(Locale.US);
                 boolean waitingCustomer =

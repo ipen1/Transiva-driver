@@ -351,6 +351,17 @@ abstract class DepositTopUpScreen extends Activity {
     }
 
     private void confirmArchive() {
+        if (canClearExpired()) {
+            new AlertDialog.Builder(this).setTitle("Bersihkan tagihan kedaluwarsa?")
+                    .setMessage("Tagihan kedaluwarsa disembunyikan dari layar deposit. Rinciannya tetap tersedia di Riwayat.")
+                    .setNegativeButton("Kembali", null)
+                    .setPositiveButton("Bersihkan", (dialog, which) -> run("Membersihkan tagihan…", "clear_expired",
+                            new JSONObject(), null, data -> {
+                                if (data.optBoolean("success")) load(false, "Tagihan kedaluwarsa dibersihkan.");
+                                else feedback(message(data, "Tagihan belum dapat dibersihkan."), false);
+                            })).show();
+            return;
+        }
         if (!isLive()) return;
         String id = invoice.optString("order_id");
         new AlertDialog.Builder(this).setTitle("Arsipkan tagihan?")
@@ -419,13 +430,47 @@ abstract class DepositTopUpScreen extends Activity {
             AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("Riwayat " + title)
                     .setMessage(entries.length() == 0 ? "Belum ada transaksi." : entries.toString())
                     .setNegativeButton("Tutup", null);
-            if (entries.length() > 0) dialog.setNeutralButton("Salin rincian", (d, which) -> {
-                ClipboardManager clipboard = getSystemService(ClipboardManager.class);
-                if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("Riwayat deposit", entries));
-            });
+            if (entries.length() > 0 && !"manual".equals(method)) {
+                dialog.setNeutralButton("Cek tagihan", (d, which) -> chooseHistoricalInvoice(items));
+            } else if (entries.length() > 0) {
+                dialog.setNeutralButton("Salin rincian", (d, which) -> {
+                    ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+                    if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("Riwayat deposit", entries));
+                });
+            }
             String next = data.isNull("next_before") ? "" : data.optString("next_before");
             if (!next.isEmpty()) dialog.setPositiveButton("Lebih lama", (d, which) -> historyPage(method, title, next));
             dialog.show();
+        });
+    }
+
+    private void chooseHistoricalInvoice(JSONArray items) {
+        java.util.ArrayList<String> ids = new java.util.ArrayList<>();
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.optJSONObject(i);
+            if (item == null) continue;
+            String id = item.optString("deposit_id");
+            if (id.matches("(CTD|DTD)-[a-f0-9]{24}")) ids.add(id);
+        }
+        if (ids.isEmpty()) return;
+        new AlertDialog.Builder(this).setTitle("Pilih referensi tagihan")
+                .setItems(ids.toArray(new String[0]), (dialog, position) -> checkHistoricalInvoice(ids.get(position)))
+                .setNegativeButton("Kembali", null).show();
+    }
+
+    private void checkHistoricalInvoice(String id) {
+        run("Memeriksa tagihan…", "status", body("order_id", id), null, data -> {
+            JSONObject result = data.optJSONObject("deposit");
+            if (!data.optBoolean("success") || result == null) {
+                feedback(message(data, "Status belum dapat diperiksa."), false);
+                return;
+            }
+            setBalance(data);
+            feedback("", false);
+            new AlertDialog.Builder(this).setTitle("Status tagihan").setMessage(id + "\n" +
+                    (data.optBoolean("provider_check_pending") ? "Sedang diverifikasi penyedia" :
+                            stateLabel(result.optString("status"))) + "\n" + money(result.optInt("amount")))
+                    .setPositiveButton("Tutup", null).show();
         });
     }
 
@@ -467,14 +512,16 @@ abstract class DepositTopUpScreen extends Activity {
             String number = invoice.optString("va_number");
             boolean payable = live && "PENDING".equals(state);
             long remaining = secondsLeft(expiryDeadline);
-            String detail = (live && providerPending ? "Sedang diverifikasi penyedia" : stateLabel(state)) + "\n" + bank + "  ·  " + money(invoice.optInt("amount"))
+            String detail = (providerPending ? "Sedang diverifikasi penyedia" : stateLabel(state)) + "\n" + bank + "  ·  " + money(invoice.optInt("amount"))
                     + "\n" + invoice.optString("order_id");
             if (live && expiryDeadline != 0) detail += "\nBerlaku " + clock(remaining);
             if (payable && !number.isEmpty()) detail += "\nNomor VA " + number;
             invoiceText.setText(detail);
             copy.setVisibility(payable && !number.isEmpty() ? View.VISIBLE : View.GONE);
             pay.setVisibility(payable && !invoice.optString("redirect_url").isEmpty() ? View.VISIBLE : View.GONE);
-            archive.setVisibility(live ? View.VISIBLE : View.GONE);
+            boolean clearExpired = canClearExpired();
+            archive.setText(clearExpired ? "Bersihkan tagihan kedaluwarsa" : "Arsipkan tagihan");
+            archive.setVisibility(live || clearExpired ? View.VISIBLE : View.GONE);
             copy.setEnabled(!busy);
             pay.setEnabled(!busy);
             archive.setEnabled(!busy);
@@ -499,6 +546,10 @@ abstract class DepositTopUpScreen extends Activity {
         if (invoice == null || expired()) return false;
         String state = invoice.optString("status");
         return "CREATING".equals(state) || "PENDING".equals(state);
+    }
+
+    private boolean canClearExpired() {
+        return invoice != null && (expired() || "EXPIRED".equals(invoice.optString("status")));
     }
 
     private boolean expired() {
