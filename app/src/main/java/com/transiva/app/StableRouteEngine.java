@@ -22,6 +22,7 @@ public final class StableRouteEngine {
         public boolean comfortableRoads;
         public int roadPolicy;
         public String etaSource="road_model";
+        public String syncToken=""; public boolean localVerified;
         Result(JSONArray points,double meters,double seconds,JSONArray turns){this(points,meters,seconds,turns,"");}
         Result(JSONArray points,double meters,double seconds,JSONArray turns,String summary){latLngPoints=points;distanceMeters=meters;durationSeconds=seconds;maneuvers=turns==null?new JSONArray():turns;this.summary=summary;}
         public String pointsJson(){return latLngPoints==null?"[]":latLngPoints.toString();}
@@ -48,10 +49,14 @@ public final class StableRouteEngine {
         coordinates(a,b,x,y);owner.check();return parseRoutes(request(DriverApiConfig.endpoint("customer_route_proxy.php")+query(a,b,x,y),owner)).get(0);
     }
     public static RouteSet fetchNavigation(DriverSessionOwner owner,double a,double b,double x,double y,String profile,double heading,boolean force)throws Exception{
+        return fetchNavigation(owner,a,b,x,y,profile,heading,force,"","");
+    }
+    public static RouteSet fetchNavigation(DriverSessionOwner owner,double a,double b,double x,double y,String profile,double heading,boolean force,String orderId,String source)throws Exception{
         coordinates(a,b,x,y);owner.check();
         String p="motor".equals(profile)?"motor":"car";
         String url=DriverApiConfig.endpoint("driver_navigation_route.php")+query(a,b,x,y)+"&profile="+p+"&alternatives=1&refresh="+(force?1:0);
         if(Double.isFinite(heading))url+="&heading="+String.format(Locale.US,"%.1f",(heading%360+360)%360);
+        if(!orderId.isEmpty())url+="&order_id="+java.net.URLEncoder.encode(orderId,"UTF-8")+"&order_source="+java.net.URLEncoder.encode(source,"UTF-8");
         JSONObject response=request(url,owner);JSONObject meta=response.optJSONObject("transiva_navigation");
         if(meta==null)throw new IOException("Metadata profil rute tidak tersedia. Perbarui endpoint navigasi server.");
         if(!p.equals(meta.optString("requested_profile")))throw new IOException("Target profil respons berubah");
@@ -59,6 +64,14 @@ public final class StableRouteEngine {
         List<Result> routes=parseRoutes(response);
         for(Result route:routes){route.roadPolicy=meta.optInt("schema_version",1);route.comfortableRoads="avoid_unpaved".equals(meta.optString("road_preference"));route.etaSource=meta.optString("eta_source","road_model");}
         return new RouteSet(routes,p,used,!p.equals(used));
+    }
+    static void confirm(DriverSessionOwner owner,String token)throws Exception{
+        if(token==null||!token.matches("[a-f0-9]{64}"))return;
+        HttpURLConnection c=com.transiva.app.driver.data.DriverConnectionRepository.open(DriverApiConfig.endpoint("driver_route_confirm.php"));
+        try{c.setRequestMethod("POST");c.setConnectTimeout(3000);c.setReadTimeout(5000);c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");owner.pin(c);
+            try(OutputStream out=c.getOutputStream()){out.write(new JSONObject().put("token",token).toString().getBytes(StandardCharsets.UTF_8));}
+            c.getResponseCode();owner.check();
+        }finally{owner.release(c);c.disconnect();}
     }
     private static String query(double a,double b,double x,double y){return String.format(Locale.US,"?from_lat=%.7f&from_lng=%.7f&to_lat=%.7f&to_lng=%.7f",a,b,x,y);}
     private static JSONObject request(String url,DriverSessionOwner owner)throws Exception{
@@ -89,7 +102,7 @@ public final class StableRouteEngine {
             double distance=r.optDouble("distance",Double.NaN),duration=r.optDouble("duration",Double.NaN);
             if(!Double.isFinite(distance)||!Double.isFinite(duration)||distance<0||duration<0)throw new IOException("Invalid route metrics");
             JSONArray legs=r.optJSONArray("legs");String summary="";if(legs!=null&&legs.optJSONObject(0)!=null)summary=legs.optJSONObject(0).optString("summary","");
-            results.add(new Result(points,distance,duration,parseManeuvers(r),summary));
+            Result result=new Result(points,distance,duration,parseManeuvers(r),summary);result.syncToken=r.optString("transiva_sync_token","");JSONObject rm=r.optJSONObject("transiva_route_metadata");JSONArray ids=rm==null?null:rm.optJSONArray("connector_ids");result.localVerified=ids!=null&&ids.length()>0;results.add(result);
         }
         if(results.isEmpty())throw new IOException("No route returned");return results;
     }

@@ -62,7 +62,7 @@ public final class NavigationGuidanceService extends Service implements Location
                 if(last!=null&&NavigationGeometry.distanceTo(set.routes.get(0).latLngPoints,last.getLatitude(),last.getLongitude())>Math.max(30,Math.min(60,last.getAccuracy()*1.5))){evaluation=false;recovery.failed(SystemClock.elapsedRealtime());return;}
                 long now=SystemClock.elapsedRealtime();refresh.evaluated(now,last==null?0:last.getLatitude(),last==null?0:last.getLongitude());
                 if(evaluation&&route!=null){evaluation=false;NavigationProgress remaining=NavigationProgress.remaining(route,prior,total);if(!refresh.betterRoute(now,route,remaining.seconds,set.routes.get(0))){recovery.reset();return;}}
-                evaluation=false;recovery.reset();try{snapshot.put("route",NavigationSessionStore.route(set.routes.get(0))).put("needs_route",false).put("used",set.usedProfile).put("route_id",UUID.randomUUID().toString()).put("saved",System.currentTimeMillis());NavigationSessionStore.save(NavigationGuidanceService.this,snapshot);install();}
+                evaluation=false;recovery.reset();try{snapshot.put("route",NavigationSessionStore.route(set.routes.get(0))).put("needs_route",false).put("used",set.usedProfile).put("route_id",UUID.randomUUID().toString()).put("saved",System.currentTimeMillis());NavigationSessionStore.save(NavigationGuidanceService.this,snapshot);install();requests.confirm(set.routes.get(0));}
                 catch(Exception e){recovery.failed(SystemClock.elapsedRealtime());}
             }
             public void failed(Exception e){recovery.failed(SystemClock.elapsedRealtime());TransivaDiagnostics.error(NavigationGuidanceService.this,"navigation","BACKGROUND_ROUTE_FAILED",e);}
@@ -85,7 +85,7 @@ public final class NavigationGuidanceService extends Service implements Location
             String base=NavigationTargetPolicy.id(old)+"|"+NavigationTargetPolicy.source(old)+"|"+target.mode+"|"+target.lat+"|"+target.lng;
             String nextKey=base+"|"+snapshot.optString("profile","car");
             snapshot.put("order",NavigationSessionStore.compactOrder(old).toString()).put("saved",System.currentTimeMillis());
-            if(!nextKey.equals(key)){
+            if(!nextKey.equals(key)||(fresh.optBoolean("local_route_revoked")&&route!=null&&route.localVerified)){
                 requests.invalidate();recovery.reset();refresh.reset();evaluation=false;key=nextKey;
                 snapshot.put("key",key).put("base",base).put("mode",target.mode).put("lat",target.lat).put("lng",target.lng).put("manual_until",0).put("needs_route",true).put("route_id",UUID.randomUUID().toString());snapshot.remove("route");
                 install();recovery.require(SystemClock.elapsedRealtime());request();

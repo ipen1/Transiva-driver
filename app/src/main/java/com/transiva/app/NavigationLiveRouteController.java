@@ -169,7 +169,7 @@ final class NavigationLiveRouteController implements AutoCloseable {
         DriverNavigationActivityLayer1.SnapPoint match=host.snapToRoute(host.driverLat,host.driverLng);
         if(!host.displayInitialized){host.displayLat=match.lat;host.displayLng=match.lng;host.displayInitialized=true;}if(firstPose&&match.onRoute)host.snappedBearing=match.bearing;
         if(host.activityResumed||host.inPictureInPicture){host.updateNativePosition(firstPose);host.updateRemainingRouteLine(true);}lastBadgeAt=0;lastProgressAt=-1000;progress(match.progressMeters);
-        if(!restoring)checkpoint();
+        if(!restoring){checkpoint();coordinator.confirm(current);}
         NavigationDiagnostics.event(host,"NAV_ROUTE_READY",null);NavigationHealthTelemetry.mark(host,"route");
     }
     void progress(double geometryProgress){
@@ -191,7 +191,7 @@ final class NavigationLiveRouteController implements AutoCloseable {
         String eta=new SimpleDateFormat("HH.mm",new Locale("id","ID")).format(new Date(System.currentTimeMillis()+(long)(seconds*1000)));
         int mins=(int)Math.ceil(seconds/60);
         String badge=arrived?"Tiba di "+NavigationInstructionController.destinationLabel(host.targetMode):String.format(Locale.US,"Sisa %.1f km • ±%d menit\nTiba %s%s",left.meters/1000,mins,eta,failed?" • rute tersimpan":"");
-        host.routeBadge.setText(badge+(!arrived&&!current.comfortableRoads?"\nKualitas jalan belum terverifikasi":""));
+        host.routeBadge.setText(badge+(!arrived&&current.localVerified?"\nJalur lokal terverifikasi":!arrived&&!current.comfortableRoads?"\nKualitas jalan belum terverifikasi":""));
     }
     private void alternatives(){
         if(closed||!coordinator.valid()||!host.activityResumed)return;
@@ -260,6 +260,7 @@ final class NavigationLiveRouteController implements AutoCloseable {
                 ?NavigationTargetPolicy.resolveTripPoint(host.order,point)
                 :NavigationTargetPolicy.resolve(host.order,host.targetMode,host.explicitTargetLat,host.explicitTargetLng);
         host.targetMode=target.mode;host.explicitTargetLat=target.lat;host.explicitTargetLng=target.lng;
+        if(notify&&fresh.optBoolean("local_route_revoked")&&current!=null&&current.localVerified){targetChanged();return;}
         if(!before.equals(key())){
             if(host.markerController!=null)host.markerController.clear(host.map);host.markerController=new NavigationMarkerController(host,host.order);host.installMarkers();
             if(notify)targetChanged();

@@ -26,7 +26,7 @@ final class TripLiveRouteController implements AutoCloseable {
             if(last!=null&&NavigationGeometry.meters(originLat,originLng,last.getLatitude(),last.getLongitude())>40&&NavigationGeometry.distanceTo(set.routes.get(0).latLngPoints,last.getLatitude(),last.getLongitude())>Math.max(30,Math.min(60,last.hasAccuracy()?last.getAccuracy()*1.5:50))){recovery.failed(SystemClock.elapsedRealtime());evaluation=false;render();return;}
             long now=SystemClock.elapsedRealtime();refresh.evaluated(now,host.lastDriverLat,host.lastDriverLng);recovery.reset();
             if(evaluation&&route!=null){NavigationProgress p=NavigationProgress.remaining(route,prior,total);evaluation=false;if(!refresh.betterRoute(now,route,p.seconds,set.routes.get(0))){render();return;}}
-            evaluation=false;route=set.routes.get(0);used=set.usedProfile;eta.reset();deviation.routeChanged();suspect=false;prior=Double.NaN;install();render();if(!host.overviewMapApplied){host.fitNativeOverview();host.overviewMapApplied=true;}
+            evaluation=false;route=set.routes.get(0);used=set.usedProfile;eta.reset();deviation.routeChanged();suspect=false;prior=Double.NaN;install();requests.confirm(route);render();if(!host.overviewMapApplied){host.fitNativeOverview();host.overviewMapApplied=true;}
         }
         public void failed(Exception e){recovery.failed(SystemClock.elapsedRealtime());evaluation=false;render();}
     });}
@@ -74,6 +74,10 @@ final class TripLiveRouteController implements AutoCloseable {
             request(true);
         }
         render();
+    }
+    void revokeLocal(){
+        if(route==null||!route.localVerified)return;
+        requests.invalidate();route=null;shape.clear();lengths.clear();visualRevision++;deviation.reset();refresh.reset();recovery.reset();eta.reset();prior=Double.NaN;suspect=false;clearLines();request(true);
     }
     void request(boolean force){
         if(closed||!active||!requests.valid())return;
@@ -135,7 +139,8 @@ final class TripLiveRouteController implements AutoCloseable {
         double gap=NavigationGeometry.meters(host.lastDriverLat,host.lastDriverLng,target.lat,target.lng);
         String label="pickup".equals(target.mode)?"penjemputan":target.mode.startsWith("waypoint_")?"stop berikutnya":"pengantaran";
         String text=p.meters<=20&&gap>35?"Ujung rute jalan • tujuan masih ±"+Math.round(gap)+" m":String.format(Locale.US,"Ke %s • sisa jalan %.1f km • ±%d menit",label,p.meters/1000,(int)Math.ceil(seconds/60));
-        if(!route.comfortableRoads)text+=" • kualitas jalan belum terverifikasi";
+        if(route.localVerified)text+=" • Jalur lokal";
+        else if(!route.comfortableRoads)text+=" • kualitas jalan belum terverifikasi";
         if("motor".equals(profile())&&!"motor".equals(used))text+="\nProfil motor belum tersedia • rute mobil";
         summary(text);
     }

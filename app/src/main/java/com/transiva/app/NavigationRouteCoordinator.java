@@ -21,7 +21,7 @@ public final class NavigationRouteCoordinator implements AutoCloseable {
     private Future<?> future;
     private DriverSessionOwner requestOwner;
     private volatile boolean busy,closed;
-    private String activeKey="";
+    private volatile String activeKey="";
     public NavigationRouteCoordinator(Activity a,Handler main,Callback callback){this(a,main,()->!a.isFinishing()&&!a.isDestroyed(),callback);}
     public NavigationRouteCoordinator(android.content.Context c,Handler main,java.util.function.BooleanSupplier alive,Callback callback){context=c;this.alive=alive;this.main=main;this.callback=callback;initialOwner=DriverSessionOwner.capture(c);}
     public boolean valid(){return !closed&&alive.getAsBoolean()&&initialOwner.current();}
@@ -34,7 +34,9 @@ public final class NavigationRouteCoordinator implements AutoCloseable {
         DriverSessionOwner captured=slot[0];requestOwner=captured;
         try{future=io.submit(()->{
             StableRouteEngine.RouteSet result=null;Exception failure=null;
-            try{initialOwner.check();captured.check();result=StableRouteEngine.fetchNavigation(captured,fromLat,fromLng,toLat,toLng,profile,heading,force);}
+            try{initialOwner.check();captured.check();String[] parts=key.split("\\|",-1);String source="",id="";
+                if(parts.length>=2){if("orders".equals(parts[0])||"pickup_orders".equals(parts[0])){source=parts[0];id=parts[1];}else if("orders".equals(parts[1])||"pickup_orders".equals(parts[1])){source=parts[1];id=parts[0];}}
+                result=StableRouteEngine.fetchNavigation(captured,fromLat,fromLng,toLat,toLng,profile,heading,force,id,source);}
             catch(Exception e){failure=e;}
             final StableRouteEngine.RouteSet response=result;final Exception error=failure;
             main.post(()->{
@@ -44,7 +46,13 @@ public final class NavigationRouteCoordinator implements AutoCloseable {
             });
         });}catch(RejectedExecutionException e){busy=false;captured.close();if(valid()&&gate.accepts(generation,key))callback.failed(e);}
     }
+    private final ThreadPoolExecutor sync=new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(1),r->{Thread t=new Thread(r,"route-confirm");t.setDaemon(true);return t;},new ThreadPoolExecutor.DiscardOldestPolicy());
+    public void confirm(StableRouteEngine.Result result){
+        if(!valid()||result==null||result.syncToken.isEmpty())return;
+        final String token=result.syncToken;final String target=callback.currentTargetKey();
+        try{sync.execute(()->{if(!initialOwner.current()||!target.equals(activeKey))return;try{StableRouteEngine.confirm(initialOwner,token);}catch(Exception ignored){}});}catch(RejectedExecutionException ignored){}
+    }
     private void cancelCurrent(){if(requestOwner!=null)requestOwner.close();if(future!=null)future.cancel(true);io.purge();}
     public void invalidate(){gate.invalidate();cancelCurrent();busy=false;}
-    @Override public void close(){closed=true;gate.close();cancelCurrent();initialOwner.close();busy=false;io.shutdownNow();}
+    @Override public void close(){closed=true;gate.close();cancelCurrent();initialOwner.close();busy=false;io.shutdownNow();sync.shutdownNow();}
 }
