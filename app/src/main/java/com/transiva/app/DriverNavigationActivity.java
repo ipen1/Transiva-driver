@@ -72,6 +72,7 @@ import static org.maplibre.android.style.layers.Property.LINE_JOIN_ROUND;
 public class DriverNavigationActivity extends DriverNavigationActivityLayer2 {
 
     private TripMapChatPreview mapChatPreview;
+    private LocalRoadOverlayV2 localRoadOverlay;
     private NavigationArrivalController arrival;
     private View navigationDock;
     private View guidanceHeader;
@@ -79,16 +80,19 @@ public class DriverNavigationActivity extends DriverNavigationActivityLayer2 {
     @Override protected void onResume() {
         if (arrival != null) arrival.active(true);
         super.onResume();
+        if(localRoadOverlay!=null)localRoadOverlay.active(true);
         if (mapChatPreview != null && !inPictureInPicture) mapChatPreview.start();
     }
 
     @Override protected void onPause() {
+        if(localRoadOverlay!=null)localRoadOverlay.active(false);
         if (arrival != null) arrival.active(false);
         if (mapChatPreview != null) mapChatPreview.stop();
         super.onPause();
     }
 
     @Override protected void onDestroy() {
+        if(localRoadOverlay!=null){localRoadOverlay.close();localRoadOverlay=null;}
         if (arrival != null) arrival.close();
         super.onDestroy();
     }
@@ -402,7 +406,7 @@ public class DriverNavigationActivity extends DriverNavigationActivityLayer2 {
                         NavigationDiagnostics.event(DriverNavigationActivity.this,
                                 secondary ? "NAV_STYLE_READY_SECONDARY" : "NAV_STYLE_READY_PRIMARY", null);
                         NavigationHealthTelemetry.mark(DriverNavigationActivity.this, "style");
-                        installRouteLayers(); installVehicleLayer(); installMarkers(); drawPendingRoute(); updateNativePosition(true);
+                        installRouteLayers(); installLocalRoadOverlay(m,st); installVehicleLayer(); installMarkers(); drawPendingRoute(); updateNativePosition(true);
                     }
                     @Override public void onFailure(String stage, Throwable error) { failNativeMap(stage, error); }
                 });
@@ -464,6 +468,22 @@ public class DriverNavigationActivity extends DriverNavigationActivityLayer2 {
         d.setColor(color);
         d.setCornerRadius(dp(radiusDp));
         return d;
+    }
+
+    private void installLocalRoadOverlay(MapLibreMap m,Style st){
+        if(localRoadOverlay!=null)localRoadOverlay.close();
+        try{
+            String source="transiva-surveyed-roads";
+            if(st.getSource(source)==null)st.addSource(new GeoJsonSource(source,emptyFeatureCollection()));
+            if(st.getLayer("transiva-surveyed-edge")==null)st.addLayerBelow(new LineLayer("transiva-surveyed-edge",source).withProperties(lineColor("#527989"),lineWidth(13f),lineCap(LINE_CAP_ROUND),lineJoin(LINE_JOIN_ROUND)),ROUTE_GLOW_LAYER);
+            if(st.getLayer("transiva-surveyed-fill")==null)st.addLayerBelow(new LineLayer("transiva-surveyed-fill",source).withProperties(lineColor("#B5C6D1"),lineWidth(9f),lineCap(LINE_CAP_ROUND),lineJoin(LINE_JOIN_ROUND)),ROUTE_GLOW_LAYER);
+            localRoadOverlay=new LocalRoadOverlayV2(this,()->{org.maplibre.android.camera.CameraPosition p=m.getCameraPosition();return p.target==null?null:new double[]{p.target.getLatitude(),p.target.getLongitude(),p.zoom};},roads->{
+                try{org.json.JSONArray features=new org.json.JSONArray();for(java.util.List<double[]> road:roads){org.json.JSONArray pts=new org.json.JSONArray();for(double[] p:road)pts.put(new org.json.JSONArray().put(p[0]).put(p[1]));
+                    features.put(new org.json.JSONObject().put("type","Feature").put("properties",new org.json.JSONObject()).put("geometry",new org.json.JSONObject().put("type","LineString").put("coordinates",pts)));}
+                    GeoJsonSource src=st.getSourceAs(source);if(src!=null)src.setGeoJson(new org.json.JSONObject().put("type","FeatureCollection").put("features",features).toString());
+                }catch(Exception ignored){}
+            },()->liveRoutes!=null?liveRoutes.profile():("car".equals(vehicleType)?"car":"motor"));localRoadOverlay.active(activityResumed);
+        }catch(RuntimeException ignored){}
     }
 
     protected void installRouteLayers() {
