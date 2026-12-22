@@ -48,6 +48,20 @@ public final class StableRouteEngine {
     public static Result fetchOverview(DriverSessionOwner owner,double a,double b,double x,double y)throws Exception {
         coordinates(a,b,x,y);owner.check();return parseRoutes(request(DriverApiConfig.endpoint("customer_route_proxy.php")+query(a,b,x,y),owner)).get(0);
     }
+    // Match the server order profile resolver, without changing order state.
+    static String previewProfile(String source,JSONObject order) {
+        if ("pickup_orders".equals(source)) return "motor";
+        String type=order.optString("order_type","").trim().toLowerCase(java.util.Locale.ROOT);
+        String vehicle=order.optString("driver_type","").trim().toLowerCase(java.util.Locale.ROOT);
+        switch(type) {
+            case "transcar": case "car": case "mobil": return "car";
+            case "transride": case "transbike": case "ride": case "bike": case "motor":
+            case "transshop": case "transtitip": case "shop": case "titip": case "transsend": case "pickup":
+                return ("car".equals(vehicle)||"mobil".equals(vehicle))?"car":"motor";
+            default: return "legacy";
+        }
+    }
+
     public static Result fetchOverview(DriverSessionOwner owner,double a,double b,double x,double y,String profile)throws Exception {
         if("motor".equals(profile)||"car".equals(profile))
             return fetchNavigation(owner,a,b,x,y,profile,Double.NaN,false).routes.get(0);
