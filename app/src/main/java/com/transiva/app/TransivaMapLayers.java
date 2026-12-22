@@ -24,6 +24,9 @@ final class TransivaMapLayers {
     }
 
     static void install(FrameLayout host, GoogleMap map,boolean defaultSatellite) {
+        install(host,map,defaultSatellite,null);
+    }
+    static void install(FrameLayout host, GoogleMap map,boolean defaultSatellite,Runnable onLayerChanged) {
         Context context = host.getContext();
         SharedPreferences preferences = context.getSharedPreferences("transiva_map_layers", Context.MODE_PRIVATE);
         boolean dark = DriverThemeTokens.isDark(context);
@@ -52,6 +55,7 @@ final class TransivaMapLayers {
             apply(context, map, DriverThemeTokens.isDark(context), next);
             preferences.edit().putBoolean("satellite", next).apply();
             describe(button, next);
+            if(onLayerChanged!=null)onLayerChanged.run();
         });
     }
 
@@ -123,7 +127,9 @@ final class TransivaMapLayers {
     }
 
     static void apply(Context context, GoogleMap map, boolean dark, boolean satellite) {
-        map.setMapType(satellite ? GoogleMap.MAP_TYPE_HYBRID : GoogleMap.MAP_TYPE_NORMAL);
+        int target=satellite?GoogleMap.MAP_TYPE_HYBRID:GoogleMap.MAP_TYPE_NORMAL;
+        // Tile style only. Do not reset camera or remove polylines.
+        if(map.getMapType()!=target)map.setMapType(target);
         if (!satellite) {
             map.setMapStyle(dark ? MapStyleOptions.loadRawResourceStyle(context, R.raw.google_map_dark) : null);
         }

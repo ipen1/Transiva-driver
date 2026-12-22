@@ -603,7 +603,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
             DriverGoogleMapStyle.apply(this, map);
             googleMap = map; mapReady = true;
             if(localRoadOverlay!=null)localRoadOverlay.close();localRoadOverlay=LocalRoadOverlayV2.google(this,map,()->"car".equals(resolveDriverTypeFromOrder())?"car":"motor");localRoadOverlay.active(localRoadResumed);
-            TransivaMapLayers.install(createdMapView, map);
+            TransivaMapLayers.install(createdMapView, map,false,()->{if(localRoadOverlay!=null)localRoadOverlay.redrawForLayer();});
             if (premiumRideTrip()) {
                 TransivaMapLayers.useTripStyle(createdMapView);
                 TransivaMapLayers.installGlobalChat(createdMapView, this, true);

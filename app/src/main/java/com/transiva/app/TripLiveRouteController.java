@@ -139,7 +139,7 @@ final class TripLiveRouteController implements AutoCloseable {
         double gap=NavigationGeometry.meters(host.lastDriverLat,host.lastDriverLng,target.lat,target.lng);
         String label="pickup".equals(target.mode)?"penjemputan":target.mode.startsWith("waypoint_")?"stop berikutnya":"pengantaran";
         String text=p.meters<=20&&gap>35?"Ujung rute jalan • tujuan masih ±"+Math.round(gap)+" m":String.format(Locale.US,"Ke %s • sisa jalan %.1f km • ±%d menit",label,p.meters/1000,(int)Math.ceil(seconds/60));
-        if(route.localVerified)text+=" • Jalur lokal";
+        if(route.localVerified)text+=" • Jalur lokal";else if(route.localRetryPending)text+=" • Koneksi lokal belum terhubung";
         else if(!route.comfortableRoads)text+=" • kualitas jalan belum terverifikasi";
         if("motor".equals(profile())&&!"motor".equals(used))text+="\nProfil motor belum tersedia • rute mobil";
         summary(text);

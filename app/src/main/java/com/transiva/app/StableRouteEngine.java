@@ -22,7 +22,7 @@ public final class StableRouteEngine {
         public boolean comfortableRoads;
         public int roadPolicy;
         public String etaSource="road_model";
-        public String syncToken=""; public boolean localVerified;
+        public String syncToken=""; public boolean localVerified,localRetryPending;
         Result(JSONArray points,double meters,double seconds,JSONArray turns){this(points,meters,seconds,turns,"");}
         Result(JSONArray points,double meters,double seconds,JSONArray turns,String summary){latLngPoints=points;distanceMeters=meters;durationSeconds=seconds;maneuvers=turns==null?new JSONArray():turns;this.summary=summary;}
         public String pointsJson(){return latLngPoints==null?"[]":latLngPoints.toString();}
@@ -48,6 +48,11 @@ public final class StableRouteEngine {
     public static Result fetchOverview(DriverSessionOwner owner,double a,double b,double x,double y)throws Exception {
         coordinates(a,b,x,y);owner.check();return parseRoutes(request(DriverApiConfig.endpoint("customer_route_proxy.php")+query(a,b,x,y),owner)).get(0);
     }
+    public static Result fetchOverview(DriverSessionOwner owner,double a,double b,double x,double y,String profile)throws Exception {
+        if("motor".equals(profile)||"car".equals(profile))
+            return fetchNavigation(owner,a,b,x,y,profile,Double.NaN,false).routes.get(0);
+        return fetchOverview(owner,a,b,x,y);
+    }
     public static RouteSet fetchNavigation(DriverSessionOwner owner,double a,double b,double x,double y,String profile,double heading,boolean force)throws Exception{
         return fetchNavigation(owner,a,b,x,y,profile,heading,force,"","");
     }
@@ -62,7 +67,12 @@ public final class StableRouteEngine {
         if(!p.equals(meta.optString("requested_profile")))throw new IOException("Target profil respons berubah");
         String used=meta.optString("used_profile");if(!used.equals("motor")&&!used.equals("car"))throw new IOException("Profil rute tidak valid");
         List<Result> routes=parseRoutes(response);
-        for(Result route:routes){route.roadPolicy=meta.optInt("schema_version",1);route.comfortableRoads="avoid_unpaved".equals(meta.optString("road_preference"));route.etaSource=meta.optString("eta_source","road_model");}
+        for(Result route:routes){
+            route.roadPolicy=meta.optInt("schema_version",1);
+            route.comfortableRoads="avoid_unpaved".equals(meta.optString("road_preference"));
+            if(meta.optBoolean("routing_fallback")||route.roadPolicy<42)route.etaSource=meta.optString("eta_source","road_model");
+            if(!route.localVerified&&meta.optBoolean("routing_fallback"))route.localRetryPending=meta.optBoolean("local_retry_pending");
+        }
         return new RouteSet(routes,p,used,!p.equals(used));
     }
     static void confirm(DriverSessionOwner owner,String token)throws Exception{
@@ -102,7 +112,7 @@ public final class StableRouteEngine {
             double distance=r.optDouble("distance",Double.NaN),duration=r.optDouble("duration",Double.NaN);
             if(!Double.isFinite(distance)||!Double.isFinite(duration)||distance<0||duration<0)throw new IOException("Invalid route metrics");
             JSONArray legs=r.optJSONArray("legs");String summary="";if(legs!=null&&legs.optJSONObject(0)!=null)summary=legs.optJSONObject(0).optString("summary","");
-            Result result=new Result(points,distance,duration,parseManeuvers(r),summary);result.syncToken=r.optString("transiva_sync_token","");JSONObject rm=r.optJSONObject("transiva_route_metadata");JSONArray ids=rm==null?null:rm.optJSONArray("connector_ids");result.localVerified=ids!=null&&ids.length()>0;results.add(result);
+            Result result=new Result(points,distance,duration,parseManeuvers(r),summary);result.syncToken=r.optString("transiva_sync_token","");JSONObject rm=r.optJSONObject("transiva_route_metadata");JSONArray ids=rm==null?null:rm.optJSONArray("connector_ids");result.localVerified=ids!=null&&ids.length()>0;if(rm!=null){result.localRetryPending=rm.optBoolean("local_retry_pending");result.etaSource=rm.optString("eta_source","road_model");}results.add(result);
         }
         if(results.isEmpty())throw new IOException("No route returned");return results;
     }

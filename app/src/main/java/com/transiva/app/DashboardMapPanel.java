@@ -378,7 +378,7 @@ final class DashboardMapPanel {
         if (!gps || NavigationGeometry.meters(lat,lng,target.lat,target.lng)<15) return;
         queueScope.execute(()->{
             try {
-                StableRouteEngine.Result route=StableRouteEngine.fetchOverview(queueScope.owner,lat,lng,target.lat,target.lng);
+                StableRouteEngine.Result route=StableRouteEngine.fetchOverview(queueScope.owner,lat,lng,target.lat,target.lng,previewProfile(order));
                 java.util.List<LatLng> points=new java.util.ArrayList<>();
                 for (int i=0;i<route.latLngPoints.length();i++) {
                     org.json.JSONArray point=route.latLngPoints.optJSONArray(i);
@@ -393,6 +393,20 @@ final class DashboardMapPanel {
                 });
             } catch (Exception ignored) { }
         });
+    }
+
+    // Match the server order profile resolver, without changing order state.
+    private static String previewProfile(DriverOrder order) {
+        if ("pickup_orders".equals(order.source)) return "motor";
+        String type=order.raw.optString("order_type","").trim().toLowerCase(java.util.Locale.ROOT);
+        String vehicle=order.raw.optString("driver_type","").trim().toLowerCase(java.util.Locale.ROOT);
+        switch(type) {
+            case "transcar": case "car": case "mobil": return "car";
+            case "transride": case "transbike": case "ride": case "bike": case "motor":
+            case "transshop": case "transtitip": case "shop": case "titip": case "transsend": case "pickup":
+                return ("car".equals(vehicle)||"mobil".equals(vehicle))?"car":"motor";
+            default: return "legacy";
+        }
     }
 
     private void clearActivePreview() {
