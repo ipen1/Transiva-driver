@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Optional Android Vector Map ID from the Transiva-owned Google Cloud project.
+         Empty uses the bundled premium JSON styles. Never paste an API key here. -->
+    <string name="transiva_premium_map_id" translatable="false"></string>
+    <!-- Enable only after deploying independently licensed supplemental footprint tiles. -->
+    <bool name="transiva_supplemental_buildings">false</bool>
+    <string name="transiva_building_attribution" translatable="false">Data bangunan: survei Transiva</string>
+</resources>
