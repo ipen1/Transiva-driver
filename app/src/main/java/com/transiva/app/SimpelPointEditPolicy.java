@@ -7,7 +7,7 @@ final class SimpelPointEditPolicy {
     private SimpelPointEditPolicy() {}
 
     static boolean allows(JSONObject route, String point) {
-        if (!"ordered".equals(route.optString("state")) || !route.optBoolean("driver_has_order")) return false;
+        if (!"ordered".equals(route.optString("state")) || !route.optBoolean("driver_has_order") || !route.isNull("location_proposal")) return false;
         String phase = DriverOrderStateMachine.normalize(route.optString("order_status"));
         switch (point) {
             case "pickup":

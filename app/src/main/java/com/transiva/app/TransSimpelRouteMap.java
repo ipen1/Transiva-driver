@@ -26,7 +26,7 @@ final class TransSimpelRouteMap {
     private final java.util.ArrayList<com.google.android.gms.maps.model.Marker> mapMarkers=new java.util.ArrayList<>();
     private com.google.android.gms.maps.model.Polyline mapLine;
     private org.json.JSONArray mapPath;
-    private String mapRouteKey="";
+    private String mapRouteKey="", staticMarkerKey="", lineKey="";
 
     TransSimpelRouteMap(Activity activity, LinearLayout view, ScrollView routeScroll, TransSimpelRouteWidgets widgets) {
         this.activity = activity;
@@ -76,7 +76,7 @@ final class TransSimpelRouteMap {
         lifecycle=null;
         view.removeView(mapView);
         mapExplored=false;
-        mapView=null;fitControl=null;googleMap=null;mapBoundsKey="";mapRouteKey="";mapPath=null;mapMarkers.clear();vehicleMarker=null;vehicleIcons.clear();mapLine=null;
+        mapView=null;fitControl=null;googleMap=null;mapBoundsKey="";mapRouteKey="";staticMarkerKey="";lineKey="";mapPath=null;mapMarkers.clear();vehicleMarker=null;vehicleIcons.clear();mapLine=null;
         routeScroll.requestLayout();
     }
 
@@ -150,8 +150,13 @@ final class TransSimpelRouteMap {
         if(googleMap==null || route==null)return;
         com.google.android.gms.maps.model.LatLngBounds.Builder bounds=new com.google.android.gms.maps.model.LatLngBounds.Builder();
         StringBuilder key=new StringBuilder();
-        for(com.google.android.gms.maps.model.Marker marker:mapMarkers)if(marker!=null)marker.remove();
-        mapMarkers.clear();
+        String markerKey=String.valueOf(route.optJSONObject("pickup"))+"|"+route.optJSONObject("delivery")
+                +"|"+(route.optJSONObject("ecosystem")==null?route.optJSONArray("stops"):route.optJSONObject("ecosystem").optJSONArray("waypoints"));
+        boolean replaceMarkers=!markerKey.equals(staticMarkerKey);
+        if (replaceMarkers) {
+            for(com.google.android.gms.maps.model.Marker marker:mapMarkers)if(marker!=null)marker.remove();
+            mapMarkers.clear();staticMarkerKey=markerKey;
+        }
         String[] names={"pickup","delivery"};
         float[] colors={120f,0f};
         for(int index=0;index<names.length;index++){
@@ -162,7 +167,7 @@ final class TransSimpelRouteMap {
             com.google.android.gms.maps.model.LatLng position=new com.google.android.gms.maps.model.LatLng(lat,lng);
             bounds.include(position);
             key.append(position);
-            mapMarkers.add(googleMap.addMarker(new com.google.android.gms.maps.model.MarkerOptions().position(position)
+            if (replaceMarkers) mapMarkers.add(googleMap.addMarker(new com.google.android.gms.maps.model.MarkerOptions().position(position)
                     .title(index==0?"Jemput":"Antar")
                     .icon(com.google.android.gms.maps.model.BitmapDescriptorFactory.defaultMarker(colors[index]))));
         }
@@ -179,14 +184,14 @@ final class TransSimpelRouteMap {
             com.google.android.gms.maps.model.LatLng position=new com.google.android.gms.maps.model.LatLng(lat,lng);
             stopKey.append(position);
             bounds.include(position);
-            mapMarkers.add(googleMap.addMarker(new com.google.android.gms.maps.model.MarkerOptions()
+            if (replaceMarkers) mapMarkers.add(googleMap.addMarker(new com.google.android.gms.maps.model.MarkerOptions()
                     .position(position).title("Singgah "+waypoint.optInt("sequence",index+1))
                     .icon(com.google.android.gms.maps.model.BitmapDescriptorFactory.defaultMarker(35f))));
         }
         if (mapMarkers.isEmpty() && vehicleMarker==null) return;
         key.append(stopKey);
         String routeKey=String.valueOf(route.optJSONObject("pickup"))+"|"
-                +String.valueOf(route.optJSONObject("delivery"))+"|"+stopKey;
+                +String.valueOf(route.optJSONObject("delivery"))+"|"+stopKey+"|"+route.optString("route_hash")+"|"+route.optLong("route_version");
         if (!routeKey.equals(mapRouteKey)) { mapRouteKey=routeKey;mapPath=null; }
         if (route.has("map_points")) mapPath=route.optJSONArray("map_points");
         org.json.JSONArray path=mapPath;
@@ -198,9 +203,13 @@ final class TransSimpelRouteMap {
                 polyline.add(position);bounds.include(position);
             }
         }
-        if(mapLine!=null)mapLine.remove();
-        mapLine=polyline.size()>1?googleMap.addPolyline(new com.google.android.gms.maps.model.PolylineOptions()
-                .addAll(polyline).color(0xff0865e8).width(dp(5))):null;
+        String nextLine=polyline.toString();
+        if (!nextLine.equals(lineKey)) {
+            if(mapLine!=null)mapLine.remove();
+            mapLine=polyline.size()>1?googleMap.addPolyline(new com.google.android.gms.maps.model.PolylineOptions()
+                    .addAll(polyline).color(0xff0865e8).width(dp(5))):null;
+            lineKey=nextLine;
+        }
         String signature=key+"|"+polyline.hashCode();
         if (!mapExplored && !signature.equals(mapBoundsKey)) {
             mapBoundsKey=signature;

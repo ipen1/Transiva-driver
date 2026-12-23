@@ -30,8 +30,9 @@ final class TransSimpelRoutePresentation {
                 && "arrived_delivery".equals(phase) && route.optInt("customer_received")!=1;
         boolean showAction=assigned && !route.optBoolean("regular_trip") && (awaitingCustomer || !next.isEmpty());
         host.tripAction.setVisibility(showAction ? View.VISIBLE : View.GONE);
-        host.tripAction.setEnabled(showAction && !awaitingCustomer && !host.busy && !host.cancellingFood);
-        host.tripAction.setText(awaitingCustomer ? "Menunggu konfirmasi" : stepLabel(next));
+        boolean farePending=route.optJSONObject("location_proposal")!=null;
+        host.tripAction.setEnabled(showAction && !awaitingCustomer && !farePending && !host.busy && !host.cancellingFood);
+        host.tripAction.setText(awaitingCustomer || farePending ? "Menunggu konfirmasi" : stepLabel(next));
         JSONObject cancel=route.optJSONObject("food_cancel_request");
         boolean awaitingCancellation=cancel!=null && "pending".equals(cancel.optString("state"));
         host.cancelFood.setVisibility(assigned && route.optBoolean("food_can_cancel")
@@ -115,8 +116,19 @@ final class TransSimpelRoutePresentation {
             if (amount>0 && "shop".equals(kind)) host.summary.setText("Ongkir Rp"
                     +NumberFormat.getIntegerInstance(new Locale("id","ID")).format(amount)+host.paymentLabel());
         } else host.purchaseHint.setVisibility(View.GONE);
+        if (ordered && "food".equals(host.kind()) && route.has("delivery_fee"))
+            host.summary.append("\nOngkir Rp"+NumberFormat.getIntegerInstance(new Locale("id","ID")).format(route.optLong("delivery_fee")));
         JSONObject proposal=route.optJSONObject("location_proposal");
-        if (proposal!=null) host.summary.append("\nSinggah menunggu persetujuan customer");
+        if (proposal!=null) {
+            long requested=route.optLong("requested_price");
+            NumberFormat money=NumberFormat.getIntegerInstance(new Locale("id","ID"));
+            host.summary.append("\nTambahan Rp"+money.format(Math.max(0,requested-amount))+" · Total Rp"+money.format(requested));
+            if (proposal.has("new_km") && !proposal.isNull("new_km"))
+                host.summary.append(String.format(new Locale("id","ID"),"\n%.1f → %.1f km",proposal.optDouble("old_km"),proposal.optDouble("new_km")));
+            host.summary.append("\nMenunggu persetujuan customer");
+        } else if (ordered && route.optDouble("distance_km",0)>0) {
+            host.summary.append(String.format(new Locale("id","ID")," · %.1f km",route.optDouble("distance_km")));
+        }
         if (waiting) host.summary.setText("Pesanan antre sampai perjalanan aktif selesai.");
         if (amount>0 && !waiting) {
             String captionText=host.summary.getText().toString();

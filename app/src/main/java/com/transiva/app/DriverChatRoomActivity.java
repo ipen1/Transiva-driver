@@ -79,11 +79,13 @@ public class DriverChatRoomActivity extends DriverChatRoomActivityLayer2 {
     private android.app.AlertDialog completionDialog;
     private final android.content.BroadcastReceiver orderChanges=new android.content.BroadcastReceiver() {
         @Override public void onReceive(android.content.Context context, Intent event) {
-            if (!"trip_assigned".equals(event.getStringExtra("type"))) return;
+            String type=event.getStringExtra("type");
+            if (!"trip_assigned".equals(type) && !"customer_order_action".equals(type)) return;
             String contact=event.getStringExtra("contact_id");
             String changedOrder=event.getStringExtra("order_id");
             if ((contact!=null && !contact.isEmpty() && contact.equalsIgnoreCase(routeContact))
                     || (!routeOrder.isEmpty() && routeOrder.equalsIgnoreCase(changedOrder))
+                    || (simpelPanel!=null && simpelPanel.matchesOrder(changedOrder))
                     || FreshChatPush.sameRoom(roomId,event.getStringExtra("room_id"))) {
                 if (simpelPanel!=null) simpelPanel.recheck();
                 if (!readOnly) loadMessages(false);

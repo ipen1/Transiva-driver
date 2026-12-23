@@ -328,9 +328,10 @@ final class TransSimpelRoutePanel {
     }
 
     void recheck() { refresh(); }
+    boolean matchesOrder(String orderId) { return route!=null && orderId!=null && !orderId.isEmpty() && orderId.equals(route.optString("order_id")); }
     private void refresh() {
         if (active && !busy) {
-            try { send("get",new JSONObject().put("map_live",expanded && mapExpanded).put("map",route!=null && route.optJSONObject("pickup")!=null && route.optJSONObject("delivery")!=null && expanded && mapExpanded && routeMap.needsPath())); }
+            try { send("get",new JSONObject().put("map_live",expanded && mapExpanded).put("map",route!=null && route.optJSONObject("pickup")!=null && route.optJSONObject("delivery")!=null && expanded && mapExpanded && routeMap.needsPath()).put("known_route_hash",route==null?"":route.optString("route_hash")).put("known_route_version",route==null?0:route.optLong("route_version"))); }
             catch (org.json.JSONException ignored) { }
         }
     }
@@ -433,6 +434,7 @@ final class TransSimpelRoutePanel {
     }
 
     private JSONObject queuedPoint, queuedProposal;
+    private int retriedQuoteRevision=-1;
     private Intent deferredPickerResult;
     private int deferredPickerRequest;
 
@@ -501,6 +503,9 @@ final class TransSimpelRoutePanel {
             if (busy) return;
         }
         if (failure!=null && !"get".equals(action)) notice(failure);
+        if ("quote".equals(action) && failure!=null && active && route!=null && retriedQuoteRevision!=route.optInt("revision")) {
+            retriedQuoteRevision=route.optInt("revision"); quotedRevision=-1; main.postDelayed(poll,1800L); return;
+        }
         if ("propose".equals(action) && reply != null) notice(reply.optString("message","Lokasi diperbarui."));
         if ("trip".equals(action)||"propose".equals(action)) {
             if (active) refresh();
@@ -522,7 +527,7 @@ final class TransSimpelRoutePanel {
             calculateIfReady();
             if (!busy && (route==null || "accepted".equals(route.optString("state"))
                     || "waiting_driver".equals(route.optString("state"))
-                    || ("ordered".equals(route.optString("state")) && !tripEnded()))) main.postDelayed(poll,firstRoute && route!=null ? 250L : route!=null && "accepted".equals(route.optString("state")) ? 2500L : 5000L);
+                    || ("ordered".equals(route.optString("state")) && !tripEnded()))) main.postDelayed(poll,firstRoute && route!=null ? 250L : route!=null && "accepted".equals(route.optString("state")) ? 2500L : route!=null && route.optJSONObject("location_proposal")!=null ? 2000L : 5000L);
         }
     }
 
@@ -617,7 +622,7 @@ final class TransSimpelRoutePanel {
     }
 
     private void advanceTrip() {
-        if (busy || cancellingFood || route==null || !route.optBoolean("driver_has_order")) return;
+        if (busy || cancellingFood || route==null || !route.optBoolean("driver_has_order") || !route.isNull("location_proposal")) return;
         String next=nextStep();
         if (next.isEmpty()) return;
         android.location.Location fix=TripArrivalLocation.verified(lastFix);
@@ -625,7 +630,7 @@ final class TransSimpelRoutePanel {
         PremiumDialogs.builder(activity)
                 .setMessage(stepLabel()+"?").setNegativeButton("Kembali",null)
                 .setPositiveButton("Konfirmasi",(dialog,which)->{
-                    if (busy || !next.equals(nextStep())) return;
+                    if (busy || !next.equals(nextStep()) || !route.isNull("location_proposal")) return;
                     android.location.Location confirmedFix=TripArrivalLocation.verified(lastFix);
                     if (confirmedFix==null && next.startsWith("arriv")) {
                         notice("Tunggu GPS akurat di titik perjalanan.");
