@@ -138,7 +138,7 @@ public final class DriverSimpelPointActivity extends android.app.Activity {
         page.addView(header);
 
         FrameLayout viewport=new FrameLayout(this);
-        mapView=new MapView(this);
+        mapView=new MapView(this, PremiumMapStyle.options(this));
         viewport.addView(mapView,new FrameLayout.LayoutParams(-1,-1));
         selectionShadow=new View(this);
         GradientDrawable oval=new GradientDrawable();

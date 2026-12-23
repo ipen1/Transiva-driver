@@ -39,7 +39,7 @@ final class TripDestinationExtensionController {
         final long pickerVersion=++generation;
         LinearLayout body=new LinearLayout(host);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(host.dp(12),host.dp(8),host.dp(12),host.dp(10));body.setBackgroundColor(DriverThemeTokens.surface(host));
         TextView hint=new TextView(host);hint.setText("Geser peta. Pin tengah menentukan tujuan baru.");hint.setTextSize(13);hint.setTextColor(DriverThemeTokens.textSecondary(host));body.addView(hint);
-        MapView map=new MapView(host){
+        MapView map=new MapView(host, PremiumMapStyle.options(host)){
             @Override public boolean dispatchTouchEvent(android.view.MotionEvent event){
                 if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(event.getAction()!=android.view.MotionEvent.ACTION_UP && event.getAction()!=android.view.MotionEvent.ACTION_CANCEL);
                 return super.dispatchTouchEvent(event);

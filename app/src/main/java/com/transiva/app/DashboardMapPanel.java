@@ -82,7 +82,7 @@ final class DashboardMapPanel {
         this.host = host;
         this.page = page;
         queueScope=new DriverUiScope(host);
-        mapView = new MapView(host);
+        mapView = new MapView(host, PremiumMapStyle.options(host));
         mapView.onCreate(saved == null ? null : saved.getBundle("dashboard_map"));
         page.addView(mapView, 0, new FrameLayout.LayoutParams(-1, -1));
         controls = new FrameLayout(host);

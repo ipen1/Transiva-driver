@@ -193,7 +193,7 @@ final class DriverLocationProposal {
             FrameLayout viewport=new FrameLayout(host);
             viewport.setBackground(DriverNavigationUi.roundRect(DriverThemeTokens.surfaceAlt(host),dp(host,14)));
             viewport.setClipToOutline(true);
-            mapView=new MapView(host){
+            mapView=new MapView(host, PremiumMapStyle.options(host)){
                 @Override public boolean dispatchTouchEvent(MotionEvent event) {
                     if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(
                             event.getAction()!=MotionEvent.ACTION_UP && event.getAction()!=MotionEvent.ACTION_CANCEL);

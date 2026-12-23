@@ -595,7 +595,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
             c.setElevation(0);
         } else c.addView(text("Peta perjalanan", 15, "#0B3A78", true));
         try { MapsInitializer.initialize(getApplicationContext(), MapsInitializer.Renderer.LATEST, null); } catch (Throwable ignored) { TransivaDiagnostics.error(this,"order","NON_FATAL_EXCEPTION",ignored); }
-        mapView = new MapView(this);
+        mapView = new MapView(this, PremiumMapStyle.options(this));
         mapView.onCreate(null);
         final MapView createdMapView=mapView;
         com.google.android.gms.maps.OnMapReadyCallback configure=map -> {
@@ -612,7 +612,6 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
                 googleMap.getUiSettings().setCompassEnabled(true);
                 googleMap.getUiSettings().setZoomControlsEnabled(false);
                 googleMap.getUiSettings().setMapToolbarEnabled(false);
-                googleMap.setBuildingsEnabled(true);
                 googleMap.getUiSettings().setScrollGesturesEnabled(true);
                 googleMap.getUiSettings().setZoomGesturesEnabled(true);
                 googleMap.getUiSettings().setRotateGesturesEnabled(true);

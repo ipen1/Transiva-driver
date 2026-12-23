@@ -89,7 +89,7 @@ final class TransSimpelRouteMap {
     private void showMap() {
         if(!active) return;
         if(mapView!=null){ paintMap(); return; }
-        com.google.android.gms.maps.MapView map=new com.google.android.gms.maps.MapView(activity) {
+        com.google.android.gms.maps.MapView map=new com.google.android.gms.maps.MapView(activity, PremiumMapStyle.options(activity)) {
             @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
                 int action = event.getActionMasked();
                 if (getParent()!=null) {

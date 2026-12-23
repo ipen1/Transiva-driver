@@ -80,7 +80,7 @@ public class DriverLocationActivity extends FragmentActivity implements OnMapRea
         mapHostId = View.generateViewId();
         setContentView(buildScreen());
 
-        SupportMapFragment fragment = SupportMapFragment.newInstance();
+        SupportMapFragment fragment = SupportMapFragment.newInstance(PremiumMapStyle.options(this));
         getSupportFragmentManager().beginTransaction().replace(mapHostId, fragment).commitNow();
         fragment.getMapAsync(this);
     }
@@ -201,7 +201,7 @@ public class DriverLocationActivity extends FragmentActivity implements OnMapRea
     private void renderDrivers(JSONArray drivers) {
         if (map == null) return;
         String selected=selectedDriver==null?"":selectedDriver.optString("username","");
-        boolean found=false;map.clear();
+        boolean found=false;PremiumBuildingTiles.forget(map);map.clear();DriverGoogleMapStyle.apply(this,map);
         if (drivers == null) {hideDriverCard();return;}
         for (int i=0;i<drivers.length();i++) {
             JSONObject d=drivers.optJSONObject(i); if(d==null) continue;

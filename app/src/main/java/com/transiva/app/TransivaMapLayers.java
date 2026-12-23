@@ -12,7 +12,6 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 
 import com.google.android.gms.maps.GoogleMap;
-import com.google.android.gms.maps.model.MapStyleOptions;
 
 final class TransivaMapLayers {
     private static final String GLOBAL_CHAT = "transiva_map_global_chat";
@@ -30,7 +29,7 @@ final class TransivaMapLayers {
         Context context = host.getContext();
         SharedPreferences preferences = context.getSharedPreferences("transiva_map_layers", Context.MODE_PRIVATE);
         boolean dark = DriverThemeTokens.isDark(context);
-        boolean satellite = preferences.getBoolean("satellite", defaultSatellite);
+        boolean satellite = preferences.getBoolean("satellite", false);
         apply(context, map, dark, satellite);
 
         View existing = host.findViewWithTag(BUTTON);
@@ -45,16 +44,38 @@ final class TransivaMapLayers {
         FrameLayout.LayoutParams params = controlsLayout(context);
         params.topMargin = dp(context, 10);
         host.addView(button, params);
+        PremiumBuildingTiles.installAttribution(host, map);
         map.setOnPoiClickListener(place -> {
             if (place.name != null && !place.name.trim().isEmpty()) {
                 android.widget.Toast.makeText(context, place.name, android.widget.Toast.LENGTH_SHORT).show();
             }
+        });
+        button.setOnLongClickListener(v -> {
+            boolean cloud = PremiumMapStyle.cloud(context);
+            String[] items = cloud
+                    ? new String[]{"Standar Premium", "Satelit"}
+                    : new String[]{"Standar Premium (2D)", "Bangunan 3D", "Satelit"};
+            int checked = map.getMapType() == GoogleMap.MAP_TYPE_HYBRID ? items.length - 1
+                    : (!cloud && PremiumMapStyle.buildings3d(context) ? 1 : 0);
+            new android.app.AlertDialog.Builder(context).setTitle("Tampilan peta")
+                    .setSingleChoiceItems(items, checked, (dialog, which) -> {
+                        dialog.dismiss();
+                        boolean next = which == items.length - 1;
+                        if (!cloud && !next) PremiumMapStyle.setBuildings3d(context, which == 1);
+                        apply(context, map, DriverThemeTokens.isDark(context), next);
+                        preferences.edit().putBoolean("satellite", next).apply();
+                        describe(button, next);
+                        PremiumBuildingTiles.installAttribution(host, map);
+                        if (onLayerChanged != null) onLayerChanged.run();
+                    }).setNegativeButton("Tutup", null).show();
+            return true;
         });
         button.setOnClickListener(v -> {
             boolean next = map.getMapType() != GoogleMap.MAP_TYPE_HYBRID;
             apply(context, map, DriverThemeTokens.isDark(context), next);
             preferences.edit().putBoolean("satellite", next).apply();
             describe(button, next);
+            PremiumBuildingTiles.installAttribution(host, map);
             if(onLayerChanged!=null)onLayerChanged.run();
         });
     }
@@ -130,9 +151,7 @@ final class TransivaMapLayers {
         int target=satellite?GoogleMap.MAP_TYPE_HYBRID:GoogleMap.MAP_TYPE_NORMAL;
         // Tile style only. Do not reset camera or remove polylines.
         if(map.getMapType()!=target)map.setMapType(target);
-        if (!satellite) {
-            map.setMapStyle(dark ? MapStyleOptions.loadRawResourceStyle(context, R.raw.google_map_dark) : null);
-        }
+        PremiumMapStyle.apply(context, map, dark);
     }
 
     static void useDashboardStyle(FrameLayout host, int top) {
@@ -187,7 +206,7 @@ final class TransivaMapLayers {
 
     private static void describe(ImageButton button, boolean satellite) {
         button.setSelected(satellite);
-        String label = satellite ? "Tampilkan peta standar" : "Tampilkan peta satelit";
+        String label = satellite ? "Tampilkan peta standar; tahan untuk pilihan" : "Tampilkan peta satelit; tahan untuk pilihan";
         button.setContentDescription(label);
         if (android.os.Build.VERSION.SDK_INT >= 26) button.setTooltipText(label);
     }
