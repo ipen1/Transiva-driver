@@ -1,19 +1,10 @@
 [
   {
     "featureType": "all",
-    "elementType": "geometry",
-    "stylers": [
-      {
-        "color": "#EDF3EE"
-      }
-    ]
-  },
-  {
-    "featureType": "all",
     "elementType": "labels.text.fill",
     "stylers": [
       {
-        "color": "#526579"
+        "color": "#465968"
       }
     ]
   },
@@ -22,25 +13,34 @@
     "elementType": "labels.text.stroke",
     "stylers": [
       {
-        "color": "#F9FCFA"
+        "color": "#F8FBF9"
+      }
+    ]
+  },
+  {
+    "featureType": "landscape",
+    "elementType": "geometry.fill",
+    "stylers": [
+      {
+        "color": "#DFEBDF"
       }
     ]
   },
   {
     "featureType": "landscape.natural",
-    "elementType": "geometry",
+    "elementType": "geometry.fill",
     "stylers": [
       {
-        "color": "#E5EEE5"
+        "color": "#DFEBDF"
       }
     ]
   },
   {
     "featureType": "landscape.natural.landcover",
-    "elementType": "geometry",
+    "elementType": "geometry.fill",
     "stylers": [
       {
-        "color": "#D1DFD6"
+        "color": "#D6E5D6"
       }
     ]
   },
@@ -49,7 +49,7 @@
     "elementType": "geometry.fill",
     "stylers": [
       {
-        "color": "#C4D0C9"
+        "color": "#BBC6C1"
       }
     ]
   },
@@ -58,7 +58,7 @@
     "elementType": "geometry.stroke",
     "stylers": [
       {
-        "color": "#CCD6D1"
+        "color": "#AAB8B2"
       }
     ]
   },
@@ -67,25 +67,25 @@
     "elementType": "geometry.stroke",
     "stylers": [
       {
-        "color": "#CCD6D1"
+        "color": "#AAB8B2"
       }
     ]
   },
   {
     "featureType": "poi",
-    "elementType": "geometry",
+    "elementType": "geometry.fill",
     "stylers": [
       {
-        "color": "#E5EEE5"
+        "color": "#DFEBDF"
       }
     ]
   },
   {
     "featureType": "poi.park",
-    "elementType": "geometry",
+    "elementType": "geometry.fill",
     "stylers": [
       {
-        "color": "#B8D8BA"
+        "color": "#B5D5B2"
       }
     ]
   },
@@ -103,7 +103,7 @@
     "elementType": "geometry.stroke",
     "stylers": [
       {
-        "color": "#C3CDD1"
+        "color": "#AAB7BD"
       }
     ]
   },
@@ -121,7 +121,7 @@
     "elementType": "geometry.fill",
     "stylers": [
       {
-        "color": "#E2D0A8"
+        "color": "#F0E0B9"
       }
     ]
   },
@@ -139,7 +139,7 @@
     "elementType": "geometry.fill",
     "stylers": [
       {
-        "color": "#A9D5E4"
+        "color": "#A4D6E7"
       }
     ]
   },
@@ -148,7 +148,7 @@
     "elementType": "labels.text.fill",
     "stylers": [
       {
-        "color": "#426175"
+        "color": "#465968"
       }
     ]
   },
@@ -157,16 +157,7 @@
     "elementType": "geometry",
     "stylers": [
       {
-        "color": "#B9CAD4"
-      }
-    ]
-  },
-  {
-    "featureType": "poi.business",
-    "elementType": "labels",
-    "stylers": [
-      {
-        "visibility": "on"
+        "color": "#BCCBD3"
       }
     ]
   },
@@ -181,6 +172,15 @@
   },
   {
     "featureType": "poi",
+    "elementType": "labels",
+    "stylers": [
+      {
+        "visibility": "on"
+      }
+    ]
+  },
+  {
+    "featureType": "poi.business",
     "elementType": "labels",
     "stylers": [
       {
