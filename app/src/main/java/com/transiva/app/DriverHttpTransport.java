@@ -38,6 +38,26 @@ public final class DriverHttpTransport {
         return connection;
     }
 
+    /** Public building tiles must never attach bearer tokens or device identity,
+     * even for the optional first-party tile endpoint. No redirects to other hosts. */
+    static HttpURLConnection openPublicMapTile(String address) throws IOException {
+        URL url = new URL(address);
+        String host = url.getHost();
+        String path = url.getPath();
+        boolean allowed = ("tiles.openfreemap.org".equalsIgnoreCase(host)
+                && path.startsWith("/planet/latest/"))
+                || ("transiva.my.id".equalsIgnoreCase(host)
+                && path.startsWith("/server/premium_building_tiles/"));
+        if (!"https".equalsIgnoreCase(url.getProtocol()) || !allowed
+                || url.getUserInfo() != null || (url.getPort() != -1 && url.getPort() != 443)) {
+            throw new IOException("Unapproved public map tile URL");
+        }
+        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        applyDefaults(connection);
+        connection.setInstanceFollowRedirects(false);
+        return connection;
+    }
+
     private static void applyDefaults(HttpURLConnection connection) {
         connection.setConnectTimeout(DEFAULT_CONNECT_TIMEOUT_MS);
         connection.setReadTimeout(DEFAULT_READ_TIMEOUT_MS);

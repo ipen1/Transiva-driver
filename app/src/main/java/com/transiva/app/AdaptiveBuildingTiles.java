@@ -12,7 +12,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.PushbackInputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPInputStream;
@@ -69,7 +68,7 @@ final class AdaptiveBuildingTiles implements TileProvider {
             if(!NETWORK.tryAcquire(1000,TimeUnit.MILLISECONDS))return stale;
             HttpURLConnection connection=null;
             try {
-                connection=(HttpURLConnection)new URL(ROOT+key+".pbf").openConnection();
+                connection=DriverHttpTransport.openPublicMapTile(ROOT+key+".pbf");
                 connection.setConnectTimeout(3000);connection.setReadTimeout(3500);
                 connection.setInstanceFollowRedirects(false);
                 connection.setRequestProperty("User-Agent","Transiva/SmartMaps-V6");

@@ -9,7 +9,6 @@ import com.google.android.gms.maps.model.TileProvider;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.WeakHashMap;
 
 /** Optional independently sourced, transparent footprints. Google SDK requests
@@ -110,10 +109,11 @@ final class PremiumBuildingTiles {
         try {
             acquired=REQUESTS.tryAcquire(3000,java.util.concurrent.TimeUnit.MILLISECONDS);
             if(!acquired) return null; // transient busy: allow SDK retry
-            connection=(HttpURLConnection)new URL(ROOT+(dark?"dark":"light")+"/"+z+"/"+x+"/"+y+".png").openConnection();
+            connection=DriverHttpTransport.openPublicMapTile(ROOT+(dark?"dark":"light")+"/"+z+"/"+x+"/"+y+".png");
             connection.setConnectTimeout(2500);
             connection.setReadTimeout(3500);
             connection.setInstanceFollowRedirects(false);
+            connection.setRequestProperty("Accept","image/png");
             int status=connection.getResponseCode();
             if(status==404 || status==204) return TileProvider.NO_TILE;
             if(status!=200) return null;
