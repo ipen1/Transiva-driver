@@ -108,6 +108,7 @@ public final class DriverSimpelPointActivity extends android.app.Activity {
                 usePoint.setAlpha(.55f);
             });
             map.setOnCameraIdleListener(()->{
+                PremiumMapStyle.cameraIdle(this,map,DriverThemeTokens.isDark(this));
                 cameraMoving=false;
                 updateSelection(map.getCameraPosition().target);
             });
@@ -506,6 +507,7 @@ public final class DriverSimpelPointActivity extends android.app.Activity {
         main.removeCallbacksAndMessages(null);
         geocoder.shutdownNow();
         routeNetwork.close();
+        PremiumBuildingTiles.forget(googleMap);
         mapView.onDestroy();
         super.onDestroy();
     }

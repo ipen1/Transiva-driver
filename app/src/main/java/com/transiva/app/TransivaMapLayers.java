@@ -29,7 +29,7 @@ final class TransivaMapLayers {
         Context context = host.getContext();
         SharedPreferences preferences = context.getSharedPreferences("transiva_map_layers", Context.MODE_PRIVATE);
         boolean dark = DriverThemeTokens.isDark(context);
-        boolean satellite = preferences.getBoolean("satellite", false);
+        boolean satellite = preferences.getBoolean("satellite_v51", false);
         apply(context, map, dark, satellite);
 
         View existing = host.findViewWithTag(BUTTON);
@@ -45,6 +45,8 @@ final class TransivaMapLayers {
         params.topMargin = dp(context, 10);
         host.addView(button, params);
         PremiumBuildingTiles.installAttribution(host, map);
+        // Screens with their own camera-idle callbacks call cameraIdle inside those callbacks.
+        map.setOnCameraIdleListener(()->PremiumMapStyle.cameraIdle(context,map,DriverThemeTokens.isDark(context)));
         map.setOnPoiClickListener(place -> {
             if (place.name != null && !place.name.trim().isEmpty()) {
                 android.widget.Toast.makeText(context, place.name, android.widget.Toast.LENGTH_SHORT).show();
@@ -54,26 +56,30 @@ final class TransivaMapLayers {
             boolean cloud = PremiumMapStyle.cloud(context);
             String[] items = cloud
                     ? new String[]{"Standar Premium", "Satelit"}
-                    : new String[]{"Standar Premium (2D)", "Bangunan 3D", "Satelit"};
+                    : new String[]{"Bangunan 3D (Default)", "Standar Premium (2D)", "Satelit"};
             int checked = map.getMapType() == GoogleMap.MAP_TYPE_HYBRID ? items.length - 1
-                    : (!cloud && PremiumMapStyle.buildings3d(context) ? 1 : 0);
+                    : (!cloud && !PremiumMapStyle.buildings3d(context) ? 1 : 0);
             new android.app.AlertDialog.Builder(context).setTitle("Tampilan peta")
                     .setSingleChoiceItems(items, checked, (dialog, which) -> {
                         dialog.dismiss();
                         boolean next = which == items.length - 1;
-                        if (!cloud && !next) PremiumMapStyle.setBuildings3d(context, which == 1);
+                        if (!cloud && !next) PremiumMapStyle.setBuildings3d(context, which == 0);
                         apply(context, map, DriverThemeTokens.isDark(context), next);
-                        preferences.edit().putBoolean("satellite", next).apply();
+                        preferences.edit().putBoolean("satellite_v51", next).apply();
                         describe(button, next);
                         PremiumBuildingTiles.installAttribution(host, map);
                         if (onLayerChanged != null) onLayerChanged.run();
+                    }).setNeutralButton(PremiumBuildingTiles.adaptiveEnabled(context) ? "Detail: ON" : "Detail: OFF", (dialog, which) -> {
+                        PremiumBuildingTiles.toggleAdaptive(context);
+                        apply(context,map,DriverThemeTokens.isDark(context),map.getMapType()==GoogleMap.MAP_TYPE_HYBRID);
+                        PremiumBuildingTiles.installAttribution(host,map);
                     }).setNegativeButton("Tutup", null).show();
             return true;
         });
         button.setOnClickListener(v -> {
             boolean next = map.getMapType() != GoogleMap.MAP_TYPE_HYBRID;
             apply(context, map, DriverThemeTokens.isDark(context), next);
-            preferences.edit().putBoolean("satellite", next).apply();
+            preferences.edit().putBoolean("satellite_v51", next).apply();
             describe(button, next);
             PremiumBuildingTiles.installAttribution(host, map);
             if(onLayerChanged!=null)onLayerChanged.run();
@@ -157,6 +163,7 @@ final class TransivaMapLayers {
     static void useDashboardStyle(FrameLayout host, int top) {
         dashboardButton(host, BUTTON, R.drawable.ic_map_layers, top);
         dashboardButton(host, GLOBAL_CHAT, R.drawable.ic_food_chat, top + dp(host.getContext(), 54));
+        PremiumBuildingTiles.positionAttribution(host);
     }
 
     private static void dashboardButton(FrameLayout host, String tag, int icon, int top) {
@@ -175,6 +182,7 @@ final class TransivaMapLayers {
         int end = dp(host.getContext(), 10);
         place(button, top, end);
         place(host.findViewWithTag(GLOBAL_CHAT), top + dp(host.getContext(), 52), end);
+        PremiumBuildingTiles.positionAttribution(host);
     }
 
     static void moveAboveDock(FrameLayout host, int minTop, int bottom) {
@@ -193,6 +201,7 @@ final class TransivaMapLayers {
             place(host.findViewWithTag(BUTTON), Math.max(0, followTop), end + size * 2);
             place(host.findViewWithTag(GLOBAL_CHAT), Math.max(0, followTop), end + size);
         }
+        PremiumBuildingTiles.positionAttribution(host);
     }
 
     private static void place(View button, int top, int end) {

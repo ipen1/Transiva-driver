@@ -611,6 +611,7 @@ final class DashboardMapPanel {
         destroyed = true;
         if (pulse != null) pulse.cancel();
         pins.clear();
+        PremiumBuildingTiles.forget(map);
         map = null;
         mapView.onDestroy();
     }

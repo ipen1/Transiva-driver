@@ -72,6 +72,7 @@ final class TransSimpelRouteMap {
 
     void removeMap() {
         if(mapView==null)return;
+        PremiumBuildingTiles.forget(googleMap);
         lifecycle.destroy();
         lifecycle=null;
         view.removeView(mapView);

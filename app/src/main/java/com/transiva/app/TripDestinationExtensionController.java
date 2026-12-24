@@ -80,6 +80,7 @@ final class TripDestinationExtensionController {
             g.getUiSettings().setMapToolbarEnabled(false);
             g.setOnCameraMoveStartedListener(reason->{selectionVersion++;host.mainHandler.removeCallbacks(lookup);chosen[0]=null;address.setText("");location.setText("Geser peta untuk menentukan tujuan…");});
             g.setOnCameraIdleListener(()->{
+                PremiumMapStyle.cameraIdle(host,g,DriverThemeTokens.isDark(host));
                 final LatLng point=g.getCameraPosition().target;chosen[0]=point;
                 if(preset[0]!=null && Math.abs(point.latitude-preset[0].latitude)<0.00001 && Math.abs(point.longitude-preset[0].longitude)<0.00001){preset[0]=null;address.setText(host.pickupAddress());location.setText("Pulang ke titik jemput awal");return;}
                 preset[0]=null;location.setText("Mencari alamat titik pilihan…");

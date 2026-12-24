@@ -254,5 +254,5 @@ public class DriverLocationActivity extends FragmentActivity implements OnMapRea
     private TextView text(String value,float size,String color,boolean bold){ TextView t=new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(Color.parseColor(color)); if(bold)t.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD); return t; }
     private int dp(int v){ return Math.round(v*getResources().getDisplayMetrics().density); }
     private void toast(String s){ Toast.makeText(this,s,Toast.LENGTH_SHORT).show(); }
-    @Override protected void onDestroy(){if(uiScope!=null)uiScope.close();super.onDestroy();}
+    @Override protected void onDestroy(){PremiumBuildingTiles.forget(map);if(uiScope!=null)uiScope.close();super.onDestroy();}
 }

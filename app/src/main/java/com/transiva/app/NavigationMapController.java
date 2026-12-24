@@ -58,7 +58,7 @@ public final class NavigationMapController {
             MapLibre.getInstance(activity.getApplicationContext());
             MapLibreMapOptions options = MapLibreMapOptions.createFromAttributes(activity)
                     .compassEnabled(false)
-                    .attributionEnabled(false)
+                    .attributionEnabled(true)
                     .logoEnabled(false)
                     .rotateGesturesEnabled(true)
                     .tiltGesturesEnabled(true)
@@ -80,7 +80,7 @@ public final class NavigationMapController {
                     m.getUiSettings().setTiltGesturesEnabled(true);
                     m.getUiSettings().setZoomGesturesEnabled(true);
                     m.getUiSettings().setScrollGesturesEnabled(true);
-                    m.getUiSettings().setAttributionEnabled(false);
+                    m.getUiSettings().setAttributionEnabled(true);
                     m.getUiSettings().setLogoEnabled(false);
                     if (secondaryPending) {
                         secondaryPending=false;

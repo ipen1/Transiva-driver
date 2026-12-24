@@ -251,7 +251,7 @@ final class DriverLocationProposal {
             dialog.setOnDismissListener(ignored->{
                 cancelGps();
                 cancelAddressLookup();
-                mapView.onPause();mapView.onStop();mapView.onDestroy();
+                PremiumBuildingTiles.forget(map);mapView.onPause();mapView.onStop();mapView.onDestroy();
                 map=null;
             });
             dialog.show();
@@ -283,6 +283,7 @@ final class DriverLocationProposal {
                 controls();
             });
             map.setOnCameraIdleListener(() -> {
+                PremiumMapStyle.cameraIdle(host,map,DriverThemeTokens.isDark(host));
                 cameraMoving = false;
                 if (!busy) lookupAddress(map.getCameraPosition().target);
                 controls();
