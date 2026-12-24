@@ -20,6 +20,7 @@ public final class StableRouteEngine {
         public final double distanceMeters,durationSeconds;
         public final String summary;
         public boolean comfortableRoads;
+        private boolean routePreferenceKnown;
         public int roadPolicy;
         public String etaSource="road_model";
         public String syncToken=""; public boolean localVerified,localRetryPending;
@@ -83,7 +84,7 @@ public final class StableRouteEngine {
         List<Result> routes=parseRoutes(response);
         for(Result route:routes){
             route.roadPolicy=meta.optInt("schema_version",1);
-            route.comfortableRoads="avoid_unpaved".equals(meta.optString("road_preference"));
+            if(!route.routePreferenceKnown)route.comfortableRoads="avoid_unpaved".equals(meta.optString("road_preference"));
             if(meta.optBoolean("routing_fallback")||route.roadPolicy<42)route.etaSource=meta.optString("eta_source","road_model");
             if(!route.localVerified&&meta.optBoolean("routing_fallback"))route.localRetryPending=meta.optBoolean("local_retry_pending");
         }
@@ -126,7 +127,7 @@ public final class StableRouteEngine {
             double distance=r.optDouble("distance",Double.NaN),duration=r.optDouble("duration",Double.NaN);
             if(!Double.isFinite(distance)||!Double.isFinite(duration)||distance<0||duration<0)throw new IOException("Invalid route metrics");
             JSONArray legs=r.optJSONArray("legs");String summary="";if(legs!=null&&legs.optJSONObject(0)!=null)summary=legs.optJSONObject(0).optString("summary","");
-            Result result=new Result(points,distance,duration,parseManeuvers(r),summary);result.syncToken=r.optString("transiva_sync_token","");JSONObject rm=r.optJSONObject("transiva_route_metadata");JSONArray ids=rm==null?null:rm.optJSONArray("connector_ids");result.localVerified=ids!=null&&ids.length()>0;if(rm!=null){result.localRetryPending=rm.optBoolean("local_retry_pending");result.etaSource=rm.optString("eta_source","road_model");}results.add(result);
+            Result result=new Result(points,distance,duration,parseManeuvers(r),summary);result.syncToken=r.optString("transiva_sync_token","");JSONObject rm=r.optJSONObject("transiva_route_metadata");JSONArray ids=rm==null?null:rm.optJSONArray("connector_ids");result.localVerified=ids!=null&&ids.length()>0;if(rm!=null){result.routePreferenceKnown=rm.has("paved_preference");result.comfortableRoads=rm.optBoolean("paved_preference");result.localRetryPending=rm.optBoolean("local_retry_pending");result.etaSource=rm.optString("eta_source","road_model");}results.add(result);
         }
         if(results.isEmpty())throw new IOException("No route returned");return results;
     }
