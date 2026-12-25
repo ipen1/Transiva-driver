@@ -91,12 +91,15 @@ public final class StableRouteEngine {
         }
         return new RouteSet(routes,p,used,!p.equals(used));
     }
+    static final class RouteConfirmHttpException extends java.io.IOException {
+        final int status;RouteConfirmHttpException(int status){super("Route sync HTTP "+status);this.status=status;}
+    }
     static void confirm(DriverSessionOwner owner,String token)throws Exception{
         if(token==null||!token.matches("[a-f0-9]{64}"))return;
         HttpURLConnection c=com.transiva.app.driver.data.DriverConnectionRepository.open(DriverApiConfig.endpoint("driver_route_confirm.php"));
         try{c.setRequestMethod("POST");c.setConnectTimeout(3000);c.setReadTimeout(5000);c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");owner.pin(c);
             try(OutputStream out=c.getOutputStream()){out.write(new JSONObject().put("token",token).toString().getBytes(StandardCharsets.UTF_8));}
-            int status=c.getResponseCode();owner.check();if(status<200||status>=300)throw new java.io.IOException("Route sync HTTP "+status);
+            int status=c.getResponseCode();owner.check();if(status<200||status>=300)throw new RouteConfirmHttpException(status);
         }finally{owner.release(c);c.disconnect();}
     }
     private static String query(double a,double b,double x,double y){return String.format(Locale.US,"?from_lat=%.7f&from_lng=%.7f&to_lat=%.7f&to_lng=%.7f",a,b,x,y);}

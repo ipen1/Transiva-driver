@@ -51,7 +51,14 @@ public final class NavigationRouteCoordinator implements AutoCloseable {
     public void confirm(StableRouteEngine.Result result){
         if(!valid()||result==null||result.syncToken.isEmpty())return;
         final String token=result.syncToken;final String target=callback.currentTargetKey();final long generation=activeGeneration;
-        try{sync.execute(()->{if(closed||!initialOwner.current()||!target.equals(activeKey)||!gate.accepts(generation,target))return;try{StableRouteEngine.confirm(initialOwner,token);}catch(Exception ignored){}});}catch(RejectedExecutionException ignored){}
+        try{sync.execute(()->{if(closed||!initialOwner.current()||!target.equals(activeKey)||!gate.accepts(generation,target))return;for(int attempt=0;attempt<2;attempt++){
+            if(closed||!initialOwner.current()||!target.equals(activeKey)||!gate.accepts(generation,target))return;
+            try{StableRouteEngine.confirm(initialOwner,token);return;}
+            catch(StableRouteEngine.RouteConfirmHttpException error){if(error.status<500)return;}
+            catch(java.io.IOException error){if(error instanceof javax.net.ssl.SSLException||Thread.currentThread().isInterrupted())return;}
+            catch(Exception ignored){return;}
+            if(attempt==0)try{Thread.sleep(700);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();return;}
+        }});}catch(RejectedExecutionException ignored){}
     }
     private void cancelCurrent(){if(requestOwner!=null)requestOwner.close();if(future!=null)future.cancel(true);io.purge();}
     public void invalidate(){gate.invalidate();activeKey="";sync.getQueue().clear();cancelCurrent();busy=false;}
