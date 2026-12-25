@@ -10,7 +10,7 @@ import java.util.*;
 final class TripLiveRouteController implements AutoCloseable {
     private final DriverTripActivityLayer2 host;private final NavigationRouteCoordinator requests;
     private final NavigationRecoveryPolicy recovery=new NavigationRecoveryPolicy();private final NavigationDeviationDetector deviation=new NavigationDeviationDetector();
-    private final NavigationRefreshPolicy refresh=new NavigationRefreshPolicy();private final NavigationEtaEstimator eta=new NavigationEtaEstimator();
+    private final LocalRouteRecoveryGate localRecovery=new LocalRouteRecoveryGate();private final NavigationRefreshPolicy refresh=new NavigationRefreshPolicy();private final NavigationEtaEstimator eta=new NavigationEtaEstimator();
     private final Handler main=new Handler(Looper.getMainLooper());
     private final List<double[]> shape=new ArrayList<>();private final List<Double> lengths=new ArrayList<>();
     private StableRouteEngine.Result route;private NavigationTargetPolicy.Target target;private Location last;
@@ -25,8 +25,8 @@ final class TripLiveRouteController implements AutoCloseable {
         public void ready(long generation,StableRouteEngine.RouteSet set){
             if(last!=null&&NavigationGeometry.meters(originLat,originLng,last.getLatitude(),last.getLongitude())>40&&NavigationGeometry.distanceTo(set.routes.get(0).latLngPoints,last.getLatitude(),last.getLongitude())>Math.max(30,Math.min(60,last.hasAccuracy()?last.getAccuracy()*1.5:50))){recovery.failed(SystemClock.elapsedRealtime());evaluation=false;render();return;}
             long now=SystemClock.elapsedRealtime();refresh.evaluated(now,host.lastDriverLat,host.lastDriverLng);recovery.reset();
-            if(evaluation&&route!=null){NavigationProgress p=NavigationProgress.remaining(route,prior,total);evaluation=false;if(!refresh.betterRoute(now,route,p.seconds,set.routes.get(0))){render();return;}}
-            evaluation=false;route=set.routes.get(0);used=set.usedProfile;eta.reset();deviation.routeChanged();suspect=false;prior=Double.NaN;install();requests.confirm(route);render();if(!host.overviewMapApplied){host.fitNativeOverview();host.overviewMapApplied=true;}
+            if(evaluation&&route!=null){NavigationProgress p=NavigationProgress.remaining(route,prior,total);evaluation=false;if(!refresh.betterRoute(now,route,p.seconds,p.meters,set.routes.get(0))){render();return;}}
+            evaluation=false;route=set.routes.get(0);localRecovery.observe(key,route.localRetryPending&&!route.localVerified,now);used=set.usedProfile;eta.reset();deviation.routeChanged();suspect=false;prior=Double.NaN;install();requests.confirm(route);render();if(!host.overviewMapApplied){host.fitNativeOverview();host.overviewMapApplied=true;}
         }
         public void failed(Exception e){recovery.failed(SystemClock.elapsedRealtime());evaluation=false;render();}
     });}
@@ -34,7 +34,10 @@ final class TripLiveRouteController implements AutoCloseable {
     private NavigationTargetPolicy.Target currentTarget(){return NavigationTargetPolicy.resolve(host.order,host.routeTargetMode(),Double.NaN,Double.NaN);}
     private String currentKey(){return currentTarget().key(host.order)+"|"+profile();}
     void active(boolean value){if(closed)return;active=value;main.removeCallbacks(tick);if(!value){requests.invalidate();if(evaluation)recovery.reset();evaluation=false;}else main.post(tick);}
-    private final Runnable tick=new Runnable(){public void run(){if(closed||!active||!requests.valid())return;if(recovery.due(SystemClock.elapsedRealtime())&&!requests.busy())request(true);render();main.postDelayed(this,1000);}};
+    private final Runnable tick=new Runnable(){public void run(){if(closed||!active||!requests.valid())return;long now=SystemClock.elapsedRealtime();
+            if(recovery.due(now)&&!requests.busy())request(true);
+            else if(route!=null&&freshFix(now)&&localRecovery.take(currentKey(),now,!requests.busy()&&!recovery.needed()&&!suspect&&refresh.manualRemaining(now)==0)){evaluation=true;request(true);}
+            render();main.postDelayed(this,1000);}};
     void fix(Location raw){
         if(closed||raw==null)return;
         long now=SystemClock.elapsedRealtime();boolean reacquire=fixAt>0&&(now<fixAt||now-fixAt>12000);

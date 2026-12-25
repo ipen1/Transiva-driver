@@ -17,5 +17,13 @@ final class NavigationRefreshPolicy {
         if(!oldRoute.comfortableRoads&&candidate.comfortableRoads&&now>=manualUntil&&candidate.durationSeconds<=remainingSeconds*1.35+120)return true;
         return better(now,remainingSeconds,candidate.durationSeconds);
     }
+    boolean betterRoute(long now,StableRouteEngine.Result oldRoute,double remainingSeconds,double remainingMeters,StableRouteEngine.Result candidate){
+        if(now>=manualUntil&&oldRoute.localRetryPending&&!oldRoute.localVerified&&candidate.localVerified
+                &&Double.isFinite(remainingMeters)&&remainingMeters>0
+                &&remainingMeters-candidate.distanceMeters>=Math.max(100.,remainingMeters*.20)
+                &&Double.isFinite(remainingSeconds)&&remainingSeconds>0
+                &&candidate.durationSeconds<=remainingSeconds+Math.min(20.,Math.max(5.,remainingSeconds*.15)))return true;
+        return betterRoute(now,oldRoute,remainingSeconds,candidate);
+    }
     boolean better(long now,double oldSeconds,double newSeconds){return now>=manualUntil&&Double.isFinite(oldSeconds)&&Double.isFinite(newSeconds)&&oldSeconds>0&&oldSeconds-newSeconds>=Math.max(60,oldSeconds*.15);}
 }

@@ -13,6 +13,7 @@ final class NavigationLiveRouteController implements AutoCloseable {
     private final NavigationRefreshPolicy refresh=new NavigationRefreshPolicy();
     private final NavigationOrderSync orderSync;
     private boolean evaluation;
+    private final LocalRouteRecoveryGate localRecovery=new LocalRouteRecoveryGate();
     private final NavigationRecoveryPolicy recovery=new NavigationRecoveryPolicy();
     private boolean running,restoring,serviceReady,everResumed,restoredOnly;
     private final NavigationEtaEstimator etaEstimator=new NavigationEtaEstimator();
@@ -43,7 +44,10 @@ final class NavigationLiveRouteController implements AutoCloseable {
     private String restoredId="";
     private android.net.ConnectivityManager.NetworkCallback network;
     private final android.os.Handler retryMain=new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable retry= new Runnable(){public void run(){if(closed||!running)return;if(NavigationSessionStore.stopped){host.finish();return;}checkGuidance();if(coordinator.valid()&&!coordinator.busy()&&recovery.due(SystemClock.elapsedRealtime()))request(true);retryMain.postDelayed(this,1000);}};
+    private final Runnable retry= new Runnable(){public void run(){if(closed||!running)return;if(NavigationSessionStore.stopped){host.finish();return;}checkGuidance();long now=SystemClock.elapsedRealtime();
+        if(coordinator.valid()&&!coordinator.busy()&&recovery.due(now))request(true);
+        else if(current!=null&&host.lastFixRealtimeMs>0&&now-host.lastFixRealtimeMs<=12000
+                &&localRecovery.take(key(),now,coordinator.valid()&&!coordinator.busy()&&!recovery.needed()&&!suspect&&refresh.manualRemaining(now)==0)){evaluation=true;request(true);}retryMain.postDelayed(this,1000);}};
     private final NavigationDeviationDetector deviation=new NavigationDeviationDetector();
     private final NavigationVoiceController voice;
     private final NavigationOptionsController options;
@@ -68,7 +72,7 @@ final class NavigationLiveRouteController implements AutoCloseable {
                     evaluation=false;double length; synchronized(host.routePoints){length=host.routeCumulativeMeters.isEmpty()?0:host.routeCumulativeMeters.get(host.routeCumulativeMeters.size()-1);}
                     NavigationProgress remaining=NavigationProgress.remaining(current,host.lastMatchedProgressMeters,length);
                     recovery.reset();failed=false;
-                    if(!refresh.betterRoute(now,current,remaining.seconds,result.routes.get(0))){mapReady();return;}
+                    if(!refresh.betterRoute(now,current,remaining.seconds,remaining.meters,result.routes.get(0))){mapReady();return;}
                 }
                 evaluation=false;routeGeneration=generation;restoredOnly=false;available=result;availableLat=originLat;availableLng=originLng;failed=false;apply(0);
                 mapReady();
@@ -159,7 +163,7 @@ final class NavigationLiveRouteController implements AutoCloseable {
     }
     private void apply(int index){
         if(closed||available==null||index<0||index>=available.routes.size())return;
-        if(!restoring)restoredId=java.util.UUID.randomUUID().toString();selected=index;current=available.routes.get(index);reacquiring=restoring;recovery.reset();etaEstimator.reset();suspect=false;deviation.routeChanged();
+        if(!restoring)restoredId=java.util.UUID.randomUUID().toString();selected=index;current=available.routes.get(index);localRecovery.observe(key(),current.localRetryPending&&!current.localVerified,SystemClock.elapsedRealtime());reacquiring=restoring;recovery.reset();etaEstimator.reset();suspect=false;deviation.routeChanged();
         try{host.pendingRouteGeoJson=host.routeGeoJson(current.pointsJson());}catch(Exception e){NavigationDiagnostics.error(host,"NAV_GEOMETRY_FAILED",e);return;}host.setRoutePoints(current.latLngPoints);host.routeManeuvers=current.maneuvers;host.instructionController.setTarget(host.targetMode,host.targetLat(),host.targetLng());
         host.pendingRouteKm=current.distanceMeters/1000;host.pendingRouteSeconds=current.durationSeconds;host.lastRouteSuccessAt=System.currentTimeMillis();host.routeFailureCount=0;
         host.lastRenderedRouteIndex=-1;host.lastRenderedRouteProgressMeters=Double.NaN;
