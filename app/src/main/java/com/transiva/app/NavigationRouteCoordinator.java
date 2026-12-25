@@ -22,13 +22,14 @@ public final class NavigationRouteCoordinator implements AutoCloseable {
     private DriverSessionOwner requestOwner;
     private volatile boolean busy,closed;
     private volatile String activeKey="";
+    private volatile long activeGeneration;
     public NavigationRouteCoordinator(Activity a,Handler main,Callback callback){this(a,main,()->!a.isFinishing()&&!a.isDestroyed(),callback);}
     public NavigationRouteCoordinator(android.content.Context c,Handler main,java.util.function.BooleanSupplier alive,Callback callback){context=c;this.alive=alive;this.main=main;this.callback=callback;initialOwner=DriverSessionOwner.capture(c);}
     public boolean valid(){return !closed&&alive.getAsBoolean()&&initialOwner.current();}
     public boolean busy(){return busy;}
     public void request(String key,double fromLat,double fromLng,double toLat,double toLng,String profile,double heading,boolean force){
         if(!valid()||(busy&&key.equals(activeKey)))return;
-        activeKey=key;cancelCurrent();long generation=gate.begin(key);busy=true;
+        activeKey=key;cancelCurrent();long generation=gate.begin(key);activeGeneration=generation;busy=true;
         final DriverSessionOwner[] slot=new DriverSessionOwner[1];
         if(!initialOwner.runIfCurrent(()->slot[0]=DriverSessionOwner.capture(context))){busy=false;return;}
         DriverSessionOwner captured=slot[0];requestOwner=captured;
@@ -49,10 +50,10 @@ public final class NavigationRouteCoordinator implements AutoCloseable {
     private final ThreadPoolExecutor sync=new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(1),r->{Thread t=new Thread(r,"route-confirm");t.setDaemon(true);return t;},new ThreadPoolExecutor.DiscardOldestPolicy());
     public void confirm(StableRouteEngine.Result result){
         if(!valid()||result==null||result.syncToken.isEmpty())return;
-        final String token=result.syncToken;final String target=callback.currentTargetKey();
-        try{sync.execute(()->{if(!initialOwner.current()||!target.equals(activeKey))return;try{StableRouteEngine.confirm(initialOwner,token);}catch(Exception ignored){}});}catch(RejectedExecutionException ignored){}
+        final String token=result.syncToken;final String target=callback.currentTargetKey();final long generation=activeGeneration;
+        try{sync.execute(()->{if(closed||!initialOwner.current()||!target.equals(activeKey)||!gate.accepts(generation,target))return;try{StableRouteEngine.confirm(initialOwner,token);}catch(Exception ignored){}});}catch(RejectedExecutionException ignored){}
     }
     private void cancelCurrent(){if(requestOwner!=null)requestOwner.close();if(future!=null)future.cancel(true);io.purge();}
-    public void invalidate(){gate.invalidate();cancelCurrent();busy=false;}
+    public void invalidate(){gate.invalidate();activeKey="";sync.getQueue().clear();cancelCurrent();busy=false;}
     @Override public void close(){closed=true;gate.close();cancelCurrent();initialOwner.close();busy=false;io.shutdownNow();sync.shutdownNow();}
 }
