@@ -191,7 +191,7 @@ final class NavigationLiveRouteController implements AutoCloseable {
         String eta=new SimpleDateFormat("HH.mm",new Locale("id","ID")).format(new Date(System.currentTimeMillis()+(long)(seconds*1000)));
         int mins=(int)Math.ceil(seconds/60);
         String badge=arrived?"Tiba di "+NavigationInstructionController.destinationLabel(host.targetMode):String.format(Locale.US,"Sisa %.1f km • ±%d menit\nTiba %s%s",left.meters/1000,mins,eta,failed?" • rute tersimpan":"");
-        host.routeBadge.setText(badge+(!arrived&&current.localVerified?"\nJalur lokal terverifikasi":!arrived&&current.localRetryPending?"\nKoneksi lokal belum terhubung":!arrived&&!current.comfortableRoads?"\nKualitas jalan belum terverifikasi":""));
+        host.routeBadge.setText(badge+(!arrived&&current.localVerified?"\nJalur lokal terverifikasi":!arrived&&"google_routes".equals(current.etaSource)?"\nGoogle Maps":!arrived&&current.localRetryPending?"\nKoneksi lokal belum terhubung":!arrived&&!current.comfortableRoads?"\nKualitas jalan belum terverifikasi":""));
     }
     private void alternatives(){
         if(closed||!coordinator.valid()||!host.activityResumed)return;

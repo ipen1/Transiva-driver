@@ -286,6 +286,7 @@ public class LocationService extends Service {
                     location.hasBearing() ? location.getBearing() : JSONObject.NULL);
             body.put("location_time", location.getTime());
             body.put("order_id", orderId);
+            body.put("road_learning_consent", !heartbeat && DriverRoadLearningConsent.enabled(this));
             body.put("order_source", orderSource.isEmpty() ? "orders" : orderSource);
             if (heartbeat) body.put("standby_heartbeat", true);
 

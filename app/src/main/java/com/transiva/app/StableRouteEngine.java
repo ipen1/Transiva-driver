@@ -81,6 +81,7 @@ public final class StableRouteEngine {
         if(meta==null)throw new IOException("Metadata profil rute tidak tersedia. Perbarui endpoint navigasi server.");
         if(!p.equals(meta.optString("requested_profile")))throw new IOException("Target profil respons berubah");
         String used=meta.optString("used_profile");if(!used.equals("motor")&&!used.equals("car"))throw new IOException("Profil rute tidak valid");
+        if(meta.optInt("sync_version",0)>=50&&!p.equals(used))throw new IOException("Profil kendaraan rute tidak sesuai");
         List<Result> routes=parseRoutes(response);
         for(Result route:routes){
             route.roadPolicy=meta.optInt("schema_version",1);
@@ -122,7 +123,7 @@ public final class StableRouteEngine {
         if(routes!=null)for(int k=0;k<Math.min(3,routes.length());k++){
             JSONObject r=routes.optJSONObject(k);if(r==null)continue;
             JSONObject geometry=r.optJSONObject("geometry");JSONArray coords=geometry==null?null:geometry.optJSONArray("coordinates");
-            if(coords==null||coords.length()<2)continue;JSONArray points=new JSONArray();
+            if(coords==null||coords.length()<2||coords.length()>50000)continue;JSONArray points=new JSONArray();
             for(int i=0;i<coords.length();i++){JSONArray xy=coords.optJSONArray(i);if(xy==null||xy.length()<2)throw new IOException("Invalid route geometry");double x=xy.optDouble(0,Double.NaN),y=xy.optDouble(1,Double.NaN);if(!valid(y,x))throw new IOException("Invalid route point");points.put(new JSONArray().put(y).put(x));}
             double distance=r.optDouble("distance",Double.NaN),duration=r.optDouble("duration",Double.NaN);
             if(!Double.isFinite(distance)||!Double.isFinite(duration)||distance<0||duration<0)throw new IOException("Invalid route metrics");

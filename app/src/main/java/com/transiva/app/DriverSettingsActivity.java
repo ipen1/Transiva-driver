@@ -193,6 +193,18 @@ public class DriverSettingsActivity extends Activity {
         callCard.addView(bubbleRow);
         root.addView(callCard);
 
+        TextView roadSection = text("Kontribusi peta (opsional)",13,"#0B3A78",true);
+        LinearLayout.LayoutParams roadSectionLp=new LinearLayout.LayoutParams(-1,-2);
+        roadSectionLp.setMargins(0,dp(18),0,dp(8));root.addView(roadSection,roadSectionLp);
+        LinearLayout roadCard=new LinearLayout(this);roadCard.setOrientation(LinearLayout.VERTICAL);
+        roadCard.setPadding(dp(16),dp(12),dp(16),dp(12));roadCard.setBackground(round("#FFFFFF",20));
+        Switch roadToggle=new Switch(this);roadToggle.setText("Bantu memperbaiki jalan lokal");
+        roadToggle.setMinHeight(dp(48));roadToggle.setChecked(DriverRoadLearningConsent.enabled(this));
+        roadCard.addView(roadToggle,new LinearLayout.LayoutParams(-1,-2));
+        roadCard.addView(text("Saat perjalanan aktif, GPS yang sudah dikirim dapat dipakai untuk usulan jalan agregat. Admin harus memverifikasi jalan. Data observasi disimpan hingga 30 hari. Nonaktifkan kapan saja; layanan tetap berjalan.",11,"#64748B",false));
+        roadToggle.setOnCheckedChangeListener((button,active)->DriverRoadLearningConsent.set(this,active));
+        root.addView(roadCard);
+
         TextView deviceSection = text("Keamanan Perangkat", 13, "#0B3A78", true);
         LinearLayout.LayoutParams deviceSectionLp = new LinearLayout.LayoutParams(-1, -2);
         deviceSectionLp.setMargins(0, dp(18), 0, dp(8));
