@@ -102,6 +102,21 @@ public final class StableRouteEngine {
             int status=c.getResponseCode();owner.check();if(status<200||status>=300)throw new RouteConfirmHttpException(status);
         }finally{owner.release(c);c.disconnect();}
     }
+    private static final java.util.concurrent.atomic.AtomicInteger METRIC_COUNT=new java.util.concurrent.atomic.AtomicInteger();
+    private static final java.util.concurrent.ThreadPoolExecutor METRICS=new java.util.concurrent.ThreadPoolExecutor(1,1,20,java.util.concurrent.TimeUnit.SECONDS,
+        new java.util.concurrent.ArrayBlockingQueue<>(4),r->{Thread t=new Thread(r,"driver-route-metrics");t.setDaemon(true);return t;},new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
+    static void metric(DriverSessionOwner owner,String category,long elapsed,boolean success){
+        int sample=METRIC_COUNT.getAndIncrement();if(sample>=40||sample%4!=0||!owner.current())return;
+        METRICS.execute(()->{
+            HttpURLConnection c=null;
+            try{
+                owner.check();c=com.transiva.app.driver.data.DriverConnectionRepository.open(DriverApiConfig.endpoint("smart_ecosystem_device_metrics_v110.php"));
+                c.setRequestMethod("POST");c.setConnectTimeout(2500);c.setReadTimeout(3000);c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");owner.pin(c);
+                byte[] body=new JSONObject().put("category",category).put("duration_ms",Math.max(0,Math.min(120000,elapsed))).put("success",success).toString().getBytes(StandardCharsets.UTF_8);
+                try(OutputStream out=c.getOutputStream()){out.write(body);}c.getResponseCode();
+            }catch(Exception ignored){}finally{if(c!=null){owner.release(c);c.disconnect();}}
+        });
+    }
     private static String query(double a,double b,double x,double y){return String.format(Locale.US,"?from_lat=%.7f&from_lng=%.7f&to_lat=%.7f&to_lng=%.7f",a,b,x,y);}
     private static JSONObject request(String url,DriverSessionOwner owner)throws Exception{
         HttpURLConnection c=com.transiva.app.driver.data.DriverConnectionRepository.open(url);

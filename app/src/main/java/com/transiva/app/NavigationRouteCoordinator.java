@@ -33,6 +33,7 @@ public final class NavigationRouteCoordinator implements AutoCloseable {
         final DriverSessionOwner[] slot=new DriverSessionOwner[1];
         if(!initialOwner.runIfCurrent(()->slot[0]=DriverSessionOwner.capture(context))){busy=false;return;}
         DriverSessionOwner captured=slot[0];requestOwner=captured;
+        final long scheduledAt=System.nanoTime();
         try{future=io.submit(()->{
             StableRouteEngine.RouteSet result=null;Exception failure=null;
             try{initialOwner.check();captured.check();String[] parts=key.split("\\|",-1);String source="",id="";
@@ -40,6 +41,7 @@ public final class NavigationRouteCoordinator implements AutoCloseable {
                 result=StableRouteEngine.fetchNavigation(captured,fromLat,fromLng,toLat,toLng,profile,heading,force,id,source);}
             catch(Exception e){failure=e;}
             final StableRouteEngine.RouteSet response=result;final Exception error=failure;
+            if(gate.accepts(generation,key)&&initialOwner.current())StableRouteEngine.metric(initialOwner,"driver_route",TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-scheduledAt),error==null&&response!=null);
             main.post(()->{
                 if(!valid()||!gate.accepts(generation,key)||!key.equals(callback.currentTargetKey())){if(gate.accepts(generation,key))busy=false;captured.close();return;}
                 captured.runIfCurrent(()->{busy=false;if(error==null)callback.ready(generation,response);else callback.failed(error);});
@@ -48,17 +50,20 @@ public final class NavigationRouteCoordinator implements AutoCloseable {
         });}catch(RejectedExecutionException e){busy=false;captured.close();if(valid()&&gate.accepts(generation,key))callback.failed(e);}
     }
     private final ThreadPoolExecutor sync=new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(1),r->{Thread t=new Thread(r,"route-confirm");t.setDaemon(true);return t;},new ThreadPoolExecutor.DiscardOldestPolicy());
+    private volatile String confirmedToken="";
     public void confirm(StableRouteEngine.Result result){
         if(!valid()||result==null||result.syncToken.isEmpty())return;
-        final String token=result.syncToken;final String target=callback.currentTargetKey();final long generation=activeGeneration;
-        try{sync.execute(()->{if(closed||!initialOwner.current()||!target.equals(activeKey)||!gate.accepts(generation,target))return;for(int attempt=0;attempt<2;attempt++){
+        final String token=result.syncToken;if(token.equals(confirmedToken))return;final String target=callback.currentTargetKey();final long generation=activeGeneration;
+        final long confirmAt=System.nanoTime();
+        try{sync.execute(()->{if(closed||!initialOwner.current()||!target.equals(activeKey)||!gate.accepts(generation,target))return;for(int attempt=0;attempt<3;attempt++){
             if(closed||!initialOwner.current()||!target.equals(activeKey)||!gate.accepts(generation,target))return;
-            try{StableRouteEngine.confirm(initialOwner,token);return;}
+            if(token.equals(confirmedToken))return;
+            try{StableRouteEngine.confirm(initialOwner,token);confirmedToken=token;StableRouteEngine.metric(initialOwner,"driver_route_confirm",TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-confirmAt),true);return;}
             catch(StableRouteEngine.RouteConfirmHttpException error){if(error.status<500)return;}
             catch(java.io.IOException error){if(error instanceof javax.net.ssl.SSLException||Thread.currentThread().isInterrupted())return;}
             catch(Exception ignored){return;}
-            if(attempt==0)try{Thread.sleep(700);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();return;}
-        }});}catch(RejectedExecutionException ignored){}
+            if(attempt<2)try{Thread.sleep(attempt==0?350:850);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();return;}
+        }StableRouteEngine.metric(initialOwner,"driver_route_confirm",TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-confirmAt),false);});}catch(RejectedExecutionException ignored){}
     }
     private void cancelCurrent(){if(requestOwner!=null)requestOwner.close();if(future!=null)future.cancel(true);io.purge();}
     public void invalidate(){gate.invalidate();activeKey="";sync.getQueue().clear();cancelCurrent();busy=false;}
