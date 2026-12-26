@@ -36,6 +36,8 @@ final class E2eeTyping {
     private final ViewTreeObserver.OnWindowFocusChangeListener focusChanged = this::onWindowFocus;
     private final View dots;
     private final Runnable tick=this::exchange;
+    private final Runnable expireRemote=this::expireRemoteIndicator;
+    private void expireRemoteIndicator(){lastRemoteSeen=0;showRemote(false);}
     private boolean active, running, advertised, publishSoon;
     private long lastEdit, lastHeartbeat, lastRemoteSeen;
     private int generation;
@@ -75,18 +77,6 @@ final class E2eeTyping {
         });
     }
 
-    static JSONObject routeFor(JSONObject room, JSONObject target, boolean legacyOrder) {
-        if (room == null || target == null) return null;
-        if (legacyOrder) return target;
-        try {
-            return new JSONObject(target.toString())
-                    .put("expected_room", room.getString("room"))
-                    .put("expected_peer", room.getString("peer"));
-        } catch (org.json.JSONException incomplete) {
-            return null;
-        }
-    }
-
     void attach() {
         if (active) return;
         active=true;
@@ -114,10 +104,12 @@ final class E2eeTyping {
         }
         dots.setVisibility(View.GONE);
         main.removeCallbacks(tick);
+        main.removeCallbacks(expireRemote);
     }
 
     void incomingMessage() {
         indicatorRevision++;
+        main.removeCallbacks(expireRemote);
         lastRemoteSeen=0;
         dots.setVisibility(View.GONE);
     }
@@ -196,7 +188,7 @@ final class E2eeTyping {
                 if (sameRoom) {
                     if (revision == indicatorRevision) {
                         long receivedAt = SystemClock.elapsedRealtime();
-                        if (Boolean.TRUE.equals(result)) lastRemoteSeen = receivedAt;
+                        if (Boolean.TRUE.equals(result)) {lastRemoteSeen = receivedAt; main.removeCallbacks(expireRemote);main.postDelayed(expireRemote,RECENCY);}
                         else if (Boolean.FALSE.equals(result)) lastRemoteSeen = 0;
                         boolean fresh = lastRemoteSeen > 0 && receivedAt - lastRemoteSeen < RECENCY;
                         showRemote(fresh && visible() && input.hasWindowFocus() && available.get());
