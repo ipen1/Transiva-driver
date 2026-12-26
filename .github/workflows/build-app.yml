@@ -86,6 +86,7 @@ jobs:
         run: |
           chmod +x tools/stability4_gate.py
           python3 tools/class_size_gate.py
+          python3 tools/stability_p0_gate.py
           python3 tools/stability4_gate.py
           python3 tools/prelaunch_invariant_check.py
 
