@@ -16,12 +16,16 @@ public final class DriverPollingCoordinator {
     public static boolean allow(String channel,long minGapMs){
         String key=channel==null?"default":channel;
         long now=SystemClock.elapsedRealtime();
-        Long last=LAST.get(key);
-        if(last!=null && now-last<Math.max(250L,minGapMs)) return false;
-        LAST.put(key,now); return true;
+        synchronized(LAST){
+            Long last=LAST.get(key);
+            if(last!=null && now-last<Math.max(250L,minGapMs)) return false;
+            if(LAST.size()>=256&&!LAST.containsKey(key))LAST.entrySet().removeIf(e->now-e.getValue()>120000L);
+            if(LAST.size()>=256&&!LAST.containsKey(key))return true;
+            LAST.put(key,now); return true;
+        }
     }
 
     public static void signalRealtime(String channel){
-        if(channel!=null) LAST.put(channel,SystemClock.elapsedRealtime());
+        if(channel!=null)synchronized(LAST){if(LAST.size()<256||LAST.containsKey(channel))LAST.put(channel,SystemClock.elapsedRealtime());}
     }
 }

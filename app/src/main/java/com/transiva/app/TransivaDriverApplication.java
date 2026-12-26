@@ -122,13 +122,14 @@ public class TransivaDriverApplication extends Application implements Applicatio
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= TRIM_MEMORY_RUNNING_LOW) RemoteImageLoader.clearMemory();
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {RemoteImageLoader.clearMemory();StableRouteEngine.clearVisualCache();}
     }
 
     @Override
     public void onLowMemory() {
         super.onLowMemory();
         RemoteImageLoader.clearMemory();
+        StableRouteEngine.clearVisualCache();
     }
 
 }
