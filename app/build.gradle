@@ -71,6 +71,8 @@ dependencies {
 
     implementation 'androidx.work:work-runtime:2.9.1'
     testImplementation 'junit:junit:4.13.2'
+    // Real JVM JSON for snapshot tests; Android's mockable org.json methods throw.
+    testImplementation files(rootProject.file('tools/reliability/vendor/json-20240303.jar'))
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
     androidTestImplementation 'androidx.test:core:1.6.1'
     androidTestImplementation 'androidx.test:runner:1.6.2'
