@@ -25,7 +25,7 @@ final class TripLiveRouteController implements AutoCloseable {
         public void ready(long generation,StableRouteEngine.RouteSet set){
             if(last!=null&&NavigationGeometry.meters(originLat,originLng,last.getLatitude(),last.getLongitude())>40&&NavigationGeometry.distanceTo(set.routes.get(0).latLngPoints,last.getLatitude(),last.getLongitude())>Math.max(30,Math.min(60,last.hasAccuracy()?last.getAccuracy()*1.5:50))){recovery.failed(SystemClock.elapsedRealtime());evaluation=false;render();return;}
             long now=SystemClock.elapsedRealtime();refresh.evaluated(now,host.lastDriverLat,host.lastDriverLng);recovery.reset();
-            if(evaluation&&route!=null){NavigationProgress p=NavigationProgress.remaining(route,prior,total);evaluation=false;if(!refresh.betterRoute(now,route,p.seconds,p.meters,set.routes.get(0))){render();return;}}
+            if(evaluation&&route!=null){NavigationProgress p=NavigationProgress.remaining(route,prior,total);evaluation=false;if(!refresh.betterRoute(now,route,p.seconds,p.meters,set.routes.get(0))){localRecovery.observe(key,set.routes.get(0).localRetryPending&&!set.routes.get(0).localVerified,now);render();return;}}
             evaluation=false;route=set.routes.get(0);localRecovery.observe(key,route.localRetryPending&&!route.localVerified,now);used=set.usedProfile;eta.reset();deviation.routeChanged();suspect=false;prior=Double.NaN;install();requests.confirm(route);render();if(!host.overviewMapApplied){host.fitNativeOverview();host.overviewMapApplied=true;}
         }
         public void failed(Exception e){recovery.failed(SystemClock.elapsedRealtime());evaluation=false;render();}

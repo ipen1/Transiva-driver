@@ -72,7 +72,7 @@ final class NavigationLiveRouteController implements AutoCloseable {
                     evaluation=false;double length; synchronized(host.routePoints){length=host.routeCumulativeMeters.isEmpty()?0:host.routeCumulativeMeters.get(host.routeCumulativeMeters.size()-1);}
                     NavigationProgress remaining=NavigationProgress.remaining(current,host.lastMatchedProgressMeters,length);
                     recovery.reset();failed=false;
-                    if(!refresh.betterRoute(now,current,remaining.seconds,remaining.meters,result.routes.get(0))){mapReady();return;}
+                    if(!refresh.betterRoute(now,current,remaining.seconds,remaining.meters,result.routes.get(0))){localRecovery.observe(key(),result.routes.get(0).localRetryPending&&!result.routes.get(0).localVerified,now);mapReady();return;}
                 }
                 evaluation=false;routeGeneration=generation;restoredOnly=false;available=result;availableLat=originLat;availableLng=originLng;failed=false;apply(0);
                 mapReady();
