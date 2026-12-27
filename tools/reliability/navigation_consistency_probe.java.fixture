@@ -10,6 +10,17 @@ public class ConsistencyProbe{
  static void call(Object a,String method,JSONObject o)throws Exception{Method m=a.getClass().getDeclaredMethod(method,JSONObject.class);m.setAccessible(true);m.invoke(a,o);}
  static Location loc(double lat,double lng,float speed){Location l=new Location("gps");l.setLatitude(lat);l.setLongitude(lng);l.setSpeed(speed);l.setBearing(0);return l;}
  public static void main(String[] args)throws Exception{
+ String hash="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+ JSONObject agreedBody=route(1112);agreedBody.getJSONArray("routes").getJSONObject(0).put("legs",new JSONArray().put(new JSONObject()));
+ agreedBody.put("transiva",new JSONObject().put("route_hash",hash).put("used_profile","car").put("connector_ids",new JSONArray().put(7)));
+ JSONObject agreed=order().put("server_route",new JSONObject().put("route_hash",hash).put("navigation_revoked",false).put("route",agreedBody));
+ check(TripAgreedGuidanceV92.seed(agreed,"delivery","car",-.795,120,-.79,120)!=null,"checkout snapshot seeds active delivery corridor");
+ check(TripAgreedGuidanceV92.seed(agreed,"pickup","car",-.795,120,-.79,120)==null,"pickup cannot use delivery snapshot");
+ check(TripAgreedGuidanceV92.seed(agreed,"delivery","motor",-.795,120,-.79,120)==null,"vehicle profile mismatch rejected");
+ check(TripAgreedGuidanceV92.seed(agreed,"delivery","car",-.795,120.01,-.79,120)==null,"off-corridor seed rejected");
+ agreed.getJSONObject("server_route").put("navigation_revoked",true);
+ check(TripAgreedGuidanceV92.seed(agreed,"delivery","car",-.795,120,-.79,120)==null,"revoked admin connector rejected");
+
  JSONObject o=order();o.put("ecosystem",new JSONObject().put("waypoints",new JSONArray().put(stop(2,"pending")).put(stop(1,"pending"))));
  check(NavigationTargetPolicy.resolve(o,"delivery",0,0).mode.equals("waypoint_1"),"trip and navigation select the first pending stop by sequence");
  o.getJSONObject("ecosystem").getJSONArray("waypoints").getJSONObject(1).put("status","arrived");check(NavigationTargetPolicy.resolve(o,"waypoint_1",1,1).mode.equals("waypoint_2"),"completed stop switches target to next pending stop");
