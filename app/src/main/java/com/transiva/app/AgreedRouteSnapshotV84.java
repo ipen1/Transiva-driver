@@ -12,7 +12,7 @@ final class AgreedRouteSnapshotV84 {
         this.key=key;this.coordinates=coordinates;this.referenceColor=0xAA000000|rgb;this.activeColor=0xFF000000|rgb;
     }
     static AgreedRouteSnapshotV84 parse(JSONObject snapshot){
-        if(snapshot==null)return null;
+        if(snapshot==null||snapshot.optBoolean("navigation_revoked"))return null;
         String hash=snapshot.optString("route_hash");
         if(!hash.matches("[a-f0-9]{64}"))return null;
         JSONObject body=snapshot.optJSONObject("route");

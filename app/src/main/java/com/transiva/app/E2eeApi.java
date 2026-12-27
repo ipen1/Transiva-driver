@@ -27,6 +27,7 @@ final class E2eeApi {
     final String uid;
     private final String token;
     private volatile java.security.PrivateKey signingKey;
+    private volatile long serverEpoch,serverMeasuredAt;
 
     E2eeApi(Context context) {
         this.context=context.getApplicationContext();
@@ -93,6 +94,8 @@ final class E2eeApi {
                 requireCurrent();
                 JSONObject json=new JSONObject(new String(output.toByteArray(),StandardCharsets.UTF_8));
                 if (!json.optBoolean("success")) throw new HttpFailure(code,json);
+                long epoch=json.optLong("server_epoch",0);
+                if(epoch>=1600000000L&&epoch<=4102444800L){serverMeasuredAt=android.os.SystemClock.elapsedRealtime();serverEpoch=epoch;}
                 return json;
             }
         } finally {
@@ -110,7 +113,9 @@ final class E2eeApi {
             if (key==null) return;
             signingKey=key;
         }
-        String time=Long.toString(System.currentTimeMillis()/1000L);
+        long measured=serverMeasuredAt,age=android.os.SystemClock.elapsedRealtime()-measured;
+        long now=serverEpoch>0&&age>=0&&age<=300000L?serverEpoch+age/1000L:System.currentTimeMillis()/1000L;
+        String time=Long.toString(now);
         String bodyHash=hex(java.security.MessageDigest.getInstance("SHA-256").digest(body));
         String signed="transiva-chat-device-v1\n"+time+"\n"+E2eeProtocol.hexHash(token)+"\n"+bodyHash;
         java.security.Signature proof=java.security.Signature.getInstance("SHA256withECDSA");

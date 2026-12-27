@@ -125,6 +125,10 @@ final class NavigationLiveRouteController implements AutoCloseable {
         if(!force&&current!=null&&key.equals(targetKey))return;
         recovery.require(SystemClock.elapsedRealtime());
         targetKey=key;originLat=host.driverLat;originLng=host.driverLng;
+        if(current==null){
+            StableRouteEngine.RouteSet seed=TripAgreedGuidanceV92.seed(host.order,host.targetMode,profile,originLat,originLng,host.targetLat(),host.targetLng());
+            if(seed!=null){available=seed;availableLat=originLat;availableLng=originLng;apply(0);recovery.require(SystemClock.elapsedRealtime());}
+        }
         host.lastRouteRequestAt=System.currentTimeMillis();host.routeInFlight=true;
         if(host.routeScheduler!=null)host.routeScheduler.beginLoading(4);
         double heading=host.currentSpeedKmh>=9&&host.lastGpsAccuracyM<=25?host.currentBearing:Double.NaN;

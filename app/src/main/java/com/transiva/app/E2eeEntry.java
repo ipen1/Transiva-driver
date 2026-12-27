@@ -276,6 +276,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                             enrollment = ownFingerprint;
                         }
                         String serverDevice=state.optString("own_fingerprint");
+                        if(probeOk && serverDevice.isEmpty())enrollment="";
                         if (probeOk && !serverDevice.isEmpty() && !ownFingerprint.equals(serverDevice)) {
                             replacement=serverDevice;
                             enrollment="";
@@ -343,7 +344,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                 registered = device;
                 if (probe) recovery.update(owner,route,result,recoveryKey,trustChanged);
                 if (probe) {
-                    nextProbe = SystemClock.elapsedRealtime() + (fresh && keysReady ? 60000 : 10000);
+                    nextProbe = SystemClock.elapsedRealtime() + (fresh && keysReady ? 30000 : 2500);
                     legacy = fresh && !result.optBoolean("enabled") && !result.optBoolean("secure_paused") && !result.optBoolean("staff_chat_read_only");
                 }
                 blocked = trustChanged;
@@ -505,6 +506,9 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         }
         if (!state.optBoolean("writable")) throw new SecurityException("Percakapan ini hanya dapat dibaca.");
         E2eeSync.queue(host, owner, route, state, payload,id);
+        // Foreground outbox does not wait for WorkManager's background queue.
+        // E2eeSync serializes delivery and preserves the same encrypted message ID.
+        IO.execute(() -> { try { E2eeSync.sync(host,owner); } catch(Exception unavailable) { /* durable outbox retries */ } });
         try { E2eeWorker.refresh(host, true); }
         catch (RuntimeException unavailable) { /* The local outbox will retry on refresh. */ }
     }

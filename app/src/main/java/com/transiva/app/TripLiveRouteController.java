@@ -88,6 +88,11 @@ final class TripLiveRouteController implements AutoCloseable {
         NavigationTargetPolicy.Target next=currentTarget();String nextKey=next.key(host.order)+"|"+profile();
         if(!nextKey.equals(key)){requests.invalidate();key=nextKey;target=next;route=null;visualRevision++;shape.clear();lengths.clear();deviation.reset();recovery.reset();refresh.reset();eta.reset();prior=Double.NaN;evaluation=false;suspect=false;stationaryDeviationSince=0;clearLines();}
         target=next;if(!target.valid()||!freshFix(SystemClock.elapsedRealtime())){summary("Menunggu GPS/tujuan yang valid");return;}
+        
+        if(route==null){
+            StableRouteEngine.RouteSet seed=TripAgreedGuidanceV92.seed(host.order,target.mode,profile(),last.getLatitude(),last.getLongitude(),target.lat,target.lng);
+            if(seed!=null){route=seed.routes.get(0);used=seed.usedProfile;install();render();force=true;}
+        }
         if(requests.busy()||(recovery.needed()&&!recovery.due(SystemClock.elapsedRealtime())))return;
         if(!force&&route!=null){render();return;}
         originLat=last.getLatitude();
@@ -158,11 +163,12 @@ final class TripLiveRouteController implements AutoCloseable {
     private void drawReference(){
         JSONObject snapshot=host.order==null?null:host.order.optJSONObject("server_route");
         String k=System.identityHashCode(host.googleMap)+"|"+(host.order==null?"":host.order.optString("order_id",host.order.optString("id")))+"|"+(snapshot==null?"":snapshot.optString("route_hash")+"|"+snapshot.optLong("version",0));
+        k+="|"+(host.order!=null&&host.order.optBoolean("local_route_revoked"))+"|"+(snapshot!=null&&snapshot.optBoolean("navigation_revoked"));
         if(k.equals(referenceKey))return;
         referenceKey=k;
         AgreedRouteSnapshotV84 agreed=AgreedRouteSnapshotV84.parse(snapshot);
         if(reference!=null){remove(reference);reference=null;}
-        if(agreed==null)return;
+        if(agreed==null||(host.order!=null&&host.order.optBoolean("local_route_revoked")))return;
         List<LatLng> points=new ArrayList<>();
         for(int i=0;i<agreed.coordinates.length();i++){
             JSONArray xy=agreed.coordinates.optJSONArray(i);
