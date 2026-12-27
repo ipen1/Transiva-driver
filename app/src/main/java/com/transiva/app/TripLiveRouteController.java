@@ -156,10 +156,20 @@ final class TripLiveRouteController implements AutoCloseable {
                 && NavigationTargetPolicy.valid(last.getLatitude(), last.getLongitude());
     }
     private void drawReference(){
-        JSONObject snapshot=host.order==null?null:host.order.optJSONObject("server_route"),payload=snapshot==null?null:snapshot.optJSONObject("route");JSONArray routes=payload==null?null:payload.optJSONArray("routes");JSONObject r=routes==null?null:routes.optJSONObject(0),g=r==null?null:r.optJSONObject("geometry");JSONArray coords=g==null?null:g.optJSONArray("coordinates");
-        String k=System.identityHashCode(host.googleMap)+"|"+(snapshot==null?"":snapshot.optString("route_hash")+"|"+snapshot.optLong("version"));if(k.equals(referenceKey))return;referenceKey=k;if(reference!=null){remove(reference);reference=null;}if(coords==null)return;
-        List<LatLng> points=new ArrayList<>();for(int i=0;i<coords.length();i++){JSONArray xy=coords.optJSONArray(i);if(xy!=null&&NavigationTargetPolicy.valid(xy.optDouble(1),xy.optDouble(0)))points.add(new LatLng(xy.optDouble(1),xy.optDouble(0)));}
-        if(points.size()>1)reference=host.googleMap.addPolyline(new PolylineOptions().addAll(points).width(host.dp(2)).color(0x66708090).zIndex(0));
+        JSONObject snapshot=host.order==null?null:host.order.optJSONObject("server_route");
+        String k=System.identityHashCode(host.googleMap)+"|"+(host.order==null?"":host.order.optString("order_id",host.order.optString("id")))+"|"+(snapshot==null?"":snapshot.optString("route_hash")+"|"+snapshot.optLong("version",0));
+        if(k.equals(referenceKey))return;
+        referenceKey=k;
+        AgreedRouteSnapshotV84 agreed=AgreedRouteSnapshotV84.parse(snapshot);
+        if(reference!=null){remove(reference);reference=null;}
+        if(agreed==null)return;
+        List<LatLng> points=new ArrayList<>();
+        for(int i=0;i<agreed.coordinates.length();i++){
+            JSONArray xy=agreed.coordinates.optJSONArray(i);
+            points.add(new LatLng(xy.optDouble(1),xy.optDouble(0)));
+        }
+        // This line is the customer's originally agreed route, never live GPS guidance.
+        reference=host.googleMap.addPolyline(new PolylineOptions().addAll(points).width(host.dp(3)).color(agreed.referenceColor).zIndex(1));
     }
     private void summary(String value) {
         if (host.tripLiveSummary == null || (host.tripLiveSummary == lastSummaryView && value.equals(lastSummary))) return;

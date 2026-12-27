@@ -457,14 +457,14 @@ abstract class DriverTripActivityLayer2 extends DriverTripActivityLayer1 {
 
     protected boolean applyAgreedServerRoute(){
         JSONObject snapshot=order==null?null:order.optJSONObject("server_route");
-        JSONObject payload=snapshot==null?null:snapshot.optJSONObject("route");JSONArray routes=payload==null?null:payload.optJSONArray("routes");
-        JSONObject route=routes==null?null:routes.optJSONObject(0);JSONObject geometry=route==null?null:route.optJSONObject("geometry");JSONArray coords=geometry==null?null:geometry.optJSONArray("coordinates");
-        if(googleMap==null||coords==null||coords.length()<2)return false;
-        String routeKey=System.identityHashCode(googleMap)+"|"+snapshot.optString("route_hash",String.valueOf(System.identityHashCode(route)))+"|"+snapshot.optLong("version",0);
+        AgreedRouteSnapshotV84 agreed=AgreedRouteSnapshotV84.parse(snapshot);
+        if(googleMap==null||agreed==null)return false;
+        String routeKey=System.identityHashCode(googleMap)+"|"+agreed.key;
         if(routeKey.equals(appliedAgreedRouteHash)&&deliveryPolyline!=null)return true;
-        java.util.ArrayList<LatLng> points=new java.util.ArrayList<>();for(int i=0;i<coords.length();i++){JSONArray xy=coords.optJSONArray(i);if(xy!=null&&xy.length()>1)points.add(new LatLng(xy.optDouble(1),xy.optDouble(0)));}
-        if(points.size()<2)return false;
-        if(deliveryPolyline!=null)deliveryPolyline.remove();deliveryPolyline=googleMap.addPolyline(new PolylineOptions().addAll(points).width(dp(5)).color(DriverThemeTokens.color(this,"#16A34A")));
+        java.util.ArrayList<LatLng> points=new java.util.ArrayList<>();
+        for(int i=0;i<agreed.coordinates.length();i++){JSONArray xy=agreed.coordinates.optJSONArray(i);points.add(new LatLng(xy.optDouble(1),xy.optDouble(0)));}
+        if(deliveryPolyline!=null)deliveryPolyline.remove();
+        deliveryPolyline=googleMap.addPolyline(new PolylineOptions().addAll(points).width(dp(5)).color(agreed.activeColor));
         appliedAgreedRouteHash=routeKey;return true;
     }
     private String tripRouteKey(){
