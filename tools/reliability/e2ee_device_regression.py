@@ -56,3 +56,49 @@ with tempfile.TemporaryDirectory() as d:
  for name,src in sources.items():(p/name).write_text(src)
  subprocess.run([os.environ.get('JAVAC_BIN','javac'),'-cp',str(jar),'-d',d,*map(str,p.glob('*.java')),str(app/'E2eeDeviceReadiness.java'),str(app/'E2eeServerClock.java')],check=True)
  subprocess.run(['java','-cp',d+os.pathsep+str(jar),'com.transiva.app.E2eeDeviceRegression'],check=True)
+
+
+# Compile the real production field declarations and constructor assignments.
+# This isolates Java definite-assignment rules from Android SDK dependencies.
+# The original V9.2.1 field lambda fails javac with chatControls uninitialized.
+import re
+entry=(app/'E2eeEntry.java').read_text()
+controls=re.search(r'private final E2eeChatControls chatControls;',entry).group()
+listener=re.search(r'private final android\.view\.ViewTreeObserver\.OnScrollChangedListener earlierScroll(?:\s*=\s*\(\) -> \{.*?\})?;',entry,re.S).group()
+start=entry.index('private E2eeEntry(')
+end=entry.index('banner.addOnAttachStateChangeListener(this);',start)
+constructor=entry[start:end]
+controls_init=re.search(r'chatControls\s*=\s*new E2eeChatControls\([^;]+\);',constructor).group()
+listener_init=re.search(r'earlierScroll\s*=\s*\(\) -> \{.*?\};',constructor,re.S)
+assignments=[(constructor.index(controls_init),controls_init)]
+if listener_init:
+ assignments.append((listener_init.start(),listener_init.group()))
+fragment="\n".join(value for _,value in sorted(assignments))
+with tempfile.TemporaryDirectory() as d:
+ p=Path(d)/'ScrollInitRegression.java'
+ p.write_text("""
+public class ScrollInitRegression {
+ static class android { static class view { static class ViewTreeObserver {
+ interface OnScrollChangedListener { void onScrollChanged(); }
+ }}}
+ static class E2eeChatControls {
+ E2eeChatControls(Object... args) {}
+ void onScroll() { sequence += "C"; }
+ }
+ static String sequence="";
+ """+controls+"\n"+listener+"""
+ ScrollInitRegression() {
+ Object host=null,page=null,scroll=null,banner=null;
+ """+fragment+"""
+ }
+ void loadEarlierOnScroll() { sequence += "H"; }
+ void scheduleVisible() { sequence += "R"; }
+ public static void main(String[] args) {
+ new ScrollInitRegression().earlierScroll.onScrollChanged();
+ if (!"HRC".equals(sequence)) throw new AssertionError(sequence);
+ System.out.println("PASS E2eeEntry production scroll listener assignment and callback order");
+ }
+}
+""")
+ subprocess.run([os.environ.get('JAVAC_BIN','javac'),'-d',d,str(p)],check=True)
+ subprocess.run(['java','-cp',d,'ScrollInitRegression'],check=True)
