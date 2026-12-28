@@ -28,6 +28,7 @@ files={
 'android/app/NotificationManager.java':'package android.app;public class NotificationManager{public static final int IMPORTANCE_HIGH=4;public static int count;public void notify(int id,Object n){count++;}public void createNotificationChannel(NotificationChannel n){}}',
 'android/app/PendingIntent.java':'package android.app;public class PendingIntent{public static final int FLAG_UPDATE_CURRENT=1,FLAG_IMMUTABLE=2;public static PendingIntent getActivity(android.content.Context c,int i,android.content.Intent n,int f){return new PendingIntent();}}',
 'android/os/Build.java':'package android.os;public class Build{public static class VERSION{public static int SDK_INT=36;}}',
+'android/os/SystemClock.java':'package android.os;public class SystemClock{public static long elapsedRealtime(){return System.nanoTime()/1000000;}}',
 'android/os/Looper.java':'package android.os;public class Looper{public static Looper getMainLooper(){return new Looper();}}',
 'android/os/Handler.java':'package android.os;public class Handler{public Handler(Looper l){}public void post(Runnable r){}public void postDelayed(Runnable r,long d){}public void removeCallbacksAndMessages(Object o){}}',
 'androidx/core/content/ContextCompat.java':'package androidx.core.content;public class ContextCompat{public static int permission=0;public static int checkSelfPermission(android.content.Context c,String p){return permission;}}',
@@ -167,6 +168,6 @@ public class NoticeProbe{
 with tempfile.TemporaryDirectory(prefix='transiva-notice-client-') as temp:
  d=Path(temp)
  for n,s in files.items():p=d/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(s)
- sources=list(d.rglob('*.java'))+[app/(n+'.java') for n in ['DriverSessionOwner','NetworkSafetyRules','DriverChatNotificationPolicy','DriverChatNotificationState','DriverChatNotificationGate','FreshChatPush','DriverChatNotificationPoller','DriverMessageUnreadRepository','DriverBubbleOrders','PushExpiryPolicy','DriverFcmPolicy']]
+ sources=list(d.rglob('*.java'))+[app/(n+'.java') for n in ['DriverSessionOwner','NetworkSafetyRules','DriverChatNotificationPolicy','DriverChatNotificationState','DriverChatNotificationGate','FreshChatPush','DriverChatNotificationPoller','DriverMessageUnreadRepository','DriverBubbleOrders','PushExpiryPolicy','DriverFcmPolicy','SmartTrafficV103']]
  subprocess.run([javac,'-cp',jar,'-d',str(d/'classes'),*map(str,sources)],check=True)
  subprocess.run(['java','-cp',str(d/'classes')+os.pathsep+jar,'com.transiva.app.NoticeProbe'],check=True)
