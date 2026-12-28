@@ -82,7 +82,7 @@ public final class DriverApiClient {
 
     private Result requestWithRetry(String method, String endpoint, JSONObject payload, boolean retrySafe) throws ApiException {
         requireOwner();
-        if(("GET".equals(method)||"driver_trip_realtime.php".equals(endpoint)||"driver_navigation_state.php".equals(endpoint))&&com.transiva.app.SmartTrafficV103.poll(endpoint)&&com.transiva.app.SmartTrafficV103.remaining()>0)
+        if(("GET".equals(method)||"driver_trip_realtime.php".equals(endpoint)||"driver_navigation_state.php".equals(endpoint))&&com.transiva.app.SmartTrafficV103.poll(endpoint)&&com.transiva.app.SmartTrafficV103.remaining(endpoint)>0)
             throw new ApiException(503,"TRAFFIC_COOLDOWN","Server meminta jeda.",null);
         if (!fastOrderRequest && !DriverCircuitBreaker.allowRequest()) {
             throw new ApiException(503, "CIRCUIT_OPEN",
@@ -103,7 +103,7 @@ public final class DriverApiClient {
                 if (!fastOrderRequest) DriverCircuitBreaker.onFailure(error.status);
 
                 int retryAfter = (error.status == 429||error.status==503) ? parseRetryAfter(error.getMessage()) : 0;
-                if(error.status==503&&retryAfter>0)throw error;
+                if((error.status==503||error.status==429)&&retryAfter>0)throw error;
                 long delay = DriverRetryPolicy.delayFor(error.status, retryAfter, attempt);
                 boolean retryable = retrySafe && (error.status == 429
                         || (retrySafe && (error.status >= 500 || error.status == 0)));
@@ -151,7 +151,7 @@ public final class DriverApiClient {
             if (connection instanceof HttpsURLConnection) {
                 DriverTlsPinning.verify(appContext, (HttpsURLConnection) connection);
             }
-            com.transiva.app.SmartTrafficV103.observe(connection,status,0);
+            com.transiva.app.SmartTrafficV103.observe(connection,status,0,"",endpoint);
             TransivaDriverCrashReporter.http(endpoint, status);
             InputStream stream = status >= 200 && status < 300
                     ? connection.getInputStream() : connection.getErrorStream();
@@ -167,7 +167,7 @@ public final class DriverApiClient {
                 String message = body.optString("message", status == 429
                         ? "Terlalu banyak permintaan." : "Permintaan gagal.");
                 int retryAfter = com.transiva.app.SmartTrafficV103.retrySeconds(connection,body.optInt("retry_after", 0));
-                com.transiva.app.SmartTrafficV103.observe(connection,status,retryAfter);
+                com.transiva.app.SmartTrafficV103.observe(connection,status,retryAfter,body.optString("code",""),endpoint);
                 if (retryAfter > 0) message = message + " retry_after=" + retryAfter;
                 String code = body.optString("code", status == 401 ? "UNAUTHORIZED" : "API_ERROR");
 
