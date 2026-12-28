@@ -30,7 +30,8 @@ public final class SmartTrafficV103 {
         return Math.max(base,remaining())+jitter;
     }
     public static boolean poll(String endpoint){
-        String path=endpoint==null?"":endpoint.toLowerCase(java.util.Locale.ROOT).split("\?",2)[0];
+        String path=endpoint==null?"":endpoint.toLowerCase(java.util.Locale.ROOT);
+        int query=path.indexOf('?');if(query>=0)path=path.substring(0,query);
         int slash=path.lastIndexOf('/');if(slash>=0)path=path.substring(slash+1);
         switch(path){
             case "check_order_status.php": case "get_pickup_order_status.php":
