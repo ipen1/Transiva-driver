@@ -1,0 +1,35 @@
+import pathlib, tempfile, subprocess, os
+root=pathlib.Path(__file__).resolve().parents[2]
+source=root/'app/src/main/java/com/transiva/app/SmartTrafficV103.java'
+with tempfile.TemporaryDirectory() as tmp:
+    d=pathlib.Path(tmp)
+    clock=d/'android/os/SystemClock.java';clock.parent.mkdir(parents=True)
+    clock.write_text('package android.os; public class SystemClock { public static long now=1000; public static long elapsedRealtime(){return now;} }')
+    probe=d/'TrafficProbe.java'
+    probe.write_text("""import com.transiva.app.SmartTrafficV103;
+import android.os.SystemClock;
+import java.net.*;
+public class TrafficProbe {
+ static void check(boolean ok){if(!ok)throw new AssertionError();}
+ static HttpURLConnection response(String scope,String retry)throws Exception {
+ return new HttpURLConnection(new URL("https://example.invalid")) {
+ public String getHeaderField(String name){return name.equals("Retry-After")?retry:name.equals("X-Transiva-Traffic-Scope")?scope:null;}
+ public void connect(){} public void disconnect(){} public boolean usingProxy(){return false;}
+ }; }
+ public static void main(String[] args)throws Exception {
+ String a="check_order_status.php", b="driver_navigation_state.php";
+ check(SmartTrafficV103.poll(a));check(SmartTrafficV103.poll("https://example.invalid/"+b+"?x=/write.php"));
+ check(!SmartTrafficV103.poll("createOrder.php"));check(!SmartTrafficV103.poll("sendChat.php"));
+ SmartTrafficV103.observe(response(null," 2 "),429,0,"",a);
+ check(SmartTrafficV103.remaining(a)==2000);check(SmartTrafficV103.remaining(b)==0);check(SmartTrafficV103.remaining()==0);
+ SmartTrafficV103.observe(response(null,"3"),503,0,"ROUTE_ERROR","ride_payment_quote.php");
+ check(SmartTrafficV103.remaining()==0);
+ SmartTrafficV103.observe(response("database","4"),503,0,"",a);
+ check(SmartTrafficV103.remaining()==4000);check(SmartTrafficV103.remaining(b)==4000);
+ SystemClock.now+=4001;check(SmartTrafficV103.remaining(a)==0);
+ check(SmartTrafficV103.retrySeconds(response(null,"100"),0)==60);
+ check(SmartTrafficV103.interval(a,1000)>=1000);
+ System.out.println("PASS scoped backoff, read-only policy, DB retry, expiry");
+ }}""")
+    subprocess.run([os.environ.get('JAVAC_BIN','javac'),'-d',tmp,str(clock),str(probe),str(source)],check=True)
+    subprocess.run(['java','-cp',tmp,'TrafficProbe'],check=True)
