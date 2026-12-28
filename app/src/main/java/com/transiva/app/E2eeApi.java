@@ -27,7 +27,7 @@ final class E2eeApi {
     final String uid;
     private final String token;
     private volatile java.security.PrivateKey signingKey;
-    private volatile long serverEpoch,serverMeasuredAt;
+    private static final E2eeServerClock CLOCK=new E2eeServerClock();
 
     E2eeApi(Context context) {
         this.context=context.getApplicationContext();
@@ -54,6 +54,11 @@ final class E2eeApi {
 
     JSONObject request(JSONObject body) throws Exception {
         requireCurrent();
+        String action=body.optString("action");
+        if (!isStaff() && !"availability".equals(action) && !"probe".equals(action) && !"typing".equals(action) && !CLOCK.fresh(android.os.SystemClock.elapsedRealtime())) {
+            request(new JSONObject().put("action","availability"));
+            requireCurrent();
+        }
         HttpURLConnection connection=DriverHttpTransport.open(ENDPOINT);
         connection.setInstanceFollowRedirects(false);
         boolean typing = "typing".equals(body.optString("action"));
@@ -95,7 +100,7 @@ final class E2eeApi {
                 JSONObject json=new JSONObject(new String(output.toByteArray(),StandardCharsets.UTF_8));
                 if (!json.optBoolean("success")) throw new HttpFailure(code,json);
                 long epoch=json.optLong("server_epoch",0);
-                if(epoch>=1600000000L&&epoch<=4102444800L){serverMeasuredAt=android.os.SystemClock.elapsedRealtime();serverEpoch=epoch;}
+                CLOCK.observe(epoch,android.os.SystemClock.elapsedRealtime());
                 return json;
             }
         } finally {
@@ -113,8 +118,7 @@ final class E2eeApi {
             if (key==null) return;
             signingKey=key;
         }
-        long measured=serverMeasuredAt,age=android.os.SystemClock.elapsedRealtime()-measured;
-        long now=serverEpoch>0&&age>=0&&age<=300000L?serverEpoch+age/1000L:System.currentTimeMillis()/1000L;
+        long now=CLOCK.now(android.os.SystemClock.elapsedRealtime(),System.currentTimeMillis()/1000L);
         String time=Long.toString(now);
         String bodyHash=hex(java.security.MessageDigest.getInstance("SHA-256").digest(body));
         String signed="transiva-chat-device-v1\n"+time+"\n"+E2eeProtocol.hexHash(token)+"\n"+bodyHash;

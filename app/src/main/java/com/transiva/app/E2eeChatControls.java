@@ -113,13 +113,14 @@ final class E2eeChatControls {
             return room.optBoolean("staff_chat_read_only") ? "Staf · chat pesanan ini hanya dapat dibaca"
                     : "Staf · chat tanpa enkripsi end-to-end";
         }
+        if (transfer) return "Verifikasi HP ini · ketuk untuk pulihkan chat";
         if (changed) return "Identitas kontak berubah · ketuk untuk periksa";
-        if (transfer) return "Pindahkan chat aman ke HP ini";
         if (room!=null && room.optBoolean("secure_paused")) return "Pengiriman chat aman dijeda";
         if (room!=null && room.has("writable") && !room.optBoolean("writable")) return "Percakapan ditutup · riwayat tersedia";
         if (legacy) return "Mode cadangan · chat tanpa enkripsi end-to-end";
         if (!online) return ready ? "Offline · pesan aman masuk antrean" : "Offline · riwayat lokal tersedia";
         if (ready) return "Pesan baru terlindungi enkripsi end-to-end";
+        if (room!=null && room.optBoolean("enabled") && room.optString("registered_device").isEmpty()) return "Menyiapkan perangkat chat ini…";
         return room!=null && room.optBoolean("enabled") ? "Menunggu perangkat kontak siap" : "Menyiapkan chat terenkripsi…";
     }
 

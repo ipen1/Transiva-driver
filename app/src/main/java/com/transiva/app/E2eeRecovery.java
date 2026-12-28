@@ -42,11 +42,11 @@ final class E2eeRecovery {
 
     boolean needsTransfer() { return replacement!=null && !replacement.isEmpty(); }
 
-    private void open() {
+    void open() {
         if (busy || owner==null || !owner.isCurrent()) return;
         if (replacement!=null && !replacement.isEmpty()) {
             new AlertDialog.Builder(host).setTitle("Pindahkan chat ke HP ini")
-                    .setMessage("Riwayat di HP lama tetap di perangkat lama. Lawan chat akan diberi tahu bahwa identitas perangkatmu berubah.")
+                    .setMessage("Server masih mengenali kunci HP lain atau instalasi sebelumnya. Verifikasi akun untuk memakai chat di HP ini. Riwayat lama tidak dipindahkan. Kontak perlu memeriksa kode keamanan baru.")
                     .setItems(new String[]{"Gunakan kata sandi akun","Gunakan PIN Transiva"},(dialog,choice) ->
                             credential(choice==0?"password":"pin"))
                     .setNegativeButton("Batal",null).show();
@@ -70,7 +70,11 @@ final class E2eeRecovery {
                     input.setText("");
                     run(account,local -> account.request(new JSONObject(local.identity.toString())
                             .put("action","recover").put("previous_fingerprint",previous)
-                            .put("method",method).put("credential",password)),refresh);
+                            .put("method",method).put("credential",password)),() -> {
+                        replacement="";
+                        Toast.makeText(host,"Perangkat terverifikasi. Menyinkronkan chat aman…",Toast.LENGTH_LONG).show();
+                        refresh.run();
+                    });
                 }).setNegativeButton("Batal",null).show();
     }
 
