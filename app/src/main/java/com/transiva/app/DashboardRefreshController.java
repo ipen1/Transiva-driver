@@ -32,7 +32,7 @@ public final class DashboardRefreshController {
         @Override public void run() {
             if (!running) return;
             host.refreshDashboard();
-            main.postDelayed(this, SmartTrafficV103.interval(WaveLoadGuard.jitter(adaptiveRefreshMs())));
+            main.postDelayed(this, SmartTrafficV103.interval("driver_dashboard_native.php",WaveLoadGuard.jitter(adaptiveRefreshMs())));
         }
     };
 
@@ -48,7 +48,7 @@ public final class DashboardRefreshController {
         running = true;
         main.removeCallbacks(refresh);
         main.removeCallbacks(countdown);
-        main.postDelayed(refresh, SmartTrafficV103.interval(WaveLoadGuard.jitter(adaptiveRefreshMs())));
+        main.postDelayed(refresh, SmartTrafficV103.interval("driver_dashboard_native.php",WaveLoadGuard.jitter(adaptiveRefreshMs())));
         main.post(countdown);
     }
 

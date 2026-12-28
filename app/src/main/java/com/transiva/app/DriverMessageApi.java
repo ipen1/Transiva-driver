@@ -233,6 +233,7 @@ public final class DriverMessageApi {
         }
 
         JSONObject response = new JSONObject(body);
+        SmartTrafficV103.observe(connection,status,response.optInt("retry_after",0),response.optString("code",""),connection.getURL().toString());
 
         if (status < 200 || status >= 400) {
             throw new IllegalStateException(
