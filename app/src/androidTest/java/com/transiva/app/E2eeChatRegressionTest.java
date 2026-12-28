@@ -27,6 +27,80 @@ import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public class E2eeChatRegressionTest {
+    @Test public void recoveryDialogShowsBothVerificationActionsAndCancel() {
+        android.app.Instrumentation i=InstrumentationRegistry.getInstrumentation();
+        android.app.Activity activity=i.startActivitySync(new android.content.Intent(i.getTargetContext(),TestHarnessActivity.class)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        java.util.concurrent.atomic.AtomicInteger selected=new java.util.concurrent.atomic.AtomicInteger();
+        try {
+            for (int choice : new int[]{android.content.DialogInterface.BUTTON_POSITIVE,
+                    android.content.DialogInterface.BUTTON_NEUTRAL,android.content.DialogInterface.BUTTON_NEGATIVE}) {
+                selected.set(0);
+                i.runOnMainSync(() -> {
+                    android.app.AlertDialog dialog=E2eeRecovery.transferDialog(activity,
+                            () -> selected.set(1),() -> selected.set(2));
+                    dialog.show();
+                    try {
+                        for (int button : new int[]{android.content.DialogInterface.BUTTON_POSITIVE,
+                                android.content.DialogInterface.BUTTON_NEUTRAL,android.content.DialogInterface.BUTTON_NEGATIVE}) {
+                            assertNotNull(dialog.getButton(button));
+                            assertEquals(View.VISIBLE,dialog.getButton(button).getVisibility());
+                            assertTrue(dialog.getButton(button).isEnabled());
+                        }
+                        assertEquals("Sandi akun",dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).getText().toString());
+                        assertEquals("PIN Transiva",dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).getText().toString());
+                        assertTrue(dialog.getButton(choice).performClick());
+                    } finally { dialog.dismiss(); }
+                });
+                i.waitForIdleSync();
+                assertEquals(choice==android.content.DialogInterface.BUTTON_POSITIVE?1:
+                        choice==android.content.DialogInterface.BUTTON_NEUTRAL?2:0,selected.get());
+            }
+        } finally { i.runOnMainSync(activity::finish); }
+    }
+
+    @Test public void identityAndEncryptedHistorySurviveStoreReopen() throws Exception {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String uid="99"+new java.math.BigInteger(java.util.UUID.randomUUID().toString().replace("-",""),16).toString();
+        String room="order:identity-continuity-test";
+        String id="9ae781aae88d4a749d6918e6b82b4871";
+        String original,stable;
+        try {
+            try (E2eeLocalStore local=new E2eeLocalStore(context,uid)) {
+                original=E2eeProtocol.fingerprint(local.identity);
+                byte[] bytes=E2eeProtocol.unb64(local.identity.getString("encryption"));
+                byte[] variant=java.util.Arrays.copyOf(bytes,bytes.length+3);
+                variant[bytes.length]=(byte)0xa0;variant[bytes.length+1]=6;variant[bytes.length+2]=1;
+                JSONObject existing=new JSONObject(local.identity.toString()).put("encryption",E2eeProtocol.b64(variant));
+                assertTrue(local.adoptRegisteredIdentity(existing));
+                stable=E2eeProtocol.fingerprint(local.identity);
+                assertNotEquals(original,stable);
+                assertTrue(local.save(room,id,uid,new JSONObject().put("type","text").put("text","identity history test"),null));
+                local.confirm("42",existing);
+            }
+            try (E2eeLocalStore reopened=new E2eeLocalStore(context,uid)) {
+                assertEquals(stable,E2eeProtocol.fingerprint(reopened.identity));
+                assertEquals(stable,E2eeProtocol.fingerprint(reopened.pin("42")));
+                assertEquals("identity history test",reopened.messages(room,5).get(0).getString("text"));
+                JSONObject wrong=new JSONObject(reopened.identity.toString()).put("signing","different");
+                assertFalse(reopened.adoptRegisteredIdentity(wrong));
+                assertEquals(stable,E2eeProtocol.fingerprint(reopened.identity));
+            }
+        } finally {
+            java.security.KeyStore store=java.security.KeyStore.getInstance("AndroidKeyStore");
+            store.load(null);
+            store.deleteEntry("transiva.e2ee.sign."+uid);
+            store.deleteEntry("transiva.e2ee.local."+uid);
+            deleteIdentityTestFiles(new java.io.File(context.getNoBackupFilesDir(),"secure-chat-"+uid));
+        }
+    }
+
+    private static void deleteIdentityTestFiles(java.io.File f) {
+        java.io.File[] children=f.listFiles();
+        if(children!=null) for(java.io.File child:children) deleteIdentityTestFiles(child);
+        f.delete();
+    }
+
     @Test public void encryptedTextPhotoAndVoiceBindToRoomAndReceiver() throws Exception {
         KeysetHandle recipient=E2eeProtocol.newEncryptionKey();
         KeysetHandle otherDevice=E2eeProtocol.newEncryptionKey();
