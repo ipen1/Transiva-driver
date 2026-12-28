@@ -45,7 +45,7 @@ final class NavigationOrderSync implements AutoCloseable {
                 if(shared.busy() || shared.version()!=sharedVersion || !revision.equals(NavigationTargetPolicy.revision(callback.currentOrder()))){main.postDelayed(tick,250);return;}
                 if(failed==null&&identity.equals(NavigationTargetPolicy.identity(callback.currentOrder()))&&NavigationTargetPolicy.same(callback.currentOrder(),fresh)){failures=0;try{owner.runIfCurrent(()->{shared.synced(fresh);callback.updated(fresh);});}catch(RuntimeException e){failures=1;TransivaDiagnostics.error(context,"navigation","ORDER_SYNC_APPLY_FAILED",e);}}
                 else failures=Math.min(4,failures+1);
-                if(active&&!closed&&gen==generation)main.postDelayed(tick,Math.min(15000L,3500L*(1L<<failures)));
+                if(active&&!closed&&gen==generation)main.postDelayed(tick,SmartTrafficV103.interval(Math.min(20000L,5000L*(1L<<failures))));
             });call.shutdown();
         });}catch(RejectedExecutionException e){busy=false;call.shutdown();main.postDelayed(tick,5000);}
     }

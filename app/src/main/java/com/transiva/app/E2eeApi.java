@@ -87,6 +87,7 @@ final class E2eeApi {
                 }
             }
             int code=connection.getResponseCode();
+            SmartTrafficV103.observe(connection,code,0);
             try (InputStream in=code>=200 && code<300 ? connection.getInputStream() : connection.getErrorStream();
                  ByteArrayOutputStream output=new ByteArrayOutputStream()) {
                 if (in==null) throw new IllegalStateException("Layanan chat tidak tersedia.");

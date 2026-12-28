@@ -49,7 +49,7 @@ public class DriverTripActivity extends DriverTripActivityLayer2 {
     private DriverApiClient realtimeClient;
     private String realtimeSignature="";
     private DriverOrderSyncSignal orderSignal;
-    private final Runnable realtimeTripPoll=new Runnable(){ public void run(){ if(!realtimeTripRunning||order==null||session==null)return; refreshButtons();refreshTripRealtime(); if(tripRecovery.due(android.os.SystemClock.elapsedRealtime()))requestStableRoute(true); mainHandler.postDelayed(this,tripConnectionLost ? 6000L : 3000L); } };
+    private final Runnable realtimeTripPoll=new Runnable(){ public void run(){ if(!realtimeTripRunning||order==null||session==null)return; refreshButtons();refreshTripRealtime(); if(tripRecovery.due(android.os.SystemClock.elapsedRealtime()))requestStableRoute(true); mainHandler.postDelayed(this,SmartTrafficV103.interval(tripConnectionLost ? 8000L : 5000L)); } };
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);
         // Keep navigation/trip information visible while this Activity is in front.

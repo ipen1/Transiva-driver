@@ -16,7 +16,7 @@ public final class DriverChatNotificationPoller {
  public static boolean isRoomOpen(String room){return !norm(room).isEmpty()&&norm(room).equals(openRoom);}
  public static void setOpenRoom(String r){openRoom=norm(r);} public static void clearOpenRoom(String r){if(openRoom.equals(norm(r)))openRoom="";}
  public static void requestPermission(Activity a){if(a!=null&&Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(a,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)a.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},7302);}
- private static final Runnable run=new Runnable(){public void run(){if(!running||app==null||session==null)return;if(!session.isLoggedIn()){stop();return;}check();if(running)H.postDelayed(this,WaveLoadGuard.jitter(DriverPollingCoordinator.interval(app,20000L)));}};
+ private static final Runnable run=new Runnable(){public void run(){if(!running||app==null||session==null)return;if(!session.isLoggedIn()){stop();return;}if(SmartTrafficV103.remaining()==0)check();if(running)H.postDelayed(this,SmartTrafficV103.interval(WaveLoadGuard.jitter(DriverPollingCoordinator.interval(app,20000L))));}};
  private static void check(){
   final Context c;final SessionManager s;final DriverSessionOwner captured;final long g;
   synchronized(SessionManager.class){synchronized(DriverChatNotificationPoller.class){
