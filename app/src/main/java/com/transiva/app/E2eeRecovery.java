@@ -45,29 +45,44 @@ final class E2eeRecovery {
     void open() {
         if (busy || owner==null || !owner.isCurrent()) return;
         if (replacement!=null && !replacement.isEmpty()) {
-            new AlertDialog.Builder(host).setTitle("Pindahkan chat ke HP ini")
-                    .setMessage("Server masih mengenali kunci HP lain atau instalasi sebelumnya. Verifikasi akun untuk memakai chat di HP ini. Riwayat lama tidak dipindahkan. Kontak perlu memeriksa kode keamanan baru.")
-                    .setItems(new String[]{"Gunakan kata sandi akun","Gunakan PIN Transiva"},(dialog,choice) ->
-                            credential(choice==0?"password":"pin"))
-                    .setNegativeButton("Batal",null).show();
+            E2eeApi account=owner;
+            String previous=replacement;
+            transferDialog(host, () -> credential(account,previous,"password"),
+                    () -> credential(account,previous,"pin")).show();
         } else if (room!=null && room.optJSONObject("peer_key")!=null) {
             showCodes();
         }
     }
 
-    private void credential(String method) {
+    // A native message and list compete for the same content panel.
+    // Separate action buttons remain available with the explanatory text.
+    static AlertDialog transferDialog(Activity host,Runnable password,Runnable pin) {
+        return new AlertDialog.Builder(host).setTitle("Pindahkan chat ke HP ini")
+                .setMessage("Verifikasi akun untuk mengganti kunci chat perangkat ini. Riwayat lama tidak dipindahkan. Kontak perlu memeriksa kode keamanan baru.")
+                .setPositiveButton("Sandi akun",(dialog,which) -> password.run())
+                .setNeutralButton("PIN Transiva",(dialog,which) -> pin.run())
+                .setNegativeButton("Batal",null).create();
+    }
+
+    private void credential(E2eeApi account,String previous,String method) {
+        if (busy || owner!=account || !account.isCurrent() || !previous.equals(replacement)) {
+            Toast.makeText(host,"Status perangkat berubah. Buka ulang verifikasi.",Toast.LENGTH_SHORT).show();
+            return;
+        }
         EditText input=new EditText(host);
         boolean pin="pin".equals(method);
         input.setSingleLine(true);
         input.setInputType(pin ? InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD
                 : InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
         input.setHint(pin?"PIN Transiva yang sudah dibuat":"Kata sandi akun");
-        E2eeApi account=owner;
-        String previous=replacement;
-        new AlertDialog.Builder(host).setTitle("Verifikasi pemilik akun").setView(input)
+        new AlertDialog.Builder(host).setTitle(pin?"Verifikasi PIN Transiva":"Verifikasi kata sandi akun").setView(input)
                 .setPositiveButton("Pindahkan",(dialog,which) -> {
                     String password=input.getText().toString();
                     input.setText("");
+                    if (owner!=account || !account.isCurrent() || !previous.equals(replacement)) {
+                        Toast.makeText(host,"Status perangkat berubah. Buka ulang verifikasi.",Toast.LENGTH_SHORT).show();
+                        return;
+                    }
                     run(account,local -> account.request(new JSONObject(local.identity.toString())
                             .put("action","recover").put("previous_fingerprint",previous)
                             .put("method",method).put("credential",password)),() -> {

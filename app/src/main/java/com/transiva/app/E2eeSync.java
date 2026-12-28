@@ -12,7 +12,7 @@ final class E2eeSync {
     private E2eeSync() {}
 
     static JSONObject register(E2eeApi api,E2eeLocalStore local) throws Exception {
-        return api.request(new JSONObject(local.identity.toString()).put("action","register"));
+        return E2eeIdentityEngine.enroll(api,local);
     }
 
     static boolean flush(E2eeApi api,E2eeLocalStore local) throws Exception {

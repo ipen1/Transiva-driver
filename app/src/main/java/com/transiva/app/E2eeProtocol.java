@@ -47,7 +47,7 @@ final class E2eeProtocol {
         return CleartextKeysetHandle.read(BinaryKeysetReader.withBytes(bytes));
     }
 
-    private static KeysetHandle readPublicKey(byte[] bytes) throws Exception {
+    static KeysetHandle readPublicKey(byte[] bytes) throws Exception {
         initialize();
         return KeysetHandle.readNoSecret(BinaryKeysetReader.withBytes(bytes));
     }

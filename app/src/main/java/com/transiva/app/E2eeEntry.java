@@ -264,6 +264,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                         result.put("secure_paused",true);
                     }
                     state = result;
+                    enrollment="";
                     probeOk = true;
                 }
                 if (!owner.isStaff() && state != null && state.optBoolean("enabled")) {
@@ -271,28 +272,19 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                         state = new JSONObject(state.toString());
                         localRoom = state.getString("room");
                         String ownFingerprint = E2eeProtocol.fingerprint(local.identity);
-                        if (!probeOk && ownFingerprint.equals(state.optString("registered_device"))) {
-                            enrollment = ownFingerprint;
-                        }
-                        String serverDevice=state.optString("own_fingerprint");
-                        if (probeOk && serverDevice.isEmpty()) enrollment="";
-                        if (E2eeDeviceReadiness.requiresTransfer(ownFingerprint,serverDevice)) {
-                            replacement=serverDevice;
+                        if (probeOk) {
                             enrollment="";
                             state.put("registered_device","");
+                            E2eeIdentityEngine.Enrollment verified=E2eeIdentityEngine.reconcile(owner,local,state);
+                            enrollment=verified.fingerprint;
+                            replacement=verified.recovery;
+                        } else if (ownFingerprint.equals(state.optString("registered_device"))) {
+                            enrollment=ownFingerprint;
                         }
-                        if (probeOk && ownFingerprint.equals(serverDevice)) enrollment=ownFingerprint;
-                        if (replacement.isEmpty() && !ownFingerprint.equals(enrollment) && probeOk) {
-                            try {
-                                E2eeSync.register(owner, local);
-                                enrollment = ownFingerprint;
-                                state.put("own_fingerprint",ownFingerprint);
-                            } catch (E2eeApi.HttpFailure error) {
-                                if (!"E2EE_DEVICE_RECOVERY".equals(error.code)) throw error;
-                                replacement=error.ownFingerprint;
-                                state.put("own_fingerprint",replacement);
-                                state.put("registered_device","");
-                            }
+                        if (!probeOk && E2eeDeviceReadiness.requiresTransfer(ownFingerprint,state.optString("own_fingerprint"))) {
+                            replacement=state.optString("own_fingerprint");
+                            enrollment="";
+                            state.put("registered_device","");
                         }
                         try {
                             ready = E2eeDeviceReadiness.prepare(local, state, enrollment);

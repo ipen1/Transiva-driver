@@ -36,7 +36,8 @@ final class E2eeLocalStore implements AutoCloseable {
     private final SQLiteDatabase db;
     final KeysetHandle encryption;
     final PrivateKey signing;
-    final JSONObject identity;
+    volatile JSONObject identity;
+    private final JSONObject generatedIdentity;
 
     E2eeLocalStore(Context context, String userId) throws Exception {
         if (!userId.matches("[1-9][0-9]*")) throw new IllegalStateException("Sesi akun tidak tersedia.");
@@ -48,7 +49,10 @@ final class E2eeLocalStore implements AutoCloseable {
             KeyStore keystore = KeyStore.getInstance("AndroidKeyStore");
             keystore.load(null);
             AtomicFile identityFile = new AtomicFile(new File(directory, "identity.sealed"));
-            if (identityFile.getBaseFile().exists() && (!keystore.containsAlias(vaultAlias) || !keystore.containsAlias(signingAlias))) {
+            AtomicFile publicFile = new AtomicFile(new File(directory, "public-identity-v10.sealed"));
+            if (hasAtomic(publicFile) && !hasAtomic(identityFile))
+                throw new SecurityException("Kunci perangkat lama tidak tersedia.");
+            if (hasAtomic(identityFile) && (!keystore.containsAlias(vaultAlias) || !keystore.containsAlias(signingAlias))) {
                 throw new SecurityException("Kunci perangkat lama tidak tersedia.");
             }
             if (!keystore.containsAlias(vaultAlias)) {
@@ -67,7 +71,7 @@ final class E2eeLocalStore implements AutoCloseable {
                 generator.generateKeyPair();
             }
             signing = (PrivateKey)keystore.getKey(signingAlias, null);
-            if (identityFile.getBaseFile().exists() || new File(identityFile.getBaseFile()+".bak").exists()) {
+            if (hasAtomic(identityFile)) {
                 encryption = E2eeProtocol.readKey(decrypt("identity",identityFile.readFully()));
             } else {
                 encryption = E2eeProtocol.newEncryptionKey();
@@ -80,9 +84,18 @@ final class E2eeLocalStore implements AutoCloseable {
                     throw error;
                 }
             }
-            identity = new JSONObject()
+            generatedIdentity = new JSONObject()
                     .put("encryption", E2eeProtocol.b64(E2eeProtocol.encodeKey(encryption.getPublicKeysetHandle())))
                     .put("signing", E2eeProtocol.b64(keystore.getCertificate(signingAlias).getPublicKey().getEncoded()));
+            if (hasAtomic(publicFile)) {
+                JSONObject saved=new JSONObject(new String(decrypt("public-identity-v10",publicFile.readFully()),StandardCharsets.UTF_8));
+                if (!E2eeIdentityEngine.sameLocalKeys(generatedIdentity,saved,encryption))
+                    throw new SecurityException("Identitas tersimpan tidak cocok dengan kunci perangkat.");
+                identity=saved;
+            } else {
+                identity=generatedIdentity;
+                savePublicIdentity(publicFile,identity);
+            }
         }
         db=SQLiteDatabase.openOrCreateDatabase(new File(directory,"history.db"),null);
         db.execSQL("CREATE TABLE IF NOT EXISTS pins (peer TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, identity BLOB NOT NULL)");
@@ -97,6 +110,32 @@ final class E2eeLocalStore implements AutoCloseable {
         db.execSQL("CREATE TABLE IF NOT EXISTS secure_receipt_check (peer TEXT NOT NULL,id TEXT NOT NULL,checked INTEGER NOT NULL,PRIMARY KEY(peer,id))");
         db.execSQL("CREATE TABLE IF NOT EXISTS secure_notify (room TEXT NOT NULL,id TEXT NOT NULL,author TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(room,id,author))");
         db.execSQL("CREATE TABLE IF NOT EXISTS room_context (request_id TEXT PRIMARY KEY, payload BLOB NOT NULL)");
+    }
+
+    private static boolean hasAtomic(AtomicFile file) {
+        return file.getBaseFile().exists() || new File(file.getBaseFile()+".bak").exists();
+    }
+
+    private void savePublicIdentity(AtomicFile file,JSONObject value) throws Exception {
+        FileOutputStream out=file.startWrite();
+        try {
+            out.write(encrypt("public-identity-v10",value.toString().getBytes(StandardCharsets.UTF_8)));
+            file.finishWrite(out);
+        } catch (Exception failure) {
+            file.failWrite(out);
+            throw failure;
+        }
+    }
+
+    boolean adoptRegisteredIdentity(JSONObject candidate) throws Exception {
+        synchronized (KEY_LOCK) {
+            if (!E2eeIdentityEngine.sameLocalKeys(generatedIdentity,candidate,encryption)) return false;
+            JSONObject stable=new JSONObject().put("encryption",candidate.getString("encryption"))
+                    .put("signing",candidate.getString("signing"));
+            savePublicIdentity(new AtomicFile(new File(directory,"public-identity-v10.sealed")),stable);
+            identity=stable;
+            return true;
+        }
     }
 
     private byte[] encrypt(String context,byte[] data) throws Exception {
