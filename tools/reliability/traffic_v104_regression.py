@@ -29,6 +29,24 @@ public class TrafficProbe {
  SystemClock.now+=4001;check(SmartTrafficV103.remaining(a)==0);
  check(SmartTrafficV103.retrySeconds(response(null,"100"),0)==60);
  check(SmartTrafficV103.interval(a,1000)>=1000);
+ // Explicit endpoint overload must not pause unrelated traffic.
+ HttpURLConnection queued=response("endpoint","3");
+ SmartTrafficV103.observe(queued,503,0,"DATABASE_CONNECTION_FAILED","getChat.php");
+ check(SmartTrafficV103.remaining()==0);check(SmartTrafficV103.remaining("getChat.php")==3000);
+ check(SmartTrafficV103.remaining("driver_order_signal.php")==0);
+ SmartTrafficV103.Lease foreground=SmartTrafficV103.claim("order-status","alice","order1",0);
+ check(foreground!=null);check(SmartTrafficV103.claim("order-status","alice","order1",0)==null);
+ SmartTrafficV103.Lease other=SmartTrafficV103.claim("order-status","bob","order1",0);
+ check(other!=null);other.close();foreground.success();foreground.close();
+ check(SmartTrafficV103.claim("order-status","alice","order1",4500)==null);
+ SystemClock.now+=4501;
+ SmartTrafficV103.Lease next=SmartTrafficV103.claim("order-status","alice","order1",4500);
+ check(next!=null);foreground.close();
+ check(SmartTrafficV103.claim("order-status","alice","order1",0)==null);
+ next.close();
+ SmartTrafficV103.Lease retry=SmartTrafficV103.claim("order-status","alice","order1",4500);
+ check(retry!=null);retry.close();
+ System.out.println("PASS V10.5 lease isolation, release, stale owner, endpoint-only queue"); 
  System.out.println("PASS scoped backoff, read-only policy, DB retry, expiry");
  }}""")
     subprocess.run([os.environ.get('JAVAC_BIN','javac'),'-d',tmp,str(clock),str(probe),str(source)],check=True)
