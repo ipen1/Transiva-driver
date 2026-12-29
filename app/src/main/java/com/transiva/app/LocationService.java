@@ -274,6 +274,10 @@ public class LocationService extends Service {
     }
 
     private void send(Location location, boolean heartbeat, String orderId, String orderSource, int generation) {
+        DriverSessionOwner owner=DriverSessionOwner.capture(this);
+        if(!owner.current())return;
+        SmartTrafficV103.Lease lease=SmartTrafficV103.claim("driver-location",owner.userId(),"live",0L);
+        if(lease==null)return;
         try {
             JSONObject body = new JSONObject();
             body.put("latitude", location.getLatitude());
@@ -297,6 +301,7 @@ public class LocationService extends Service {
                 session.put("driver_server_online", "0");
                 guardianHandler.post(this::stopTracking);
             } else {
+                if(result.body.optBoolean("success",false)&&owner.current())lease.success();
                 session.put("last_location_sync_at",
                         String.valueOf(System.currentTimeMillis()));
                 boolean unchanged = result.body.optBoolean("standby_heartbeat", false);
@@ -329,7 +334,7 @@ public class LocationService extends Service {
             }
         } catch (Exception e) {
             Log.e(TAG, "Payload lokasi gagal", e);
-        }
+        } finally {lease.close();}
     }
 
     private boolean usable(Location location) {

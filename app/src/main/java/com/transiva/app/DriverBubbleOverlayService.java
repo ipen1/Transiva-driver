@@ -95,7 +95,7 @@ public final class DriverBubbleOverlayService extends Service {
     private void syncAvailableOffers(boolean hasOrders) {
         if (!DriverBubbleController.eligible(this) || TransivaDriverApplication.offerMonitorResumed()) return;
         long elapsed = android.os.SystemClock.elapsedRealtime();
-        if (syncingOffers || elapsed < nextOfferSync) return;
+        if (syncingOffers || elapsed < nextOfferSync || SmartTrafficV103.remaining("driver_order_signal.php")>0) return;
         SessionManager session = new SessionManager(this);
         DriverSessionOwner owner = DriverSessionOwner.capture(this);
         if (!owner.current()) return;

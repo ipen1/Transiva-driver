@@ -135,8 +135,8 @@ abstract class DriverChatRoomActivityLayer1 extends Activity {
         @Override
         public void run() {
             if (!destroyed && !readOnly && chatVisible && hasWindowFocus()) {
-                loadMessages(false);
-                main.postDelayed(this, WaveLoadGuard.jitter(DriverPollingCoordinator.interval(DriverChatRoomActivityLayer1.this, REFRESH_MS)));
+                if(SmartTrafficV103.remaining("getChat.php")==0)loadMessages(false);
+                main.postDelayed(this, SmartTrafficV103.interval("getChat.php",WaveLoadGuard.jitter(DriverPollingCoordinator.interval(DriverChatRoomActivityLayer1.this, REFRESH_MS))));
             }
         }
     };

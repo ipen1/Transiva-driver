@@ -222,6 +222,7 @@ public class BackgroundSyncService extends BackgroundSyncServiceLayer1 {
     }
 
     protected void syncDriverLocation() {
+        SmartTrafficV103.Lease lease=null;
         if (!hasValidLoginSession()) {
             stopSyncServiceSilent("Belum login");
             return;
@@ -274,6 +275,10 @@ public class BackgroundSyncService extends BackgroundSyncServiceLayer1 {
                 return;
             }
 
+            DriverSessionOwner owner=DriverSessionOwner.capture(this);
+            if(!owner.current())return;
+            lease=SmartTrafficV103.claim("driver-location",owner.userId(),"live",30000L);
+            if(lease==null)return;
             JSONObject body = new JSONObject();
 
             body.put("username", username);
@@ -301,6 +306,7 @@ public class BackgroundSyncService extends BackgroundSyncServiceLayer1 {
                     response.optBoolean("success", false);
 
             if (ok) {
+                if(owner.current())lease.success();
                 failCount = 0;
 
                 sessionManager.put(
@@ -362,7 +368,7 @@ public class BackgroundSyncService extends BackgroundSyncServiceLayer1 {
                         safe(e.getMessage())
                 );
             } catch (Exception ignored) {}
-        }
+        } finally {if(lease!=null)lease.close();}
     }
 
     protected long adaptiveSyncInterval() {

@@ -79,11 +79,11 @@ final class DashboardOfferMonitor {
     private void check() {
         if (!active) return;
         main.removeCallbacks(tick);
-        main.postDelayed(tick, WaveLoadGuard.jitter(4500L));
+        main.postDelayed(tick, SmartTrafficV103.interval("driver_order_signal.php",WaveLoadGuard.jitter(4500L)));
         DriverDashboardState state = host == null ? null : host.state();
         boolean online = host == null ? DriverBubbleController.driverOnline(session.getContext())
                 : state != null && state.online;
-        if (inFlight != null || !online) return;
+        if (inFlight != null || !online || SmartTrafficV103.remaining("driver_order_signal.php")>0) return;
         long now = android.os.SystemClock.elapsedRealtime();
         boolean recoverFood = state != null && state.offers.isEmpty() && now >= nextFoodRecovery;
         if (recoverFood) nextFoodRecovery = now + 15_000L;
