@@ -9,6 +9,9 @@ import java.util.UUID;
 
 final class E2eeSync {
     private static final Object SYNC_LOCK = new Object();
+    private static String lastCleanOwner="";
+    private static long lastCleanAt;
+    private static final long COALESCE_MS=1500L;
     private E2eeSync() {}
 
     static JSONObject register(E2eeApi api,E2eeLocalStore local) throws Exception {
@@ -59,6 +62,16 @@ final class E2eeSync {
         synchronized (SYNC_LOCK) {
             api.requireCurrent();
             try (E2eeLocalStore local=new E2eeLocalStore(context,api.uid)) {
+                long now=android.os.SystemClock.elapsedRealtime();
+                // No coalescing for FCM/urgent inbox, local writes, notices or paginated work.
+                String sessionTag=api.sessionTagV140();
+                if(!urgentInbox && sessionTag.equals(lastCleanOwner)
+                        && now>=lastCleanAt && now-lastCleanAt<COALESCE_MS) {
+                    try {
+                        if(local.inboxCursor().isEmpty() && !local.hasOutgoing()
+                                && local.pendingSeen().length()==0 && local.pendingNotices().isEmpty())return false;
+                    } catch(Exception ignored) { /* Continue normal durable sync. */ }
+                }
                 // A failed outgoing message must not block independently received messages.
                 Exception sendError=null;
                 boolean notifyRetry=dispatchNotices(context,api,local);
@@ -71,7 +84,17 @@ final class E2eeSync {
                 String fingerprint=E2eeProtocol.fingerprint(local.identity);
                 int probeBudget=12;
                 for (int page=0;page<(urgentInbox?8:4);page++) {
-                    JSONObject response=api.request(new JSONObject().put("action","pull").put("cursor",cursor));
+                    JSONObject query=new JSONObject().put("action","pull").put("cursor",cursor);
+                    // Signed optional field: an older server ignores it, so flushRead remains fallback.
+                    JSONArray piggyback=page==0?local.pendingSeen():new JSONArray();
+                    if(piggyback.length()!=0)query.put("read_items_v140",piggyback);
+                    JSONObject response=api.request(query);
+                    JSONObject readResult=response.optJSONObject("read_result_v140");
+                    if(readResult!=null){
+                        // Do not defer retry here: the ACK below may make it readable this same cycle.
+                        local.seenFinished(readResult.optJSONArray("items"),1);
+                        local.seenFinished(readResult.optJSONArray("expired"),2);
+                    }
                     JSONArray items=response.getJSONArray("items");
                     JSONArray read=new JSONArray();
                     for (int i=0;i<items.length();i++) {
@@ -113,7 +136,9 @@ final class E2eeSync {
                 flushRead(api,local);
                 if (urgentInbox) sendRetry=flush(api,local);
                 if (sendError!=null) throw sendError;
-                return notifyRetry || sendRetry || resumed || !cursor.isEmpty();
+                boolean more=notifyRetry || sendRetry || resumed || !cursor.isEmpty();
+                if(!more){lastCleanOwner=sessionTag;lastCleanAt=android.os.SystemClock.elapsedRealtime();}
+                return more;
             }
         }
     }
@@ -168,7 +193,8 @@ final class E2eeSync {
             int state=local.receipt(peer,id);
             message.put("receipt",state);
             if (state<3 && !message.optBoolean("pending") && !message.optBoolean("failed")) {
-                candidates.put(id,local.receiptChecked(peer,id));
+                long checkedAt=local.receiptChecked(peer,id),now=System.currentTimeMillis();
+                if(checkedAt<=0 || now<checkedAt || now-checkedAt>=6000L)candidates.put(id,checkedAt);
             }
         }
         java.util.List<String> ids=new java.util.ArrayList<>(candidates.keySet());

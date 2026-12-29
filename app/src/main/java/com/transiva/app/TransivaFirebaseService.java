@@ -126,6 +126,8 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
                 "general"
         ).toLowerCase();
 
+        if(verifiedChat)DriverChatNotificationPoller.wake();
+
         // Rich Notification 1.0 owns a completely separate path. Return immediately so
         // promo/banner pushes cannot touch order, chat, call or session state machines.
         if (TransivaRichNotificationManager.isRichType(type)) {

@@ -6,6 +6,10 @@ import java.util.concurrent.ThreadLocalRandom;
 public final class DriverRetryPolicy {
     private static final long MAX_DELAY_MS = 60_000L;
     private DriverRetryPolicy() {}
+    public static long readDelayFor(int status,int attempt){
+        if(status==0||status>=500)return 500L+ThreadLocalRandom.current().nextLong(300L)+Math.min(1500L,attempt*500L);
+        return 0L;
+    }
 
     public static long delayFor(int status, int retryAfterSeconds, int attempt) {
         if (status == 429 && retryAfterSeconds > 0) {

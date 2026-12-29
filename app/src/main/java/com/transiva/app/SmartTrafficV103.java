@@ -40,8 +40,30 @@ public final class SmartTrafficV103 {
         return Math.max(0,Math.min(60,seconds));
     }
     public static long remaining(String endpoint){
+        String name=path(endpoint);
+        AtomicLong local=LOCAL.get(name);
+        long endpointWait=local==null?0L:Math.max(0L,local.get()-SystemClock.elapsedRealtime());
+        // Health and live trip use their own endpoint deadline: a background outage
+        // must not indefinitely postpone the next real recovery probe.
+        long global=remaining();
+        if(isLive(name))global=Math.min(global,2000L);
+        return Math.max(global,endpointWait);
+    }
+    private static boolean isLive(String name){
+        return "customer_connection_status.php".equals(name)||"driver_api_health.php".equals(name)
+            ||"check_order_status.php".equals(name)||"get_pickup_order_status.php".equals(name)
+            ||"driver_trip_realtime.php".equals(name)||"driver_navigation_state.php".equals(name);
+    }
+    public static long endpointRemaining(String endpoint){
         AtomicLong local=LOCAL.get(path(endpoint));
-        return Math.max(remaining(),local==null?0L:Math.max(0L,local.get()-SystemClock.elapsedRealtime()));
+        return local==null?0L:Math.max(0L,local.get()-SystemClock.elapsedRealtime());
+    }
+    public static void recovered(String endpoint){
+        AtomicLong local=LOCAL.get(path(endpoint));if(local!=null)local.set(0L);
+        if(isLive(path(endpoint)))UNTIL.set(0L);
+    }
+    public static long recoveryInterval(String endpoint,long base){
+        return interval(endpoint,Math.max(1500L,base));
     }
     public static boolean databaseBusy(HttpURLConnection c,String code){
         String scope=c.getHeaderField("X-Transiva-Traffic-Scope");
@@ -58,9 +80,15 @@ public final class SmartTrafficV103 {
         int seconds=retrySeconds(c,body);
         if(seconds<=0)return;
         AtomicLong target;
-        if(status==503&&databaseBusy(c,code))target=UNTIL;
+        if(status==503&&databaseBusy(c,code)){
+            target=UNTIL;
+            if(poll(endpoint))extend(localDeadline(path(endpoint)),seconds);
+        }
         else if(poll(endpoint))target=localDeadline(path(endpoint));
         else return;
+        extend(target,seconds);
+    }
+    private static void extend(AtomicLong target,int seconds){
         long until=SystemClock.elapsedRealtime()+seconds*1000L;
         long previous;
         do{previous=target.get();if(previous>=until)return;}while(!target.compareAndSet(previous,until));

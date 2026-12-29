@@ -292,6 +292,9 @@ abstract class PinActivityLayer1 extends FragmentActivity {
             TransivaSession.saveUser(this, session.getSessionJson());
         } catch (Exception ignored) {}
 
+        // Login/PIN complete: verify the existing E2EE identity before any chat is opened.
+        // WorkManager handles network retry; never block entry to the dashboard.
+        E2eeWorker.enroll(this);
         Intent intent = new Intent(this, DriverDashboardActivity.class);
         intent.putExtra("native_role", "driver");
         DashboardOfferForeground.copySimpelRequest(getIntent(), intent);

@@ -27,21 +27,33 @@ import java.util.concurrent.TimeUnit;
 public final class E2eeWorker extends Worker {
     private static final String CHANNEL="transiva_secure_chat";
     private static long nextEnrollment;
-    private static String lastAccount = "";
+    private static String lastEnrollmentSession = "";
 
+    /** Trigger after the normal PIN/login gate, with dashboard as a fallback.
+     *  Unique work is bound to the authenticated session, not just the account.
+     *  No PIN, password or raw bearer token is put in WorkManager storage.
+     */
     static synchronized void enroll(Context context) {
-        String account = new SessionManager(context).getId();
-        if (account == null || !account.matches("[1-9][0-9]*")) return;
-        long now = android.os.SystemClock.elapsedRealtime();
-        if (account.equals(lastAccount) && now < nextEnrollment) return;
         try {
-            WorkManager.getInstance(context).enqueueUniqueWork("transiva-secure-enrollment-" + account,
+            Context app = context.getApplicationContext();
+            SessionManager session = new SessionManager(app);
+            if (!session.isLoggedIn()) return;
+            E2eeApi api = new E2eeApi(app);
+            if (api.isStaff()) return;
+            String tag = api.sessionTagV140();
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (tag.equals(lastEnrollmentSession) && now < nextEnrollment) return;
+            api.requireCurrent();
+            WorkManager.getInstance(app).enqueueUniqueWork("transiva-secure-enrollment-v14-" + tag,
                     ExistingWorkPolicy.KEEP, new OneTimeWorkRequest.Builder(E2eeWorker.class)
-                            .setConstraints(online()).setInputData(new androidx.work.Data.Builder()
-                                    .putString("enroll", account).build()).build());
-            lastAccount = account;
+                            .setConstraints(online())
+                            .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
+                            .setInputData(new androidx.work.Data.Builder()
+                                    .putString("enroll", api.uid)
+                                    .putString("enroll_session", tag).build()).build());
+            lastEnrollmentSession = tag;
             nextEnrollment = now + TimeUnit.MINUTES.toMillis(10);
-        } catch (RuntimeException unavailable) { /* The chat room also registers its own device. */ }
+        } catch (Exception unavailable) { /* Dashboard and the chat room retain their fallback. */ }
     }
 
     public E2eeWorker(Context context, WorkerParameters params) {super(context,params);}
@@ -77,12 +89,22 @@ public final class E2eeWorker extends Worker {
             if (pushAccount != null && !pushAccount.equals(api.uid)) return Result.success();
             String account = getInputData().getString("enroll");
             if (account != null) {
-                if (!account.equals(api.uid)) return Result.success();
+                String expectedSession = getInputData().getString("enroll_session");
+                // Discard stale work, including work created by APKs before V14 FIX.
+                if (!account.equals(api.uid) || expectedSession == null
+                        || !expectedSession.equals(api.sessionTagV140())
+                        || !new SessionManager(context).isLoggedIn() || api.isStaff()) return Result.success();
                 if (!api.request(new org.json.JSONObject().put("action", "availability")).optBoolean("enabled")) {
                     return Result.success();
                 }
                 try (E2eeLocalStore local = new E2eeLocalStore(context, api.uid)) {
+                    api.requireCurrent();
                     E2eeSync.register(api, local);
+                    api.requireCurrent();
+                } catch (E2eeIdentityEngine.RecoveryRequired recovery) {
+                    // Login is not permission to silently replace an existing encryption identity.
+                    // Existing recovery UI remains available for genuinely different keys.
+                    return Result.failure();
                 }
             } else if (!new File(context.getNoBackupFilesDir(),"secure-chat-"+api.uid+"/identity.sealed").isFile()) {
                 return Result.success();

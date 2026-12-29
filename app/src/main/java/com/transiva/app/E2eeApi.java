@@ -40,6 +40,10 @@ final class E2eeApi {
         }
     }
 
+    String sessionTagV140() throws Exception {
+        return uid+":"+E2eeProtocol.hexHash(token);
+    }
+
     boolean online() { return E2eeChatControls.online(context); }
 
     boolean isStaff() { return token.startsWith("staff_"); }

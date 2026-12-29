@@ -10,6 +10,9 @@ import java.security.SecureRandom;
 /** V10 identity continuity. Never rotates server keys or accepts a new device silently. */
 final class E2eeIdentityEngine {
     private E2eeIdentityEngine() {}
+    static final class RecoveryRequired extends SecurityException {
+        RecoveryRequired() { super("Verifikasi pemilik akun diperlukan."); }
+    }
     static final class Enrollment {
         final String fingerprint, recovery;
         Enrollment(String fingerprint,String recovery) {
@@ -73,7 +76,7 @@ final class E2eeIdentityEngine {
     static JSONObject enroll(E2eeApi api,E2eeLocalStore local) throws Exception {
         JSONObject state=api.request(new JSONObject().put("action","identity_status"));
         Enrollment result=reconcile(api,local,state);
-        if (!result.recovery.isEmpty()) throw new SecurityException("Verifikasi pemilik akun diperlukan.");
+        if (!result.recovery.isEmpty()) throw new RecoveryRequired();
         return state;
     }
 }

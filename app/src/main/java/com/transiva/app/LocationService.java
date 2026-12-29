@@ -54,7 +54,8 @@ public class LocationService extends Service {
     private final AtomicBoolean sendInFlight = new AtomicBoolean(false);
     private long lastAttempt, lastSyncedAt;
     private int modeGeneration;
-    private Location standbyAnchor;
+    private Location standbyAnchor,activeAckFix;
+    private long activeAckAt;
     private boolean tracking, activeTrip, gpsRequested;
     private final android.os.Handler guardianHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable endProbe = () -> { if (!activeTrip) stopGps(); };
@@ -175,7 +176,7 @@ public class LocationService extends Service {
         modeGeneration++;
         lastAttempt = 0;
         lastSyncedAt = 0;
-        standbyAnchor = null;
+        standbyAnchor = null;activeAckFix=null;activeAckAt=0;
         guardianHandler.removeCallbacks(idleProbe);
         guardianHandler.removeCallbacks(guardianPoll);
         guardian.refresh(this);
@@ -238,6 +239,9 @@ public class LocationService extends Service {
             SmoothLocationEngine.Fix fix = smoothLocation.offer(location);
             if (fix == null || !fix.upload) return;
             guardian.onLocation(this, fix.location);
+            if(activeAckFix!=null&&fix.location.hasAccuracy()&&fix.location.hasSpeed()
+                    &&RealtimePolicyV120.stationary(fix.location.getSpeed(),activeAckFix.distanceTo(fix.location),
+                        fix.location.getAccuracy(),now-activeAckAt))return;
             upload(fix.location, false, now);
             return;
         }
@@ -267,7 +271,7 @@ public class LocationService extends Service {
             session.saveLastLocation(String.valueOf(fix.getLatitude()), String.valueOf(fix.getLongitude()));
         }
         boolean accepted = DriverNetworkExecutor.execute(() -> {
-            try { send(fix, heartbeat, orderId, orderSource, generation); }
+            try { if(SystemClock.elapsedRealtime()-now<=15000L)send(fix, heartbeat, orderId, orderSource, generation); }
             finally { sendInFlight.set(false); }
         });
         if (!accepted) sendInFlight.set(false);
@@ -306,7 +310,8 @@ public class LocationService extends Service {
                         String.valueOf(System.currentTimeMillis()));
                 boolean unchanged = result.body.optBoolean("standby_heartbeat", false);
                 guardianHandler.post(() -> {
-                    if (!tracking || activeTrip || generation != modeGeneration) return;
+                    if (!tracking || generation != modeGeneration) return;
+                    if(activeTrip){activeAckFix=new Location(location);activeAckAt=SystemClock.elapsedRealtime();return;}
                     lastSyncedAt = SystemClock.elapsedRealtime();
                     if (!unchanged) {
                         standbyAnchor = location;

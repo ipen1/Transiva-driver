@@ -376,7 +376,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                     }
                 }
                 main.removeCallbacks(tick);
-                main.postDelayed(tick, SmartTrafficV103.interval(secure && keysReady ? (outstanding ? 3500 : 12000) : 7500));
+                main.postDelayed(tick, SmartTrafficV103.interval((secure && keysReady ? (outstanding ? 3500L : 12000L) : 7500L)+java.util.concurrent.ThreadLocalRandom.current().nextLong(100L,501L)));
                 scheduleVisible();
             });
         });

@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class DriverNetworkExecutor {
     private static final String TAG = "DriverNetwork";
     private static final AtomicInteger IDS = new AtomicInteger();
-    private static final int QUEUE_CAPACITY = 128;
+    private static final int QUEUE_CAPACITY = 48;
     private static final AtomicLong SUBMITTED = new AtomicLong();
     private static final AtomicLong COMPLETED = new AtomicLong();
     private static final AtomicLong REJECTED = new AtomicLong();
