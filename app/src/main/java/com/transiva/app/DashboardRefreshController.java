@@ -33,7 +33,7 @@ public final class DashboardRefreshController {
         @Override public void run() {
             if (!running) return;
             boolean event=eventRequested;eventRequested=false;
-            if(event || SmartTrafficV103.remaining("driver_dashboard_native.php")==0)host.refreshDashboard();
+            if(event || (SmartTrafficV103.remaining("driver_dashboard_native.php")==0 && networkAvailable()))host.refreshDashboard();
             main.postDelayed(this, SmartTrafficV103.interval("driver_dashboard_native.php",WaveLoadGuard.jitter(adaptiveRefreshMs())));
         }
     };
@@ -74,6 +74,16 @@ public final class DashboardRefreshController {
         main.removeCallbacksAndMessages(null);
     }
 
+    private boolean networkAvailable() {
+        try {
+            android.net.ConnectivityManager cm=(android.net.ConnectivityManager)host.context().getSystemService(Context.CONNECTIVITY_SERVICE);
+            if(cm==null)return true;
+            android.net.Network active=cm.getActiveNetwork();
+            if(active==null)return false;
+            android.net.NetworkCapabilities caps=cm.getNetworkCapabilities(active);
+            return caps==null||caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch(RuntimeException unavailable){return true;}
+    }
     long adaptiveRefreshMs() {
         DriverDashboardState state = host.state();
         long base = IDLE_REFRESH_MS;

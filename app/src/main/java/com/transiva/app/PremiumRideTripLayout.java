@@ -108,7 +108,7 @@ final class PremiumRideTripLayout {
         };
         itinerary.setOrientation(LinearLayout.VERTICAL);
         itinerary.setPadding(dp(7), 0, dp(4), dp(2));
-        itinerary.setBackground(host.stroke("#FFFFFF", "#D9E2EE", dp(16), 1));
+        itinerary.setBackground(host.stroke("#FFFFFF", "#D9E7F8", dp(16), 1));
         itinerary.setElevation(0);
         pickupLine = itineraryLine(host.isFoodOrder() ? "Jemput • Resto" : DeliveryTripPresentation.shop(host.order)?"Jemput • Toko":"Jemput", "#C66200", host::pickupAddress,true);
         addDivider();
@@ -147,7 +147,7 @@ final class PremiumRideTripLayout {
             }
         };
         dock.setPadding(dp(6), dp(5), dp(6), dp(5));
-        dock.setBackground(host.stroke("#FFFFFF", "#D9E2EE", dp(15), 1));
+        dock.setBackground(host.stroke("#FFFFFF", "#D9E7F8", dp(15), 1));
         dock.setElevation(dp(7));
         dock.setClickable(true);
         dock.addView(scroll, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));

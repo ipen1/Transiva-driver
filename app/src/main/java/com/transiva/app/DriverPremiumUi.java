@@ -63,7 +63,7 @@ final class DriverPremiumUi {
 
     FrameLayout avatarFrame(View photo) {
         FrameLayout frame=new FrameLayout(context);
-        GradientDrawable ring=surface(0xFFF0F7FF,0xFF82B9F2,100);
+        GradientDrawable ring=surface(0xFFF6F9FF,0xFF82B9F2,100);
         ring.setShape(GradientDrawable.OVAL);
         frame.setBackground(ring);
         frame.setPadding(dp(2),dp(2),dp(2),dp(2));
@@ -81,7 +81,7 @@ final class DriverPremiumUi {
 
     GradientDrawable hero() {
         GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF066FE8, 0xFF0057DA, 0xFF0739B2});
+                new int[]{0xFF0755D9, 0xFF0A3FA4, 0xFF08172F});
         bg.setCornerRadius(dp(18));
         return bg;
     }
@@ -136,7 +136,7 @@ final class DriverPremiumUi {
     TextView paymentBadge(String method) {
         boolean dark = DriverThemeTokens.isDark(context);
         int ink = accentInk();
-        int fill = dark ? 0xFF203B61 : 0xFFEAF4FF;
+        int fill = dark ? 0xFF203B61 : 0xFFE2EDFB;
         if ("Tunai".equals(method)) {
             ink = positiveInk();
             fill = dark ? 0xFF173E35 : 0xFFE3F7ED;

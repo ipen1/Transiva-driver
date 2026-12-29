@@ -18,21 +18,21 @@ public final class DriverThemeTokens {
         return c != null && DriverAppSettings.isDarkMode(c);
     }
 
-    public static int background(Context c) { return hex(c, "#F7FBFF", "#0B1220"); }
-    public static int surface(Context c) { return hex(c, "#FFFFFF", "#121E2E"); }
-    public static int surfaceAlt(Context c) { return hex(c, "#F2F7FF", "#17263A"); }
+    public static int background(Context c) { return hex(c, "#F4F8FF", "#08172F"); }
+    public static int surface(Context c) { return hex(c, "#FFFFFF", "#12243C"); }
+    public static int surfaceAlt(Context c) { return hex(c, "#EAF2FF", "#182E49"); }
     public static int textPrimary(Context c) { return hex(c, "#0B3675", "#F4F8FF"); }
     public static int textSecondary(Context c) { return hex(c, "#68758A", "#B8C5D6"); }
     public static int textMuted(Context c) { return hex(c, "#64748B", "#9FB0C5"); }
     public static int hint(Context c) { return hex(c, "#8A96A8", "#8191A6"); }
-    public static int border(Context c) { return hex(c, "#D9E2EE", "#29405C"); }
-    public static int accent(Context c) { return hex(c, "#1677FF", "#4A9BFF"); }
+    public static int border(Context c) { return hex(c, "#D9E7F8", "#29405C"); }
+    public static int accent(Context c) { return hex(c, "#0755D9", "#4A9BFF"); }
     public static int onAccent(Context c) { return Color.WHITE; }
 
     public static int inputBackground(Context c) { return surface(c); }
     public static int dialogBackground(Context c) { return surface(c); }
     public static int navigationBackground(Context c) { return surface(c); }
-    public static int divider(Context c) { return hex(c, "#E3EAF4", "#24374E"); }
+    public static int divider(Context c) { return hex(c, "#DCE8F8", "#24374E"); }
     public static int disabledText(Context c) { return hint(c); }
     public static int iconPrimary(Context c) { return textPrimary(c); }
     public static int positive(Context c) { return Color.parseColor("#16A34A"); }
@@ -67,12 +67,12 @@ public final class DriverThemeTokens {
             case "#FFFFFF": case "#FFFFFFFF": case "#FCFFFFFF": case "#FAFFFFFF":
                 return surface(c);
 
-            case "#F7FAFF": case "#F7FBFF": case "#F3F8FF": case "#EAF4FF":
+            case "#F7FAFF": case "#F4F8FF": case "#F3F8FF": case "#EAF4FF":
             case "#F8FAFC": case "#F1F5F9": case "#EEF6FF": case "#F5F9FF":
             case "#F5F8FD": case "#F6F9FE": case "#F7F9FC":
                 return background(c);
 
-            case "#F2F7FF": case "#EAF3FF": case "#DCEBFF":
+            case "#EAF2FF": case "#EAF3FF": case "#DCEBFF":
                 return isDark(c) ? surfaceAlt(c) : Color.parseColor(h);
 
             case "#0F172A": case "#111827": case "#1E293B": case "#123D7C":
@@ -87,12 +87,12 @@ public final class DriverThemeTokens {
             case "#94A3B8": case "#8A96A8":
                 return hint(c);
 
-            case "#D7E6F8": case "#D8E4F2": case "#D9E2EE": case "#E2ECF8":
-            case "#BBD8F5": case "#EEF2F7": case "#E3EAF4": case "#DCE8F7":
+            case "#D7E6F8": case "#D8E4F2": case "#D9E7F8": case "#E2ECF8":
+            case "#BBD8F5": case "#EEF2F7": case "#DCE8F8": case "#DCE8F7":
                 return border(c);
 
             case "#0B7CFF": case "#086BFF": case "#0878F9": case "#087CFF":
-            case "#1683FF": case "#1677FF":
+            case "#1683FF": case "#0755D9":
                 return accent(c);
 
             default:

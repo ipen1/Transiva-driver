@@ -37,30 +37,30 @@ public class SplashActivity extends Activity {
 
     private void buildUi() {
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#020617"));
+        root.setBackgroundColor(Color.parseColor("#F6F9FF"));
 
         ImageView splash = new ImageView(this);
-        int res = getDrawableId("splash_screen");
+        int res = R.drawable.new_era_splash;
         if (res == 0) res = getDrawableId("transiva_logo");
         if (res == 0) res = getApplicationInfo().icon;
         splash.setImageResource(res);
-        splash.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        splash.setScaleType(ImageView.ScaleType.FIT_CENTER);
         root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
 
         View shade = new View(this);
-        shade.setBackgroundColor(0x32000000);
+        shade.setBackgroundColor(0x00000000);
         root.addView(shade, new FrameLayout.LayoutParams(-1, -1));
 
         updateCard = new LinearLayout(this);
         updateCard.setOrientation(LinearLayout.VERTICAL);
         updateCard.setPadding(dp(22), dp(18), dp(22), dp(18));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xE610172A);
+        bg.setColor(0xF008172F);
         bg.setCornerRadius(dp(22));
         bg.setStroke(dp(1), 0x3348A7FF);
         updateCard.setBackground(bg);
 
-        titleText = text("Menyiapkan Transiva Driver", 19, Color.WHITE, Typeface.BOLD);
+        titleText = text("Transiva Driver · New Era", 19, Color.WHITE, Typeface.BOLD);
         updateCard.addView(titleText);
 
         statusText = text("Memeriksa keamanan aplikasi...", 14, 0xFFF1F5F9, Typeface.NORMAL);
@@ -129,7 +129,7 @@ public class SplashActivity extends Activity {
     private void runSecurityCheck() {
         if (routed || checking || resourceChecking || isFinishing() || isDestroyed()) return;
         checking = true;
-        setStage("Menyiapkan Transiva Driver", "Memeriksa keamanan aplikasi...", "", false, 0);
+        setStage("Transiva Driver · New Era", "Memeriksa keamanan aplikasi...", "", false, 0);
 
         SessionManager session = new SessionManager(this);
         if (!session.isLoggedIn() || !"driver".equalsIgnoreCase(session.getRole())) {

@@ -10,9 +10,9 @@ import android.graphics.drawable.RippleDrawable;
 
 /** Colors and compact controls shared by the map trip screens and active order tabs. */
 final class TripChrome {
-    static final int BLUE = 0xff105ac0;
-    static final int PEARL = 0xfff7faff;
-    static final int NAVY = 0xff102b4e;
+    static final int BLUE = 0xff0755d9;
+    static final int PEARL = 0xfff6f9ff;
+    static final int NAVY = 0xff102b50;
     static final int NIGHT_INK = 0xffd8e7fa;
 
     private TripChrome() {}
@@ -30,11 +30,11 @@ final class TripChrome {
     }
 
     enum ActionColor {
-        BLUE(0xff268de4, 0xff0857b6, 0xff073780, 0xff559ce8, PEARL),
+        BLUE(0xff1376e7, 0xff0755d9, 0xff092c78, 0xff559ce8, PEARL),
         GREEN(0xff25a96f, 0xff087953, 0xff05583c, 0xff4dc994, PEARL),
         AMBER(0xffffdf6e, 0xffffbf36, 0xffe79514, 0xffffda71, 0xff322104),
         RED(0xffe65a5e, 0xffb72235, 0xff8a1327, 0xfff3797d, PEARL),
-        PEARL_WHITE(0xffffffff, 0xffeef4fb, 0xffcbdcf0, 0xffc0d2e9, NAVY);
+        PEARL_WHITE(0xffffffff, 0xffeaf2ff, 0xffcbdcf0, 0xffc0d2e9, NAVY);
 
         final int top, center, bottom, border, ink;
 

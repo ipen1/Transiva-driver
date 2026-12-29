@@ -75,7 +75,7 @@ public class PinActivity extends PinActivityLayer1 {
 
     protected View buildScreen() {
         FrameLayout page = new FrameLayout(this);
-        page.setBackgroundColor(Color.parseColor("#F7FBFF"));
+        page.setBackgroundColor(Color.parseColor("#F4F8FF"));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -102,10 +102,10 @@ public class PinActivity extends PinActivityLayer1 {
         securityBadge.setOrientation(LinearLayout.HORIZONTAL);
         securityBadge.setGravity(Gravity.CENTER);
         securityBadge.setPadding(dp(12), dp(7), dp(12), dp(7));
-        securityBadge.setBackground(round("#EAF4FF", dp(99)));
+        securityBadge.setBackground(round("#E2EDFB", dp(99)));
 
-        TextView shield = text("●", 10, "#1677FF", true);
-        TextView secureText = text("  Keamanan akun Transiva", 12, "#1677FF", true);
+        TextView shield = text("●", 10, "#0755D9", true);
+        TextView secureText = text("  Keamanan akun Transiva", 12, "#0755D9", true);
         securityBadge.addView(shield);
         securityBadge.addView(secureText);
 
@@ -126,7 +126,7 @@ public class PinActivity extends PinActivityLayer1 {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         card.setPadding(dp(20), dp(22), dp(20), dp(20));
-        card.setBackground(roundStroke("#FFFFFF", "#D9E2EE", dp(26), 1));
+        card.setBackground(roundStroke("#FFFFFF", "#DCE8F8", dp(26), 1));
         card.setElevation(dp(5));
 
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
@@ -159,10 +159,10 @@ public class PinActivity extends PinActivityLayer1 {
         hintLp.setMargins(0, dp(1), 0, dp(13));
         card.addView(actionHintText, hintLp);
 
-        biometricButton = text("Gunakan sidik jari", 14, "#1677FF", true);
+        biometricButton = text("Gunakan sidik jari", 14, "#0755D9", true);
         biometricButton.setGravity(Gravity.CENTER);
         biometricButton.setPadding(dp(14), dp(12), dp(14), dp(12));
-        biometricButton.setBackground(round("#EAF4FF", dp(16)));
+        biometricButton.setBackground(round("#E2EDFB", dp(16)));
         biometricButton.setVisibility(View.GONE);
         biometricButton.setOnClickListener(v -> showBiometricPrompt());
         LinearLayout.LayoutParams bioLp = new LinearLayout.LayoutParams(-1, -2);
@@ -233,7 +233,7 @@ public class PinActivity extends PinActivityLayer1 {
 
         TextView key = text(value, "⌫".equals(value) ? 24 : 22, "#123D7C", true);
         key.setGravity(Gravity.CENTER);
-        key.setBackground(round("#F2F7FF", dp(18)));
+        key.setBackground(round("#EAF2FF", dp(18)));
         key.setClickable(true);
         key.setFocusable(true);
 

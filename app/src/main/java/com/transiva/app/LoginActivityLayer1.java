@@ -141,7 +141,7 @@ abstract class LoginActivityLayer1 extends Activity {
 
     protected TextView label(String value) {
         TextView view =
-                text(value, 14, "#123F7A", true);
+                text(value, 14, "#102B50", true);
         view.setPadding(0, dp(5), 0, dp(6));
         return view;
     }
@@ -167,7 +167,7 @@ abstract class LoginActivityLayer1 extends Activity {
         field.setBackground(
                 roundStroke(
                         "#FFFFFF",
-                        "#D8E1ED",
+                        "#D9E7F8",
                         dp(16),
                         1
                 )
