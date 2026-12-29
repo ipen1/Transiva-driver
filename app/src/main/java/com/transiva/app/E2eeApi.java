@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 final class E2eeApi {
     static final String SCOPE = "driver";
     private static final String ENDPOINT = "https://transiva.my.id/server/chat_e2ee_native.php";
+    private static volatile boolean sendLaneV106;
     static final class HttpFailure extends Exception {
         final int status;
         final String code, ownFingerprint;
@@ -59,7 +60,7 @@ final class E2eeApi {
             request(new JSONObject().put("action","availability"));
             requireCurrent();
         }
-        HttpURLConnection connection=DriverHttpTransport.open(ENDPOINT);
+        HttpURLConnection connection=DriverHttpTransport.open(sendLaneV106 && "send".equals(action) ? "https://transiva.my.id/server/chat_e2ee_send_native.php" : ENDPOINT);
         connection.setInstanceFollowRedirects(false);
         boolean typing = "typing".equals(body.optString("action"));
         connection.setConnectTimeout(typing ? 2400 : 8500);
@@ -87,6 +88,7 @@ final class E2eeApi {
                 }
             }
             int code=connection.getResponseCode();
+            if(code==404 && "send".equals(action))sendLaneV106=false; // no retry of ambiguous send
             SmartTrafficV103.observe(connection,code,0);
             try (InputStream in=code>=200 && code<300 ? connection.getInputStream() : connection.getErrorStream();
                  ByteArrayOutputStream output=new ByteArrayOutputStream()) {
@@ -100,6 +102,7 @@ final class E2eeApi {
                 requireCurrent();
                 JSONObject json=new JSONObject(new String(output.toByteArray(),StandardCharsets.UTF_8));
                 if (!json.optBoolean("success")) throw new HttpFailure(code,json);
+                if("availability".equals(action))sendLaneV106=json.optBoolean("send_lane_v106",false);
                 long epoch=json.optLong("server_epoch",0);
                 CLOCK.observe(epoch,android.os.SystemClock.elapsedRealtime());
                 return json;

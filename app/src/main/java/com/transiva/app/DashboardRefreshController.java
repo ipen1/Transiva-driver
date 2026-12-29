@@ -23,6 +23,7 @@ public final class DashboardRefreshController {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Host host;
     private boolean running;
+    private boolean eventRequested;
 
     public DashboardRefreshController(Host host) {
         this.host = host;
@@ -31,7 +32,8 @@ public final class DashboardRefreshController {
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             if (!running) return;
-            host.refreshDashboard();
+            boolean event=eventRequested;eventRequested=false;
+            if(event || SmartTrafficV103.remaining("driver_dashboard_native.php")==0)host.refreshDashboard();
             main.postDelayed(this, SmartTrafficV103.interval("driver_dashboard_native.php",WaveLoadGuard.jitter(adaptiveRefreshMs())));
         }
     };
@@ -46,6 +48,7 @@ public final class DashboardRefreshController {
 
     public void start() {
         running = true;
+        eventRequested=false;
         main.removeCallbacks(refresh);
         main.removeCallbacks(countdown);
         main.postDelayed(refresh, SmartTrafficV103.interval("driver_dashboard_native.php",WaveLoadGuard.jitter(adaptiveRefreshMs())));
@@ -54,6 +57,7 @@ public final class DashboardRefreshController {
 
     public void stop() {
         running = false;
+        eventRequested=false;
         main.removeCallbacks(refresh);
         main.removeCallbacks(countdown);
     }
@@ -61,6 +65,7 @@ public final class DashboardRefreshController {
     public void scheduleSoon(long delayMs) {
         if (!running) return;
         main.removeCallbacks(refresh);
+        eventRequested=true;
         main.postDelayed(refresh, Math.max(0L, delayMs));
     }
 
