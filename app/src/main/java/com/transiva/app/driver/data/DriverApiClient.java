@@ -82,36 +82,41 @@ public final class DriverApiClient {
 
     private Result requestWithRetry(String method, String endpoint, JSONObject payload, boolean retrySafe) throws ApiException {
         requireOwner();
-        if(("GET".equals(method)||"driver_trip_realtime.php".equals(endpoint)||"driver_navigation_state.php".equals(endpoint))&&com.transiva.app.SmartTrafficV103.poll(endpoint)&&com.transiva.app.SmartTrafficV103.remaining(endpoint)>0)
+        final boolean read="GET".equals(method);
+        final boolean live="driver_trip_realtime.php".equals(endpoint)||"driver_navigation_state.php".equals(endpoint);
+        if((read||live)&&com.transiva.app.SmartTrafficV103.poll(endpoint)&&com.transiva.app.SmartTrafficV103.endpointRemaining(endpoint)>0)
             throw new ApiException(503,"TRAFFIC_COOLDOWN","Server meminta jeda.",null);
-        if (!fastOrderRequest && !DriverCircuitBreaker.allowRequest()) {
+        if (read && !fastOrderRequest && !DriverCircuitBreaker.allowRequest(endpoint)) {
             throw new ApiException(503, "CIRCUIT_OPEN",
                     "Server sedang dalam masa pemulihan. Coba lagi beberapa detik.", null);
         }
 
         ApiException last = null;
-        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+        final int attempts=read?2:MAX_ATTEMPTS;
+        for (int attempt = 0; attempt < attempts; attempt++) {
             try {
                 requireOwner();
                 Result result = requestOnce(method, endpoint, payload);
                 requireOwner();
-                if (!fastOrderRequest) DriverCircuitBreaker.onSuccess();
+                if (read) DriverCircuitBreaker.onSuccess(endpoint);
+                if (read||live) com.transiva.app.SmartTrafficV103.recovered(endpoint);
                 return result;
             } catch (ApiException error) {
                 last = error;
                 if(!owner.current()||"SESSION_CHANGED".equals(error.code))throw error;
-                if (!fastOrderRequest) DriverCircuitBreaker.onFailure(error.status);
+                
 
                 int retryAfter = (error.status == 429||error.status==503) ? parseRetryAfter(error.getMessage()) : 0;
-                if((error.status==503||error.status==429)&&retryAfter>0)throw error;
-                long delay = DriverRetryPolicy.delayFor(error.status, retryAfter, attempt);
+                if(read&&!fastOrderRequest&&retryAfter==0)DriverCircuitBreaker.onFailure(endpoint,error.status);
+                if(error.status==429||(error.status==503&&retryAfter>0))throw error;
+                long delay = read?DriverRetryPolicy.readDelayFor(error.status,attempt):DriverRetryPolicy.delayFor(error.status, retryAfter, attempt);
                 boolean retryable = retrySafe && (error.status == 429
                         || (retrySafe && (error.status >= 500 || error.status == 0)));
 
                 // POST transaksi biasa tidak pernah diulang otomatis. Hanya endpoint
                 // yang secara eksplisit ditandai retrySafe (mis. set status final)
                 // yang boleh dicoba ulang.
-                if (!retryable || attempt + 1 >= MAX_ATTEMPTS) throw error;
+                if (!retryable || attempt + 1 >= attempts) throw error;
 
                 try {
                     Thread.sleep(delay);
@@ -129,8 +134,8 @@ public final class DriverApiClient {
         try {
             connection = DriverHttpTransport.open(BASE_URL + endpoint);
             connection.setRequestMethod(method);
-            connection.setConnectTimeout(fastOrderRequest ? 3500 : 15000);
-            connection.setReadTimeout(fastOrderRequest ? 5000 : 20000);
+            connection.setConnectTimeout(fastOrderRequest ? 3500 : "GET".equals(method)?6000:15000);
+            connection.setReadTimeout(fastOrderRequest ? 5000 : "GET".equals(method)?9000:20000);
             connection.setUseCaches(false);
             connection.setDoInput(true);
             connection.setRequestProperty("Accept", "application/json");
@@ -161,7 +166,8 @@ public final class DriverApiClient {
             try {
                 body = new JSONObject(raw == null || raw.trim().isEmpty() ? "{}" : raw);
             } catch (Exception parse) {
-                throw new ApiException(status, "INVALID_JSON", "Respons server tidak valid.", parse);
+                int wait=com.transiva.app.SmartTrafficV103.retrySeconds(connection,0);
+                throw new ApiException(status, "INVALID_JSON", "Respons server tidak valid."+(wait>0?" retry_after="+wait:""), parse);
             }
             if (status < 200 || status >= 300 || !body.optBoolean("success", false)) {
                 String message = body.optString("message", status == 429
