@@ -79,3 +79,13 @@ assert 'E2eeIdentityEngine.reconcile(' in (app/'E2eeEntry.java').read_text()
 assert 'E2eeIdentityEngine.enroll(' in (app/'E2eeSync.java').read_text()
 assert 'android:allowBackup="false"' in (app.parents[3]/'AndroidManifest.xml').read_text()
 print("PASS stable Keystore aliases, local storage paths and identity-engine integration")
+
+# V14 FIX: post-login enrollment is session-bound, before the dashboard, not a manual chat action.
+worker=(app/'E2eeWorker.java').read_text()
+pin=(app/'PinActivityLayer1.java').read_text()
+assert 'E2eeWorker.enroll(this);' in pin
+assert pin.index('E2eeWorker.enroll(this);') < pin.index('DashboardActivity.class',pin.index('E2eeWorker.enroll(this);'))
+for invariant in ('api.sessionTagV140()', 'ExistingWorkPolicy.KEEP', 'expectedSession.equals(api.sessionTagV140())', 'E2eeSync.register(api, local)', 'E2eeIdentityEngine.RecoveryRequired'):
+ assert invariant in worker, invariant
+assert 'putString("credential"' not in worker and 'putString("password"' not in worker
+print("PASS post-login session-bound enrollment integration guards")

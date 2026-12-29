@@ -25,7 +25,9 @@ public class TrafficProbe {
  SmartTrafficV103.observe(response(null,"3"),503,0,"ROUTE_ERROR","ride_payment_quote.php");
  check(SmartTrafficV103.remaining()==0);
  SmartTrafficV103.observe(response("database","4"),503,0,"",a);
- check(SmartTrafficV103.remaining()==4000);check(SmartTrafficV103.remaining(b)==4000);
+ check(SmartTrafficV103.remaining()==4000);check(SmartTrafficV103.remaining(a)==4000);
+ check(SmartTrafficV103.remaining(b)==2000); // V11.1 live recovery bypasses unrelated global delay, never its own endpoint deadline.
+ check(SmartTrafficV103.remaining("getChat.php")==4000);
  SystemClock.now+=4001;check(SmartTrafficV103.remaining(a)==0);
  check(SmartTrafficV103.retrySeconds(response(null,"100"),0)==60);
  check(SmartTrafficV103.interval(a,1000)>=1000);
