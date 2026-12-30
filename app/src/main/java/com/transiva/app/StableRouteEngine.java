@@ -77,7 +77,7 @@ public final class StableRouteEngine {
     public static RouteSet fetchNavigation(DriverSessionOwner owner,double a,double b,double x,double y,String profile,double heading,boolean force,String orderId,String source)throws Exception{
         coordinates(a,b,x,y);owner.check();
         String p="motor".equals(profile)?"motor":"car";
-        String url=DriverApiConfig.endpoint("driver_navigation_route.php")+query(a,b,x,y)+"&profile="+p+"&alternatives=1&refresh="+(force?1:0);
+        String url=DriverApiConfig.endpoint("driver_navigation_route.php")+query(a,b,x,y)+"&profile="+p+"&alternatives=1&refresh="+(force?1:0)+"&routing_client=90";
         if(Double.isFinite(heading))url+="&heading="+String.format(Locale.US,"%.1f",(heading%360+360)%360);
         if(!orderId.isEmpty())url+="&order_id="+java.net.URLEncoder.encode(orderId,"UTF-8")+"&order_source="+java.net.URLEncoder.encode(source,"UTF-8");
         JSONObject response=request(url,owner);JSONObject meta=response.optJSONObject("transiva_navigation");
@@ -92,6 +92,8 @@ public final class StableRouteEngine {
             if(meta.optBoolean("routing_fallback")||route.roadPolicy<42)route.etaSource=meta.optString("eta_source","road_model");
             if(!route.localVerified&&meta.optBoolean("routing_fallback"))route.localRetryPending=meta.optBoolean("local_retry_pending");
         }
+        owner.check();
+        if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Route cancelled");
         return new RouteSet(routes,p,used,!p.equals(used));
     }
     static final class RouteConfirmHttpException extends java.io.IOException {
