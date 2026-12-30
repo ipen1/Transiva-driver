@@ -1,0 +1,10 @@
+{
+  "app/src/main/java/com/transiva/app/TripActionSession.java": "06277b6f4b5318ab772b33fbeea0df51be944b26ba95a2908fd290b86e9038a1",
+  "app/src/main/java/com/transiva/app/TripActionPolicy.java": "a10c65f35066421a295721c243c06a0741c9fe232a68144ffef243e34c7c83e0",
+  "app/src/main/java/com/transiva/app/E2eeIdentityEngine.java": "9239b023205361177191a51b06bc511b38fe074112a8779496ca64f7ac9e543a",
+  "app/src/main/java/com/transiva/app/E2eeProtocol.java": "4f71261729cd8a90d5a8ebbac580c15bd8ae2a39df5d5b6135a300e77b132d6a",
+  "app/src/main/java/com/transiva/app/DriverSessionOwner.java": "71ba797c9ccb1883b48046f646007d46c3389ab4d29ef0a0fba947260cd33ef0",
+  "app/src/main/java/com/transiva/app/NavigationRouteCoordinator.java": "73c6b761e984aa22d53804bebbdf1eb45bb0e3582fe25ce5ae52e9ce62a1e337",
+  "app/src/main/java/com/transiva/app/LocationService.java": "27a7b2df0bf2452838d3d1ccc2b6df63ae542e9195b9397b20b0f09803271ee6",
+  "app/src/main/java/com/transiva/app/StableRouteEngine.java": "738bdc781854450d3720a5179ce73dfd8a147e6bf234ce8d3b343d6b9ed19860"
+}

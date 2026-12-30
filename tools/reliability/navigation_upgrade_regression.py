@@ -46,6 +46,12 @@ public class NavigationUpgradeProbe{
  static void drain()throws Exception{for(int i=0;i<250;i++){Handler.flush();Thread.sleep(4);}}
  static void begin(NavigationRouteCoordinator c,Callback cb,double lat){c.request(cb.target,lat,120,-.79,120,"car",0,true);}
  public static void main(String[] args)throws Exception{
+  JSONObject context=new JSONObject().put("routing_context_v100",new JSONObject().put("version",100).put("profile","motor").put("points",new JSONArray().put(new JSONObject().put("latitude",-.8).put("longitude",120)).put(new JSONObject().put("latitude",-.79).put("longitude",120))));
+  check(StableRouteEngine.routeContextMatches(context,"motor",-.8,120,-.79,120),"V10 exact navigation context accepted");
+  check(!StableRouteEngine.routeContextMatches(context,"motor",-.8,120,-.78,120),"V10 stale destination rejected");
+  check(!StableRouteEngine.routeContextMatches(context,"car",-.8,120,-.79,120),"V10 wrong profile rejected");
+  check(StableRouteEngine.routeContextMatches(new JSONObject(),"motor",-.8,120,-.79,120),"V9 server context remains compatible");
+
   NavigationRequestGate gate=new NavigationRequestGate();long one=gate.begin("A"),two=gate.begin("B");check(!gate.accepts(one,"A")&&gate.accepts(two,"B"),"old generation cannot replace new destination");gate.invalidate();check(!gate.accepts(two,"B"),"invalidation rejects completion");gate.close();check(!gate.accepts(two,"B"),"closed page rejects completion");
   List<double[]> points=Arrays.asList(new double[]{-.8,120},new double[]{-.79,120});List<Double> cum=Arrays.asList(0d,NavigationGeometry.meters(-.8,120,-.79,120));NavigationGeometry.Projection projection=NavigationGeometry.project(points,cum,-.795,120.00018,Double.NaN);check(projection.distance>19&&projection.distance<21&&projection.bearing<1,"raw parallel-road projection stays independent from snapped marker");
   NavigationDeviationDetector d=new NavigationDeviationDetector();NavigationDeviationDetector.Reason reason=NavigationDeviationDetector.Reason.NONE;
