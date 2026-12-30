@@ -31,6 +31,21 @@ public class TrafficProbe {
  SystemClock.now+=4001;check(SmartTrafficV103.remaining(a)==0);
  check(SmartTrafficV103.retrySeconds(response(null,"100"),0)==60);
  check(SmartTrafficV103.interval(a,1000)>=1000);
+ // V15: an advisory successful idle response must never postpone a live request or a write.
+ HttpURLConnection hint=new HttpURLConnection(new URL("https://example.invalid")){
+ public String getHeaderField(String name){return name.equals("X-Transiva-Idle-Poll-Jitter-Ms")?"1000":null;}
+ public void connect(){} public void disconnect(){} public boolean usingProxy(){return false;}
+ };
+ String idle="get_customer_chat_updates.php";
+ SmartTrafficV103.observe(hint,200,0,"",idle);
+ check(SmartTrafficV103.remaining(idle)==0);check(SmartTrafficV103.remaining(a)==0);
+ for(int i=0;i<100;i++){
+   long live=SmartTrafficV103.interval(a,1000), notification=SmartTrafficV103.interval(idle,1000);
+   check(live>=1000&&live<1100);check(notification>=1000&&notification<=2099);
+ }
+ SystemClock.now+=60001;
+ for(int i=0;i<20;i++)check(SmartTrafficV103.interval(idle,1000)<1100);
+
  // Explicit endpoint overload must not pause unrelated traffic.
  HttpURLConnection queued=response("endpoint","3");
  SmartTrafficV103.observe(queued,503,0,"DATABASE_CONNECTION_FAILED","getChat.php");
