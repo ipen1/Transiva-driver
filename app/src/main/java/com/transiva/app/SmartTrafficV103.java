@@ -9,6 +9,11 @@ import java.util.concurrent.ThreadLocalRandom;
 public final class SmartTrafficV103 {
     private static final AtomicLong UNTIL=new AtomicLong();
     private static final java.util.concurrent.ConcurrentHashMap<String,AtomicLong> LOCAL=new java.util.concurrent.ConcurrentHashMap<>();
+    private static final AtomicLong IDLE_HINT_UNTIL=new AtomicLong();
+    private static boolean idleNotice(String endpoint){
+        String name=path(endpoint);
+        return "get_customer_chat_updates.php".equals(name)||"get_driver_chat_updates.php".equals(name);
+    }
     private SmartTrafficV103(){}
     // Process-local coordination: identity-scoped, bounded, no cached payloads.
     private static final java.util.LinkedHashMap<String,Lease> ACTIVE=new java.util.LinkedHashMap<>();
@@ -76,6 +81,13 @@ public final class SmartTrafficV103 {
         observe(c,status,body,"",null);
     }
     public static void observe(HttpURLConnection c,int status,int body,String code,String endpoint){
+        if(status==200&&idleNotice(endpoint)){
+            try{
+                if("1000".equals(c.getHeaderField("X-Transiva-Idle-Poll-Jitter-Ms")))
+                    IDLE_HINT_UNTIL.set(SystemClock.elapsedRealtime()+60000L);
+                else IDLE_HINT_UNTIL.set(0L);
+            }catch(Exception ignored){}
+        }
         if(status!=503&&status!=429)return;
         int seconds=retrySeconds(c,body);
         if(seconds<=0)return;
@@ -100,7 +112,9 @@ public final class SmartTrafficV103 {
     }
     public static long interval(String endpoint,long base){
         long jitter=ThreadLocalRandom.current().nextLong(0,Math.max(2,base/10));
-        return Math.max(base,remaining(endpoint))+jitter;
+        long extra=idleNotice(endpoint)&&IDLE_HINT_UNTIL.get()>SystemClock.elapsedRealtime()
+            ?ThreadLocalRandom.current().nextLong(0,1001):0L;
+        return Math.max(base,remaining(endpoint))+jitter+extra;
     }
     public static long interval(long base){
         long jitter=ThreadLocalRandom.current().nextLong(0,Math.max(2,base/10));
