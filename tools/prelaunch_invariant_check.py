@@ -51,6 +51,12 @@ must('transiva_order_channel' in fcm, 'FCM order channel missing')
 must('IMPORTANCE_HIGH' in fcm, 'FCM high priority channel missing')
 must(not (ROOT/'app/src/main/java/com/transiva/app/DriverLeafletNavigationActivity.java').exists(), 'Legacy Leaflet navigation source still present')
 
+import hashlib, json
+protected=json.loads((ROOT/'tools/reliability/v100_protected_core.json').read_text())
+must(len(protected)>=8,'V10 protected core manifest incomplete')
+for name,expected in protected.items():
+    path=ROOT/name
+    must(path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest()==expected,'Protected V10 core changed: '+name)
 if errors:
     print('PRELAUNCH CHECK: FAIL')
     for e in errors: print(' -', e)
