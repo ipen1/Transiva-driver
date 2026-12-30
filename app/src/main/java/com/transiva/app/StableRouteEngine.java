@@ -77,10 +77,10 @@ public final class StableRouteEngine {
     public static RouteSet fetchNavigation(DriverSessionOwner owner,double a,double b,double x,double y,String profile,double heading,boolean force,String orderId,String source)throws Exception{
         coordinates(a,b,x,y);owner.check();
         String p="motor".equals(profile)?"motor":"car";
-        String url=DriverApiConfig.endpoint("driver_navigation_route.php")+query(a,b,x,y)+"&profile="+p+"&alternatives=1&refresh="+(force?1:0)+"&routing_client=90";
+        String url=DriverApiConfig.endpoint("driver_navigation_route.php")+query(a,b,x,y)+"&profile="+p+"&alternatives=1&refresh="+(force?1:0)+"&routing_client=100";
         if(Double.isFinite(heading))url+="&heading="+String.format(Locale.US,"%.1f",(heading%360+360)%360);
         if(!orderId.isEmpty())url+="&order_id="+java.net.URLEncoder.encode(orderId,"UTF-8")+"&order_source="+java.net.URLEncoder.encode(source,"UTF-8");
-        JSONObject response=request(url,owner);JSONObject meta=response.optJSONObject("transiva_navigation");
+        JSONObject response=request(url,owner);if(!routeContextMatches(response,p,a,b,x,y))throw new IOException("Route context mismatch");JSONObject meta=response.optJSONObject("transiva_navigation");
         if(meta==null)throw new IOException("Metadata profil rute tidak tersedia. Perbarui endpoint navigasi server.");
         if(!p.equals(meta.optString("requested_profile")))throw new IOException("Target profil respons berubah");
         String used=meta.optString("used_profile");if(!used.equals("motor")&&!used.equals("car"))throw new IOException("Profil rute tidak valid");
@@ -108,19 +108,36 @@ public final class StableRouteEngine {
         }finally{owner.release(c);c.disconnect();}
     }
     private static final java.util.concurrent.atomic.AtomicInteger METRIC_COUNT=new java.util.concurrent.atomic.AtomicInteger();
-    private static final java.util.concurrent.ThreadPoolExecutor METRICS=new java.util.concurrent.ThreadPoolExecutor(1,1,20,java.util.concurrent.TimeUnit.SECONDS,
-        new java.util.concurrent.ArrayBlockingQueue<>(4),r->{Thread t=new Thread(r,"driver-route-metrics");t.setDaemon(true);return t;},new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
+    private static final java.util.concurrent.ScheduledExecutorService METRICS=java.util.concurrent.Executors.newSingleThreadScheduledExecutor(
+        r->{Thread t=new Thread(r,"driver-route-metrics");t.setDaemon(true);return t;});
+    private static final Object METRIC_LOCK=new Object();
+    private static final java.util.ArrayList<JSONObject> METRIC_BATCH=new java.util.ArrayList<>();
+    private static DriverSessionOwner metricOwner;private static boolean metricScheduled;
     static void metric(DriverSessionOwner owner,String category,long elapsed,boolean success){
         int sample=METRIC_COUNT.getAndIncrement();if(sample>=40||sample%4!=0||!owner.current())return;
-        METRICS.execute(()->{
-            HttpURLConnection c=null;
-            try{
-                owner.check();c=com.transiva.app.driver.data.DriverConnectionRepository.open(DriverApiConfig.endpoint("smart_ecosystem_device_metrics_v110.php"));
-                c.setRequestMethod("POST");c.setConnectTimeout(2500);c.setReadTimeout(3000);c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");owner.pin(c);
-                byte[] body=new JSONObject().put("category",category).put("duration_ms",Math.max(0,Math.min(120000,elapsed))).put("success",success).toString().getBytes(StandardCharsets.UTF_8);
-                try(OutputStream out=c.getOutputStream()){out.write(body);}c.getResponseCode();
-            }catch(Exception ignored){}finally{if(c!=null){owner.release(c);c.disconnect();}}
-        });
+        try{
+            JSONObject data=new JSONObject().put("category",category).put("duration_ms",Math.max(0,Math.min(120000,elapsed))).put("success",success);
+            synchronized(METRIC_LOCK){
+                if(!owner.current())return;
+                if(metricOwner==null||metricOwner!=owner){METRIC_BATCH.clear();metricOwner=owner;}
+                if(METRIC_BATCH.size()<6)METRIC_BATCH.add(data);
+                if(!metricScheduled){metricScheduled=true;METRICS.schedule(StableRouteEngine::flushMetrics,4,java.util.concurrent.TimeUnit.SECONDS);}
+            }
+        }catch(Exception ignored){}
+    }
+    private static void flushMetrics(){
+        final DriverSessionOwner owner;final java.util.ArrayList<JSONObject> batch;
+        synchronized(METRIC_LOCK){metricScheduled=false;owner=metricOwner;batch=new java.util.ArrayList<>(METRIC_BATCH);METRIC_BATCH.clear();metricOwner=null;}
+        if(owner==null||batch.isEmpty()||!owner.current())return;
+        HttpURLConnection c=null;
+        try{
+            owner.check();c=com.transiva.app.driver.data.DriverConnectionRepository.open(DriverApiConfig.endpoint("smart_ecosystem_device_metrics_v110.php"));
+            c.setRequestMethod("POST");c.setConnectTimeout(2500);c.setReadTimeout(3000);c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");owner.pin(c);
+            JSONObject data=new JSONObject(batch.get(0).toString());
+            if(batch.size()>1){JSONArray samples=new JSONArray();for(JSONObject sample:batch)samples.put(sample);data.put("samples",samples);}
+            byte[] body=data.toString().getBytes(StandardCharsets.UTF_8);
+            try(OutputStream out=c.getOutputStream()){out.write(body);}c.getResponseCode();
+        }catch(Exception ignored){}finally{if(c!=null){owner.release(c);c.disconnect();}}
     }
     private static String query(double a,double b,double x,double y){return String.format(Locale.US,"?from_lat=%.7f&from_lng=%.7f&to_lat=%.7f&to_lng=%.7f",a,b,x,y);}
     private static JSONObject request(String url,DriverSessionOwner owner)throws Exception{
@@ -178,4 +195,18 @@ public final class StableRouteEngine {
     }
     private static void coordinates(double a,double b,double x,double y){if(!valid(a,b)||!valid(x,y))throw new IllegalArgumentException("Invalid route coordinates");}
     private static boolean valid(double lat,double lng){return Double.isFinite(lat)&&Double.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180&&!(lat==0&&lng==0);}
+    static boolean routeContextMatches(JSONObject response,String profile,double a,double b,double x,double y){
+        // Old server compatibility. If V10 binding is present, malformed or stale context fails closed.
+        if(!response.has("routing_context_v100"))return true;
+        JSONObject ctx=response.optJSONObject("routing_context_v100");
+        if(ctx==null||ctx.optInt("version")!=100||!profile.equals(ctx.optString("profile")))return false;
+        JSONArray points=ctx.optJSONArray("points");if(points==null||points.length()!=2)return false;
+        JSONObject first=points.optJSONObject(0),last=points.optJSONObject(1);
+        if(first==null||last==null)return false;
+        return sameRouteCoord(first.optDouble("latitude",Double.NaN),a)&&sameRouteCoord(first.optDouble("longitude",Double.NaN),b)
+            &&sameRouteCoord(last.optDouble("latitude",Double.NaN),x)&&sameRouteCoord(last.optDouble("longitude",Double.NaN),y);
+    }
+    private static boolean sameRouteCoord(double actual,double expected){
+        return Double.isFinite(actual)&&Double.isFinite(expected)&&Math.abs(actual-expected)<=.0000001;
+    }
 }
