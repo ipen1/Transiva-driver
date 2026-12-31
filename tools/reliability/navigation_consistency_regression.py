@@ -82,6 +82,11 @@ files['androidx/core/content/ContextCompat.java']=files['androidx/core/content/C
 files['com/transiva/app/TransivaFirebaseService.java']='package com.transiva.app;class TransivaFirebaseService{static final String ACTION_DRIVER_DATA_CHANGED="changed";}'
 files['com/transiva/app/DriverGuardianManager.java']='package com.transiva.app;class DriverGuardianManager{static void invalidate(android.content.Context c){}}'
 files['com/transiva/app/SessionManager.java']=files['com/transiva/app/SessionManager.java'].replace('public class SessionManager{', 'public class SessionManager{public String get(String key){return "";}public void remove(String key){}')
+# UI-only collaborators use Android/Maps SDK in production. Keep real live
+# controllers in the JVM gate; substitute only the decorative renderer seam.
+# This is the shared fixture for consistency, motion, browse and reliability.
+files['com/transiva/app/NavigationRouteGlow.java']='package com.transiva.app;final class NavigationRouteGlow{void start(DriverNavigationActivityLayer2 h){}void stop(){}}'
+files['com/transiva/app/TripRouteGlow.java']='package com.transiva.app;final class TripRouteGlow{void start(com.google.android.gms.maps.GoogleMap m,java.util.List<com.google.android.gms.maps.model.LatLng> p,float w){}void stop(){}}'
 probe_path=Path(__file__).with_name('navigation_consistency_probe.java.fixture')
 files['com/transiva/app/ConsistencyProbe.java']=probe_path.read_text()
 production=['TripActionSession','TripArrivalLocation','NavigationSpeechText','NavigationGuidanceVoice','NavigationGuidanceHealth','NavigationMotionInterpolator','DriverSessionOwner','NetworkSafetyRules','StableRouteEngine','NavigationGeometry','NavigationProgress','NavigationDeviationDetector','NavigationRequestGate','NavigationRouteCoordinator','NavigationInstructionController','NavigationVoicePolicy','NavigationVoiceController','NavigationSessionStore','NavigationRecoveryPolicy','NavigationEtaEstimator','NavigationRefreshPolicy','LocalRouteRecoveryGate','NavigationTargetPolicy','NavigationOrderSync','SmartTrafficV103','DriverOrderSyncSignal','TripOrderSnapshotStore','AgreedRouteSnapshotV84','TripAgreedGuidanceV92','TripLiveRouteController','NavigationLiveRouteController','NavigationGuidanceService','NavigationLocationController','NavigationRouteScheduler','SmoothLocationEngine']
