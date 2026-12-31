@@ -53,27 +53,12 @@ final class NavigationLiveRouteController implements AutoCloseable {
     private final NavigationOptionsController options;
     private StableRouteEngine.RouteSet available;
     private StableRouteEngine.Result current;
-    private android.animation.ValueAnimator verifiedGlow;
-    private org.maplibre.android.style.layers.LineLayer glowLayer;
-    private void stopVerifiedGlow(){
-        if(verifiedGlow!=null){verifiedGlow.cancel();verifiedGlow=null;}
-        if(glowLayer!=null){try{glowLayer.setProperties(org.maplibre.android.style.layers.PropertyFactory.lineOpacity(.20f));}catch(RuntimeException ignored){}glowLayer=null;}
-    }
+    private final NavigationRouteGlow verifiedGlow=new NavigationRouteGlow();
+    private void stopVerifiedGlow(){verifiedGlow.stop();}
     private void pulseVerifiedRoute(){
-        stopVerifiedGlow();
-        if(!running||!host.activityResumed||host.inPictureInPicture||host.currentSpeedKmh>5||!host.styleReady||host.style==null)return;
-        if(android.os.Build.VERSION.SDK_INT>=26&&!android.animation.ValueAnimator.areAnimatorsEnabled())return;
-        try{
-            glowLayer=host.style.getLayerAs(DriverNavigationActivityLayer1.ROUTE_GLOW_LAYER);
-            if(glowLayer==null)return;
-            verifiedGlow=android.animation.ValueAnimator.ofFloat(.20f,.46f,.20f);
-            verifiedGlow.setDuration(1050);
-            verifiedGlow.addUpdateListener(a->{
-                if(glowLayer==null)return;
-                try{glowLayer.setProperties(org.maplibre.android.style.layers.PropertyFactory.lineOpacity((float)a.getAnimatedValue()));}catch(RuntimeException ignored){}
-            });
-            verifiedGlow.start();
-        }catch(RuntimeException ignored){stopVerifiedGlow();}
+        verifiedGlow.stop();
+        if(running&&host.activityResumed&&!host.inPictureInPicture&&host.currentSpeedKmh<=5)
+            verifiedGlow.start(host);
     }
     private String profile,targetKey="";
     private long lastBadgeAt,routeGeneration,lastProgressAt=-1000;
@@ -158,13 +143,14 @@ final class NavigationLiveRouteController implements AutoCloseable {
         host.routeInFlight=coordinator.busy();
     }
     void targetChanged(){
+        stopVerifiedGlow();
         if(closed||!coordinator.valid())return;
         orderSync.refresh();coordinator.invalidate();recovery.reset();refresh.reset();evaluation=false;voice.route("target-"+SystemClock.elapsedRealtime());deviation.reset();available=null;current=null;selected=0;suspect=false;failed=false;
         host.setRoutePoints(new JSONArray());host.routeManeuvers=new JSONArray();host.pendingRouteGeoJson=host.emptyFeatureCollection();host.updateRemainingRouteLine(true);
         host.instructionController.setDestination(host.targetMode);options.profile(profile,profile);targetKey=key();checkpoint();if(running)beginGuidance(true);request(true);
     }
     void fix(Location raw){
-        if(raw!=null&&raw.hasSpeed()&&raw.getSpeed()>1.2||host.currentSpeedKmh>5)stopVerifiedGlow();
+        if((raw!=null&&raw.hasSpeed()&&raw.getSpeed()>1.2)||host.currentSpeedKmh>5)stopVerifiedGlow();
         if(closed||!running||!coordinator.valid()||raw==null)return;
         long now=SystemClock.elapsedRealtime();
         if(lastEvidenceAt>0&&(now<lastEvidenceAt||now-lastEvidenceAt>12000))reacquiring=true;lastEvidenceAt=now;
