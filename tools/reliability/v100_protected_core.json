@@ -6,5 +6,5 @@
   "app/src/main/java/com/transiva/app/DriverSessionOwner.java": "71ba797c9ccb1883b48046f646007d46c3389ab4d29ef0a0fba947260cd33ef0",
   "app/src/main/java/com/transiva/app/NavigationRouteCoordinator.java": "73c6b761e984aa22d53804bebbdf1eb45bb0e3582fe25ce5ae52e9ce62a1e337",
   "app/src/main/java/com/transiva/app/LocationService.java": "27a7b2df0bf2452838d3d1ccc2b6df63ae542e9195b9397b20b0f09803271ee6",
-  "app/src/main/java/com/transiva/app/StableRouteEngine.java": "738bdc781854450d3720a5179ce73dfd8a147e6bf234ce8d3b343d6b9ed19860"
+  "app/src/main/java/com/transiva/app/StableRouteEngine.java": "88a8f1699519d3e509696a6cb511072fd1955919a323b3a60c232ada6590043e"
 }
