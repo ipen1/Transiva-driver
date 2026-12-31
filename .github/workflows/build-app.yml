@@ -71,6 +71,7 @@ jobs:
           python3 tools/reliability/window_insets_regression.py
           python3 tools/reliability/navigation_recovery_regression.py
           python3 tools/reliability/navigation_consistency_regression.py
+          python3 tools/reliability/trip_glint_v120_regression.py
           python3 tools/reliability/trip_action_sync_regression.py
           python3 tools/reliability/navigation_motion_regression.py
           python3 tools/reliability/navigation_browse_regression.py
