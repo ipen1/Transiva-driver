@@ -53,6 +53,28 @@ final class NavigationLiveRouteController implements AutoCloseable {
     private final NavigationOptionsController options;
     private StableRouteEngine.RouteSet available;
     private StableRouteEngine.Result current;
+    private android.animation.ValueAnimator verifiedGlow;
+    private org.maplibre.android.style.layers.LineLayer glowLayer;
+    private void stopVerifiedGlow(){
+        if(verifiedGlow!=null){verifiedGlow.cancel();verifiedGlow=null;}
+        if(glowLayer!=null){try{glowLayer.setProperties(org.maplibre.android.style.layers.PropertyFactory.lineOpacity(.20f));}catch(RuntimeException ignored){}glowLayer=null;}
+    }
+    private void pulseVerifiedRoute(){
+        stopVerifiedGlow();
+        if(!running||!host.activityResumed||host.inPictureInPicture||host.currentSpeedKmh>5||!host.styleReady||host.style==null)return;
+        if(android.os.Build.VERSION.SDK_INT>=26&&!android.animation.ValueAnimator.areAnimatorsEnabled())return;
+        try{
+            glowLayer=host.style.getLayerAs(DriverNavigationActivityLayer1.ROUTE_GLOW_LAYER);
+            if(glowLayer==null)return;
+            verifiedGlow=android.animation.ValueAnimator.ofFloat(.20f,.46f,.20f);
+            verifiedGlow.setDuration(1050);
+            verifiedGlow.addUpdateListener(a->{
+                if(glowLayer==null)return;
+                try{glowLayer.setProperties(org.maplibre.android.style.layers.PropertyFactory.lineOpacity((float)a.getAnimatedValue()));}catch(RuntimeException ignored){}
+            });
+            verifiedGlow.start();
+        }catch(RuntimeException ignored){stopVerifiedGlow();}
+    }
     private String profile,targetKey="";
     private long lastBadgeAt,routeGeneration,lastProgressAt=-1000;
     private int selected;
@@ -80,7 +102,7 @@ final class NavigationLiveRouteController implements AutoCloseable {
             }
             public void failed(Exception error){
                 host.routeInFlight=false;failed=true;if(host.routeScheduler!=null)host.routeScheduler.endLoading();
-                recovery.failed(SystemClock.elapsedRealtime());host.routeFailureCount++;NavigationDiagnostics.error(host,"NAV_ROUTE_FAILED",error);
+                recovery.failed(SystemClock.elapsedRealtime(),StableRouteEngine.retryAfterMs(error));host.routeFailureCount++;NavigationDiagnostics.error(host,"NAV_ROUTE_FAILED",error);
                 mapReady();
                 if(host.routeBadge!=null)host.routeBadge.setText(current==null?"Rute belum tersedia • mencoba kembali…":"Koneksi rute terputus • panduan tersimpan");
             }
@@ -142,6 +164,7 @@ final class NavigationLiveRouteController implements AutoCloseable {
         host.instructionController.setDestination(host.targetMode);options.profile(profile,profile);targetKey=key();checkpoint();if(running)beginGuidance(true);request(true);
     }
     void fix(Location raw){
+        if(raw!=null&&raw.hasSpeed()&&raw.getSpeed()>1.2||host.currentSpeedKmh>5)stopVerifiedGlow();
         if(closed||!running||!coordinator.valid()||raw==null)return;
         long now=SystemClock.elapsedRealtime();
         if(lastEvidenceAt>0&&(now<lastEvidenceAt||now-lastEvidenceAt>12000))reacquiring=true;lastEvidenceAt=now;
@@ -177,7 +200,7 @@ final class NavigationLiveRouteController implements AutoCloseable {
         DriverNavigationActivityLayer1.SnapPoint match=host.snapToRoute(host.driverLat,host.driverLng);
         if(!host.displayInitialized){host.displayLat=match.lat;host.displayLng=match.lng;host.displayInitialized=true;}if(firstPose&&match.onRoute)host.snappedBearing=match.bearing;
         if(host.activityResumed||host.inPictureInPicture){host.updateNativePosition(firstPose);host.updateRemainingRouteLine(true);}lastBadgeAt=0;lastProgressAt=-1000;progress(match.progressMeters);
-        if(!restoring){checkpoint();coordinator.confirm(current);}
+        if(!restoring){pulseVerifiedRoute();checkpoint();coordinator.confirm(current);}
         NavigationDiagnostics.event(host,"NAV_ROUTE_READY",null);NavigationHealthTelemetry.mark(host,"route");
     }
     void progress(double geometryProgress){
@@ -221,7 +244,7 @@ final class NavigationLiveRouteController implements AutoCloseable {
             options.voice(enabled);
         }
         running=value;orderSync.active(value);voice.resumed(value);retryMain.removeCallbacks(retry);
-        if(value){retryMain.post(retry);}else{coordinator.invalidate();if(evaluation)recovery.reset();evaluation=false;host.routeInFlight=false;if(host.routeScheduler!=null)host.routeScheduler.endLoading();}
+        if(value){retryMain.post(retry);}else{stopVerifiedGlow();coordinator.invalidate();if(evaluation)recovery.reset();evaluation=false;host.routeInFlight=false;if(host.routeScheduler!=null)host.routeScheduler.endLoading();}
     }
     private void checkpoint(){
         if(closed||restoring||!coordinator.valid()||!pageId.equals(NavigationSessionStore.foregroundOwner))return;
@@ -282,7 +305,7 @@ final class NavigationLiveRouteController implements AutoCloseable {
         }catch(RuntimeException e){network=null;NavigationDiagnostics.error(host,"NAV_NETWORK_WATCH_FAILED",e);}
     }
     private void unwatchNetwork(){if(network==null)return;try{((android.net.ConnectivityManager)host.getSystemService(android.content.Context.CONNECTIVITY_SERVICE)).unregisterNetworkCallback(network);}catch(RuntimeException ignored){}network=null;}
-    @Override public void close(){closed=true;unwatchNetwork();
+    @Override public void close(){closed=true;stopVerifiedGlow();unwatchNetwork();
         if(host.isFinishing()&&pageId.equals(NavigationSessionStore.foregroundOwner)){NavigationSessionStore.clear(host);NavigationGuidanceService.stop(host);}
         orderSync.close();retryMain.removeCallbacksAndMessages(null);coordinator.close();voice.close();host.routeInFlight=false;}
 }

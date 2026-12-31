@@ -135,7 +135,8 @@ abstract class DriverNavigationActivityLayer2 extends DriverNavigationActivityLa
         if (routeBadge == null) return;
         int p = Math.max(0, Math.min(100, percent));
         String target = NavigationInstructionController.destinationLabel(targetMode);
-        routeBadge.setText(String.format(Locale.US, "Membuat rute ke %s • %d%%", target, p));
+        String phase=p<38?"Menyiapkan":p<74?"Mencari":"Memverifikasi";
+        routeBadge.setText(phase+" rute ke "+target+"…");
     }
 
     protected void maybeRefreshRoute(Location fix) {

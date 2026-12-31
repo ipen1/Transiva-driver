@@ -14,6 +14,7 @@ final class TripLiveRouteController implements AutoCloseable {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final List<double[]> shape=new ArrayList<>();private final List<Double> lengths=new ArrayList<>();
     private StableRouteEngine.Result route;private NavigationTargetPolicy.Target target;private Location last;
+    private final TripRouteGlow routeGlow=new TripRouteGlow();
     private GoogleMap drawnMap;private Polyline reference;private String key="",used="car",referenceKey="";
     private boolean active,closed,suspect,evaluation,reacquiring;
     private long fixAt, requestStartedAt, stationaryDeviationSince;
@@ -28,12 +29,12 @@ final class TripLiveRouteController implements AutoCloseable {
             if(evaluation&&route!=null){NavigationProgress p=NavigationProgress.remaining(route,prior,total);evaluation=false;if(!refresh.betterRoute(now,route,p.seconds,p.meters,set.routes.get(0))){localRecovery.observe(key,set.routes.get(0).localRetryPending&&!set.routes.get(0).localVerified,now);render();return;}}
             evaluation=false;route=set.routes.get(0);localRecovery.observe(key,route.localRetryPending&&!route.localVerified,now);used=set.usedProfile;eta.reset();deviation.routeChanged();suspect=false;prior=Double.NaN;install();requests.confirm(route);render();if(!host.overviewMapApplied){host.fitNativeOverview();host.overviewMapApplied=true;}
         }
-        public void failed(Exception e){recovery.failed(SystemClock.elapsedRealtime());evaluation=false;render();}
+        public void failed(Exception e){recovery.failed(SystemClock.elapsedRealtime(),StableRouteEngine.retryAfterMs(e));evaluation=false;render();}
     });}
     private String profile(){return "car".equals(host.resolveDriverTypeFromOrder())?"car":"motor";}
     private NavigationTargetPolicy.Target currentTarget(){return NavigationTargetPolicy.resolve(host.order,host.routeTargetMode(),Double.NaN,Double.NaN);}
     private String currentKey(){return currentTarget().key(host.order)+"|"+profile();}
-    void active(boolean value){if(closed)return;active=value;main.removeCallbacks(tick);if(!value){requests.invalidate();if(evaluation)recovery.reset();evaluation=false;}else main.post(tick);}
+    void active(boolean value){if(closed)return;active=value;main.removeCallbacks(tick);if(!value){routeGlow.stop();requests.invalidate();if(evaluation)recovery.reset();evaluation=false;}else main.post(tick);}
     private final Runnable tick=new Runnable(){public void run(){if(closed||!active||!requests.valid())return;long now=SystemClock.elapsedRealtime();
             if(recovery.due(now)&&!requests.busy())request(true);
             else if(route!=null&&freshFix(now)&&localRecovery.take(currentKey(),now,!requests.busy()&&!recovery.needed()&&!suspect&&refresh.manualRemaining(now)==0)){evaluation=true;request(true);}
@@ -43,6 +44,7 @@ final class TripLiveRouteController implements AutoCloseable {
         long now=SystemClock.elapsedRealtime();boolean reacquire=fixAt>0&&(now<fixAt||now-fixAt>12000);
         if(reacquire){reacquiring=true;prior=Double.NaN;suspect=false;deviation.reset();eta.reset();}
         last=new Location(raw);fixAt=now;
+        if(raw.hasSpeed()&&raw.getSpeed()>1.2||host.currentSpeedKmh>5)routeGlow.stop();
         if(!currentKey().equals(key)){request(true);return;}if(route==null){request(false);return;}
         NavigationGeometry.Projection p=NavigationGeometry.project(shape,lengths,raw.getLatitude(),raw.getLongitude(),prior,raw.hasBearing()?raw.getBearing():Double.NaN,raw.hasAccuracy()?raw.getAccuracy():50,raw.hasSpeed()?raw.getSpeed():host.currentSpeedKmh/3.6);
         double acc=raw.hasAccuracy()?Math.max(1,raw.getAccuracy()):50,speed=raw.hasSpeed()?raw.getSpeed():host.currentSpeedKmh/3.6,bearing=raw.hasBearing()?raw.getBearing():Double.NaN;
@@ -100,7 +102,7 @@ final class TripLiveRouteController implements AutoCloseable {
         requestStartedAt=SystemClock.elapsedRealtime();
         recovery.require(requestStartedAt);
         double heading=last.hasBearing()&&last.hasSpeed()&&last.getSpeed()>=2.5&&last.hasAccuracy()&&last.getAccuracy()<=25?last.getBearing():Double.NaN;
-        requests.request(key,originLat,originLng,target.lat,target.lng,profile(),heading,true);
+        requests.request(key,originLat,originLng,target.lat,target.lng,profile(),heading,force);
         render();
     }
     private android.widget.TextView lastSummaryView;
@@ -125,6 +127,7 @@ final class TripLiveRouteController implements AutoCloseable {
             clearLines();List<LatLng> points=host.parseRoutePoints(route.pointsJson());
             Polyline line=host.googleMap.addPolyline(new PolylineOptions().addAll(points).width(host.dp(5)).color(DriverThemeTokens.color(host,"pickup".equals(target.mode)?"#1683FF":"#16A34A")).zIndex(3));
             if("pickup".equals(target.mode)){host.pickupPolyline=line;host.pendingPickupRoutePoints=route.pointsJson();host.pendingDeliveryRoutePoints="";}else{host.deliveryPolyline=line;host.pendingDeliveryRoutePoints=route.pointsJson();host.pendingPickupRoutePoints="";}
+            if(active&&host.currentSpeedKmh<=5&&last!=null&&last.hasSpeed()&&last.getSpeed()<=1.2)routeGlow.start(host.googleMap,points,host.dp(3));
             drawnMap=host.googleMap;if(!host.overviewMapApplied){host.fitNativeOverview();host.overviewMapApplied=true;}
         }
         drawReference();
@@ -184,6 +187,6 @@ final class TripLiveRouteController implements AutoCloseable {
         lastSummaryView.setText(value);
     }
     private void remove(Polyline p){if(p!=null)try{p.remove();}catch(RuntimeException e){NavigationDiagnostics.error(host,"TRIP_LINE_REMOVE_FAILED",e);}}
-    private void clearLines(){remove(host.pickupPolyline);remove(host.deliveryPolyline);host.pickupPolyline=null;host.deliveryPolyline=null;drawnMap=null;}
-    @Override public void close(){closed=true;main.removeCallbacksAndMessages(null);requests.close();remove(reference);}
+    private void clearLines(){routeGlow.stop();remove(host.pickupPolyline);remove(host.deliveryPolyline);host.pickupPolyline=null;host.deliveryPolyline=null;drawnMap=null;}
+    @Override public void close(){closed=true;routeGlow.stop();main.removeCallbacksAndMessages(null);requests.close();remove(reference);}
 }

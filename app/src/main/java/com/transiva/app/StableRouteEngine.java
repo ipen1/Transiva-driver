@@ -15,7 +15,16 @@ public final class StableRouteEngine {
         Cache(Result r,double a,double b,double x,double y){result=r;this.a=a;this.b=b;this.x=x;this.y=y;at=android.os.SystemClock.elapsedRealtime();}
     }
     private static volatile Cache cache;
-    static void clearVisualCache(){cache=null;}
+    // Dashboard-only cache. Never read by live guidance, fare, order or sync confirmation.
+    private static final class OverviewCache {
+        final java.lang.ref.WeakReference<DriverSessionOwner> owner;
+        final Cache item;final String profile;
+        OverviewCache(DriverSessionOwner o,Result r,double a,double b,double x,double y,String p){
+            owner=new java.lang.ref.WeakReference<>(o);item=new Cache(r,a,b,x,y);profile=p;
+        }
+    }
+    private static volatile OverviewCache overviewCache;
+    static void clearVisualCache(){cache=null;overviewCache=null;}
     public static final class Result {
         public final JSONArray latLngPoints,maneuvers;
         public final double distanceMeters,durationSeconds;
@@ -67,9 +76,23 @@ public final class StableRouteEngine {
     }
 
     public static Result fetchOverview(DriverSessionOwner owner,double a,double b,double x,double y,String profile)throws Exception {
+        coordinates(a,b,x,y);owner.check();
+        OverviewCache hit=overviewCache;
+        if(hit!=null&&hit.owner.get()==owner&&profile.equals(hit.profile)
+                &&android.os.SystemClock.elapsedRealtime()-hit.item.at<8000L
+                &&Double.compare(x,hit.item.x)==0&&Double.compare(y,hit.item.y)==0
+                &&NavigationGeometry.meters(a,b,hit.item.a,hit.item.b)<=12){
+            owner.check();return hit.item.result;
+        }
+        Result result;
         if("motor".equals(profile)||"car".equals(profile))
-            return fetchNavigation(owner,a,b,x,y,profile,Double.NaN,false).routes.get(0);
-        return fetchOverview(owner,a,b,x,y);
+            result=fetchNavigation(owner,a,b,x,y,profile,Double.NaN,false).routes.get(0);
+        else result=fetchOverview(owner,a,b,x,y);
+        owner.check();
+        // Do not cache any local/recovery route or live sync token in the approximate display lane.
+        if(!result.localVerified&&!result.localRetryPending&&result.syncToken.isEmpty())
+            overviewCache=new OverviewCache(owner,result,a,b,x,y,profile);
+        return result;
     }
     public static RouteSet fetchNavigation(DriverSessionOwner owner,double a,double b,double x,double y,String profile,double heading,boolean force)throws Exception{
         return fetchNavigation(owner,a,b,x,y,profile,heading,force,"","");
@@ -95,6 +118,15 @@ public final class StableRouteEngine {
         owner.check();
         if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Route cancelled");
         return new RouteSet(routes,p,used,!p.equals(used));
+    }
+    static final class RouteReadHttpException extends IOException {
+        final long retryAfterMs;
+        RouteReadHttpException(int status,long retryAfterMs){super("Route HTTP "+status);this.retryAfterMs=retryAfterMs;}
+    }
+    static long retryAfterMs(Exception error){return error instanceof RouteReadHttpException?((RouteReadHttpException)error).retryAfterMs:0;}
+    static long parseRouteRetry(int status,String header){
+        if(status!=429&&status!=503)return 0L;
+        try{return Math.max(0,Math.min(60,Long.parseLong(header.trim())))*1000L;}catch(Exception ignored){return 0L;}
     }
     static final class RouteConfirmHttpException extends java.io.IOException {
         final int status;RouteConfirmHttpException(int status){super("Route sync HTTP "+status);this.status=status;}
@@ -145,7 +177,9 @@ public final class StableRouteEngine {
         try{
             c.setRequestMethod("GET");c.setConnectTimeout(3000);c.setReadTimeout(25000);c.setUseCaches(false);c.setInstanceFollowRedirects(false);c.setRequestProperty("Accept","application/json");
             if(owner!=null)owner.pin(c);
-            int code=c.getResponseCode();InputStream stream=code>=200&&code<300?c.getInputStream():c.getErrorStream();
+            int code=c.getResponseCode();
+            if(code==429||code==503)throw new RouteReadHttpException(code,parseRouteRetry(code,c.getHeaderField("Retry-After")));
+            InputStream stream=code>=200&&code<300?c.getInputStream():c.getErrorStream();
             if(stream==null)throw new IOException("Route HTTP "+code);
             String raw;
             try(InputStream in=stream;ByteArrayOutputStream out=new ByteArrayOutputStream()){
