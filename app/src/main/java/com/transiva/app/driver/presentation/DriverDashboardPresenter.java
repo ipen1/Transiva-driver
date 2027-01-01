@@ -16,7 +16,7 @@ public final class DriverDashboardPresenter {
     private final DriverDashboardRepository repository;
     private final com.transiva.app.DriverSessionOwner owner;
     private DriverDashboardContract.View view;
-    private boolean freshOrdersPending;
+    private boolean freshOrdersPending,freshReadInFlight;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final AtomicBoolean loading = new AtomicBoolean(false);
     private final AtomicBoolean actionRunning = new AtomicBoolean(false);
@@ -25,17 +25,31 @@ public final class DriverDashboardPresenter {
     private static final long READ_TIMEOUT_MS=35000L;
     private long readStartedAt,pausedAt=-1L;
     private Runnable readTimeout;
+    private int recoveryFailures;
+    private final Runnable recoverRead=()->{
+        if(pausedAt<0L&&view!=null&&!actionRunning.get()&&!loading.get())load(false);
+    };
+    private void scheduleRecovery(){
+        main.removeCallbacks(recoverRead);
+        if(pausedAt>=0L||view==null||actionRunning.get()||++recoveryFailures>4)return;
+        long wait=Math.max(1500L<<Math.min(3,recoveryFailures-1),
+            Math.max(com.transiva.app.SmartTrafficV103.remaining("driver_dashboard_native.php"),
+            com.transiva.app.DriverCircuitBreaker.remainingMs("driver_dashboard_native.php")));
+        main.postDelayed(recoverRead,wait+250L);
+    }
 
-    public void pauseDashboard(){pausedAt=android.os.SystemClock.elapsedRealtime();}
+    public void pauseDashboard(){pausedAt=android.os.SystemClock.elapsedRealtime();main.removeCallbacks(recoverRead);}
     public void resumeDashboard(){
         long now=android.os.SystemClock.elapsedRealtime();
         boolean slept=pausedAt>=0L&&now-pausedAt>=15000L;
-        pausedAt=-1L;
+        pausedAt=-1L;recoveryFailures=0;
         if(slept&&!actionRunning.get()&&loading.get())invalidateRead();
     }
     private void clearReadTimeout(){if(readTimeout!=null){main.removeCallbacks(readTimeout);readTimeout=null;}}
     private void invalidateRead(){
-        stateEpoch.incrementAndGet();clearReadTimeout();
+        stateEpoch.incrementAndGet();clearReadTimeout();main.removeCallbacks(recoverRead);
+        if(freshReadInFlight)freshOrdersPending=true;
+        freshReadInFlight=false;
         loading.set(false);repository.cancelDashboardRead();
         if(view!=null)view.showLoading(false);
     }
@@ -59,13 +73,14 @@ public final class DriverDashboardPresenter {
         if(view==null||actionRunning.get())return;
         if(loading.get()&&android.os.SystemClock.elapsedRealtime()-readStartedAt>=READ_TIMEOUT_MS)invalidateRead();
         if (!loading.compareAndSet(false, true)) return;
+        main.removeCallbacks(recoverRead);
         final boolean freshOrders = freshOrdersPending;
-        freshOrdersPending = false;
+        freshOrdersPending = false;freshReadInFlight=freshOrders;
         final long requestEpoch = stateEpoch.incrementAndGet();
         readStartedAt=android.os.SystemClock.elapsedRealtime();
         readTimeout=()->{
             if(requestEpoch!=stateEpoch.get()||!loading.get())return;
-            invalidateRead();
+            invalidateRead();scheduleRecovery();
             if(showLoading&&view!=null)view.showMessage("Respons server terlalu lama. Coba lagi.");
         };
         main.postDelayed(readTimeout,READ_TIMEOUT_MS);
@@ -77,7 +92,7 @@ public final class DriverDashboardPresenter {
                     // Refresh yang dimulai sebelum set ONLINE/OFFLINE tidak boleh
                     // mengembalikan switch ke state lama ataupun mengubah loading request baru.
                     if (requestEpoch != stateEpoch.get()) return;
-                    clearReadTimeout();loading.set(false);
+                    clearReadTimeout();freshReadInFlight=false;loading.set(false);recoveryFailures=0;
                     if (view == null) return;
                     view.showLoading(false);
                     view.showDashboard(state);
@@ -88,14 +103,17 @@ public final class DriverDashboardPresenter {
             @Override public void onError(int httpCode, String code, String message) {
                 postIfCurrent(() -> {
                     if (requestEpoch != stateEpoch.get()) return;
-                    clearReadTimeout();loading.set(false);
+                    clearReadTimeout();freshReadInFlight=false;loading.set(false);
                     if (view == null) return;
                     view.showLoading(false);
                     if (isSessionError(httpCode, code)) {
                         view.showSessionExpired();
                     } else {
-                        if (showLoading) view.showMessage(message);
-                        if (freshOrdersPending) load(false);
+                        boolean transientRead=httpCode==429||httpCode>=500||(httpCode==0
+                            &&("NETWORK_ERROR".equals(code)||"DNS_ERROR".equals(code)||"NETWORK_TIMEOUT".equals(code)||"QUEUE_BUSY".equals(code)));
+                        if(transientRead){if(freshOrders)freshOrdersPending=true;scheduleRecovery();}
+                        if (showLoading && httpCode!=429 && httpCode!=503) view.showMessage(message);
+                        if (!transientRead&&freshOrdersPending) load(false);
                     }
                 });
             }
