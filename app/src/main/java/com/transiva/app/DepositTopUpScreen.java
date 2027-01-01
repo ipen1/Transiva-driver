@@ -3,17 +3,7 @@ package com.transiva.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
-import android.graphics.Bitmap;
-import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
 import android.view.Gravity;
-import android.view.Window;
-import android.widget.ImageView;
-import android.widget.Toast;
-import com.google.zxing.BarcodeFormat;
-import com.google.zxing.qrcode.QRCodeWriter;
-import com.google.zxing.common.BitMatrix;
-import java.io.OutputStream;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -49,12 +39,11 @@ abstract class DepositTopUpScreen extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable ticker = this::tick;
     private static final long POLL_INTERVAL = 10000L;
-    private static final int SAVE_QR = 913;
     private long nextPoll;
     private boolean formatting, autoPolling;
-    private String renderedQr = "", downloadQr = "", dismissedId = "";
-    private Bitmap qrBitmap;
-    private ImageView qrImage;
+    private String dismissedId = "";
+    private final DepositQrController qr = new DepositQrController(this);
+    private final DepositHistoryController depositHistory = new DepositHistoryController(this);
     private Button download, methodPicker, newTopup;
     private LinearLayout wallet;
     private TextView invoiceState;
@@ -96,7 +85,7 @@ abstract class DepositTopUpScreen extends Activity {
         pending = readPending();
         if (state != null) {
             method = state.getString("method", "");
-            downloadQr = state.getString("download_qr", "");
+            qr.restore(state);
             dismissedId = state.getString("dismissed_id", "");
         }
         build(state == null ? "" : state.getString("amount", ""));
@@ -105,7 +94,7 @@ abstract class DepositTopUpScreen extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putString("method", method);
-        state.putString("download_qr", downloadQr);
+        qr.saveState(state);
         state.putString("dismissed_id", dismissedId);
         state.putString("amount", amount.getText().toString());
     }
@@ -145,7 +134,7 @@ abstract class DepositTopUpScreen extends Activity {
         TextView title = label(toolbar, "Top Up Saldo", 19, true);
         title.setPadding(dp(10), 0, 0, 0);
         title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-        history = makeButton("Riwayat", false, this::chooseHistory);
+        history = makeButton("Riwayat", false, depositHistory::show);
         toolbar.addView(history, new LinearLayout.LayoutParams(-2, -2));
         wallet = card();
         wallet.setPadding(dp(18), dp(18), dp(18), dp(18));
@@ -159,15 +148,7 @@ abstract class DepositTopUpScreen extends Activity {
         invoiceCard.setPadding(dp(16), dp(16), dp(16), dp(16));
         invoiceText = label(invoiceCard, "", 20, true);
         invoiceText.setGravity(Gravity.CENTER);
-        qrImage = new ImageView(this);
-        qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        qrImage.setBackgroundColor(Color.WHITE);
-        qrImage.setContentDescription("Kode QRIS pembayaran");
-        int qrSize = Math.min(dp(310), Math.max(dp(120), getResources().getDisplayMetrics().widthPixels - dp(72)));
-        LinearLayout.LayoutParams qrParams = new LinearLayout.LayoutParams(qrSize, qrSize);
-        qrParams.gravity = Gravity.CENTER_HORIZONTAL;
-        qrParams.topMargin = dp(12);
-        invoiceCard.addView(qrImage, qrParams);
+        qr.attach(invoiceCard);
         download = button(invoiceCard, "↓  Unduh QRIS", false, this::requestDownload);
         copy = button(invoiceCard, "Salin nomor VA", false, this::copyNumber);
         pay = button(invoiceCard, "Buka pembayaran Duitku", true, this::openInvoice);
@@ -238,37 +219,9 @@ abstract class DepositTopUpScreen extends Activity {
         render();
     }
 
-    private Dialog sheet(String title, LinearLayout content, boolean bottom) {
-        Dialog dialog = new Dialog(this);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout panel = column();
-        panel.setPadding(dp(18), dp(18), dp(18), dp(18));
-        panel.setBackground(shape(darkMode() ? 0xff14243a : Color.WHITE));
-        TextView heading = label(panel, title, 19, true);
-        heading.setPadding(0, 0, 0, dp(12));
-        ScrollView viewport = new ScrollView(this) {
-            @Override protected void onMeasure(int width, int height) {
-                int max = (int)(getResources().getDisplayMetrics().heightPixels * 0.65f);
-                super.onMeasure(width, View.MeasureSpec.makeMeasureSpec(max, View.MeasureSpec.AT_MOST));
-            }
-        };
-        viewport.setFillViewport(false);
-        viewport.addView(content);
-        panel.addView(viewport, new LinearLayout.LayoutParams(-1, -2));
-        dialog.setContentView(panel);
-        dialog.show();
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.setLayout(getResources().getDisplayMetrics().widthPixels - dp(24), -2);
-            window.setGravity(bottom ? Gravity.BOTTOM : Gravity.CENTER);
-        }
-        return dialog;
-    }
-
     private void chooseMethod() {
         LinearLayout choices = column();
-        Dialog dialog = sheet("Metode top up", choices, true);
+        Dialog dialog = DepositTopUpDialog.show(this, "Metode top up", choices, true);
         button(choices, "QRIS", false, () -> { dialog.dismiss(); select("qris", false); });
         button(choices, "Transfer Bank · Virtual Account", false, () -> { dialog.dismiss(); select("va", false); });
         button(choices, "Deposit manual", false, () -> { dialog.dismiss(); startActivity(new Intent(this, manualActivity())); });
@@ -328,7 +281,7 @@ abstract class DepositTopUpScreen extends Activity {
                 confirmChoice(selected, data.optInt("balance_credit", value), options.optJSONObject(0));
             } else {
                 LinearLayout banks = column();
-                Dialog dialog = sheet("Pilih bank", banks, true);
+                Dialog dialog = DepositTopUpDialog.show(this, "Pilih bank", banks, true);
                 for (int i = 0; i < options.length(); i++) {
                     JSONObject bank = options.optJSONObject(i);
                     if (bank == null) continue;
@@ -348,7 +301,7 @@ abstract class DepositTopUpScreen extends Activity {
         label(content, money(value), 26, true);
         label(content, "Metode  ·  " + option.optString("label"), 15, true);
         label(content, feeText(option), 13, false);
-        Dialog dialog = sheet("Konfirmasi Top Up", content, false);
+        Dialog dialog = DepositTopUpDialog.show(this, "Konfirmasi Top Up", content, false);
         button(content, "Lanjutkan", true, () -> {
             dialog.dismiss();
             if (busy || pending != null || isLive()) return;
@@ -503,132 +456,17 @@ abstract class DepositTopUpScreen extends Activity {
         }
     }
 
-    private void updateQr(String code) {
-        if (!code.equals(renderedQr)) {
-            renderedQr = code;
-            qrBitmap = createQr(code);
-            qrImage.setImageBitmap(qrBitmap);
-        }
-        qrImage.setVisibility(qrBitmap == null ? View.GONE : View.VISIBLE);
-    }
-
-    private Bitmap createQr(String code) {
-        if (!code.matches("000201[ -~]{15,1494}")) return null;
-        try {
-            BitMatrix matrix = new QRCodeWriter().encode(code, BarcodeFormat.QR_CODE, 900, 900);
-            int width = matrix.getWidth(), height = matrix.getHeight();
-            int[] pixels = new int[width * height];
-            for (int y = 0; y < height; y++)
-                for (int x = 0; x < width; x++) pixels[y * width + x] = matrix.get(x, y) ? Color.BLACK : Color.WHITE;
-            return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888);
-        } catch (Exception error) { return null; }
-    }
-
     private void requestDownload() {
-        if (qrBitmap == null || !isLive() || !"PENDING".equals(invoice.optString("status"))) return;
-        downloadQr = renderedQr;
-        Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        save.setType("image/png");
-        save.addCategory(Intent.CATEGORY_OPENABLE);
-        save.putExtra(Intent.EXTRA_TITLE, "Transiva-QRIS-" + invoice.optString("order_id") + ".png");
-        try { startActivityForResult(save, SAVE_QR); }
-        catch (ActivityNotFoundException error) { downloadQr = ""; feedback("Penyimpanan file tidak tersedia.", false); }
+        if (!qr.hasCode() || !isLive() || !"PENDING".equals(invoice.optString("status"))) return;
+        if (!qr.requestDownload(invoice.optString("order_id"))) feedback("Penyimpanan file tidak tersedia.", false);
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != SAVE_QR) return;
-        String code = downloadQr;
-        downloadQr = "";
-        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
-        Uri location = data.getData();
-        new Thread(() -> {
-            Bitmap bitmap = createQr(code);
-            boolean saved = false;
-            try (OutputStream stream = getContentResolver().openOutputStream(location)) {
-                saved = bitmap != null && stream != null && bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream);
-            } catch (Exception ignored) {}
-            final boolean success = saved;
-            runOnUiThread(() -> {
-                if (!isFinishing() && !isDestroyed()) Toast.makeText(this, success ? "QRIS berhasil disimpan" : "QRIS gagal disimpan", Toast.LENGTH_SHORT).show();
-            });
-        }, "transiva-qr-save").start();
+        qr.onActivityResult(requestCode, resultCode, data);
     }
 
-    private void chooseHistory() {
-        String[] methods = {"QRIS", "Virtual Account", "Manual"};
-        String[] keys = {"qris", "va", "manual"};
-        new AlertDialog.Builder(this).setTitle("Riwayat deposit")
-                .setItems(methods, (dialog, index) -> historyPage(keys[index], methods[index], ""))
-                .setNegativeButton("Tutup", null).show();
-    }
-
-    private void historyPage(String method, String title, String before) {
-        run("Memuat riwayat deposit…", "history?method=" + method + "&before=" + Uri.encode(before), null, null, data -> {
-            if (!data.optBoolean("success")) {
-                feedback(message(data, "Riwayat belum dapat dimuat."), false);
-                return;
-            }
-            JSONArray items = data.optJSONArray("deposits");
-            StringBuilder entries = new StringBuilder();
-            for (int i = 0; items != null && i < items.length(); i++) {
-                JSONObject item = items.optJSONObject(i);
-                if (item == null) continue;
-                if (entries.length() > 0) entries.append("\n\n");
-                entries.append("Referensi ").append(item.optString("deposit_id")).append("  ·  ")
-                        .append(money(item.optInt("amount"))).append("\n").append("manual".equals(method) && "PENDING".equals(item.optString("status")) ? "Menunggu verifikasi admin" : stateLabel(item.optString("status")));
-                if (!item.isNull("created_at") && !item.optString("created_at").isEmpty()) entries.append("  ·  ").append(item.optString("created_at"));
-                if (!item.optString("reason").isEmpty()) entries.append("\n").append(item.optString("reason"));
-            }
-            feedback("", false);
-            AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("Riwayat " + title)
-                    .setMessage(entries.length() == 0 ? "Belum ada transaksi." : entries.toString())
-                    .setNegativeButton("Tutup", null);
-            if (entries.length() > 0 && !"manual".equals(method)) {
-                dialog.setNeutralButton("Cek tagihan", (d, which) -> chooseHistoricalInvoice(items));
-            } else if (entries.length() > 0) {
-                dialog.setNeutralButton("Salin rincian", (d, which) -> {
-                    ClipboardManager clipboard = getSystemService(ClipboardManager.class);
-                    if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("Riwayat deposit", entries));
-                });
-            }
-            String next = data.isNull("next_before") ? "" : data.optString("next_before");
-            if (!next.isEmpty()) dialog.setPositiveButton("Lebih lama", (d, which) -> historyPage(method, title, next));
-            dialog.show();
-        });
-    }
-
-    private void chooseHistoricalInvoice(JSONArray items) {
-        java.util.ArrayList<String> ids = new java.util.ArrayList<>();
-        for (int i = 0; i < items.length(); i++) {
-            JSONObject item = items.optJSONObject(i);
-            if (item == null) continue;
-            String id = item.optString("deposit_id");
-            if (id.matches("(CTD|DTD)-[a-f0-9]{24}")) ids.add(id);
-        }
-        if (ids.isEmpty()) return;
-        new AlertDialog.Builder(this).setTitle("Pilih referensi tagihan")
-                .setItems(ids.toArray(new String[0]), (dialog, position) -> checkHistoricalInvoice(ids.get(position)))
-                .setNegativeButton("Kembali", null).show();
-    }
-
-    private void checkHistoricalInvoice(String id) {
-        run("Memeriksa tagihan…", "status", body("order_id", id), null, data -> {
-            JSONObject result = data.optJSONObject("deposit");
-            if (!data.optBoolean("success") || result == null) {
-                feedback(message(data, "Status belum dapat diperiksa."), false);
-                return;
-            }
-            setBalance(data);
-            feedback("", false);
-            new AlertDialog.Builder(this).setTitle("Status tagihan").setMessage(id + "\n" +
-                    (data.optBoolean("provider_check_pending") ? "Sedang diverifikasi penyedia" :
-                            stateLabel(result.optString("status"))) + "\n" + money(result.optInt("amount")))
-                    .setPositiveButton("Tutup", null).show();
-        });
-    }
-
-    private void run(String note, String action, JSONObject payload, String key, Result result) {
+    void run(String note, String action, JSONObject payload, String key, Result result) {
         if (busy) return;
         busy = true;
         if (note != null) feedback(note, false);
@@ -662,7 +500,7 @@ abstract class DepositTopUpScreen extends Activity {
         retry.setEnabled(!busy);
         progress.setVisibility(busy && !autoPolling ? View.VISIBLE : View.GONE);
         invoiceCard.setVisibility(invoice == null ? View.GONE : View.VISIBLE);
-        if (invoice == null) updateQr("");
+        if (invoice == null) qr.update("");
         if (invoice != null) {
             String state = live ? invoice.optString("status") : expired() ? "EXPIRED" : invoice.optString("status");
             String bank = "va".equals(invoice.optString("method")) ? invoice.optString("bank", "Virtual Account") : "QRIS";
@@ -679,11 +517,11 @@ abstract class DepositTopUpScreen extends Activity {
                     "PENDING".equals(state) ? (darkMode() ? 0xffffd28a : 0xff9a5700) :
                     (darkMode() ? 0xffeaf4ff : 0xff17477e));
             invoiceState.setBackground(shape(darkMode() ? 0xff243c5a : "PAID".equals(state) ? 0xffe7f8ef : "PENDING".equals(state) ? 0xfffff4df : 0xffeaf3ff));
-            updateQr(payable && "qris".equals(invoice.optString("method")) ? invoice.optString("qr_text") : "");
+            qr.update(payable && "qris".equals(invoice.optString("method")) ? invoice.optString("qr_text") : "");
             copy.setVisibility(payable && !number.isEmpty() ? View.VISIBLE : View.GONE);
-            download.setVisibility(payable && qrBitmap != null ? View.VISIBLE : View.GONE);
+            download.setVisibility(payable && qr.hasCode() ? View.VISIBLE : View.GONE);
             download.setEnabled(!busy);
-            pay.setVisibility(payable && qrBitmap == null && !invoice.optString("redirect_url").isEmpty() ? View.VISIBLE : View.GONE);
+            pay.setVisibility(payable && !qr.hasCode() && !invoice.optString("redirect_url").isEmpty() ? View.VISIBLE : View.GONE);
             boolean clearExpired = canClearExpired();
             archive.setText(clearExpired ? "Bersihkan tagihan kedaluwarsa" : "Batalkan Top Up");
             archive.setVisibility(live || clearExpired ? View.VISIBLE : View.GONE);
@@ -732,7 +570,7 @@ abstract class DepositTopUpScreen extends Activity {
         return "CREATING".equals(state) || "PENDING".equals(state);
     }
 
-    private static String stateLabel(String state) {
+    static String stateLabel(String state) {
         switch (state) {
             case "CREATING": return "Sedang disiapkan";
             case "PENDING": return "Menunggu pembayaran";
@@ -745,11 +583,11 @@ abstract class DepositTopUpScreen extends Activity {
         }
     }
 
-    private void setBalance(JSONObject data) {
+    void setBalance(JSONObject data) {
         if (data.has("balance")) balance.setText(money(data.optInt("balance")));
     }
 
-    private void feedback(String text, boolean reveal) {
+    void feedback(String text, boolean reveal) {
         notice.setText(text);
         notice.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
         if (reveal) scroll.post(() -> notice.requestRectangleOnScreen(
@@ -775,19 +613,16 @@ abstract class DepositTopUpScreen extends Activity {
     private int minimum(String value) { return "va".equals(value) ? MIN_VA : MIN_AMOUNT; }
     private long secondsLeft(long until) { return Math.max(0, (until - SystemClock.elapsedRealtime() + 999) / 1000); }
     private String clock(long seconds) { return String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60); }
-    private String availability(JSONArray options) {
-        return options == null || options.length() == 0 ? "belum tersedia" : "tersedia";
-    }
 
     private String feeText(JSONObject option) {
         return option.isNull("fee") ? "Biaya akan ditampilkan saat pembayaran" : "Biaya kanal " + money(option.optInt("fee"));
     }
-    private String message(JSONObject data, String fallback) { return data.optString("message", fallback); }
-    private String money(int value) {
+    static String message(JSONObject data, String fallback) { return data.optString("message", fallback); }
+    static String money(int value) {
         return "Rp " + NumberFormat.getIntegerInstance(new Locale("id", "ID")).format(value);
     }
 
-    private static JSONObject body(Object... pairs) {
+    static JSONObject body(Object... pairs) {
         JSONObject result = new JSONObject();
         try {
             for (int i = 0; i < pairs.length; i += 2) result.put((String)pairs[i], pairs[i+1]);
@@ -795,7 +630,7 @@ abstract class DepositTopUpScreen extends Activity {
         return result;
     }
 
-    private LinearLayout column() {
+    LinearLayout column() {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         return layout;
@@ -811,7 +646,7 @@ abstract class DepositTopUpScreen extends Activity {
         return layout;
     }
 
-    private TextView label(LinearLayout parent, String text, int size, boolean bold) {
+    TextView label(LinearLayout parent, String text, int size, boolean bold) {
         TextView label = new TextView(this);
         label.setText(text);
         label.setTextSize(size);
@@ -849,12 +684,12 @@ abstract class DepositTopUpScreen extends Activity {
         return button;
     }
 
-    private GradientDrawable shape(int fill) {
+    GradientDrawable shape(int fill) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(fill);
         shape.setCornerRadius(dp(18));
         return shape;
     }
 
-    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+    int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 }
