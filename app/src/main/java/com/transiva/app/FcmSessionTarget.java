@@ -5,16 +5,18 @@ import java.util.Map;
 final class FcmSessionTarget {
     static boolean accept(Context c,Map<String,String> data){
         if(data==null)return true;
+        boolean deposit = "duitku".equals(value(data,"payment_provider"))
+                && ("customer_deposit_paid".equals(value(data,"type")) || "driver_deposit_paid".equals(value(data,"type")));
         boolean call="webrtc_call".equalsIgnoreCase(value(data,"type"));
         boolean order="transiva_order".equalsIgnoreCase(value(data,"type"))&&"new_order".equalsIgnoreCase(value(data,"event"));
         boolean merchantChat="merchant_driver_chat".equalsIgnoreCase(value(data,"type"));
         boolean simpelRequest=!DashboardOfferForeground.simpelContactId(data).isEmpty();
         boolean reminder = "melani_reminder".equals(value(data,"type"));
-        if(!call&&!order&&!merchantChat&&!simpelRequest&&!reminder)return true;
+        if(!call&&!order&&!merchantChat&&!simpelRequest&&!reminder&&!deposit)return true;
         String targetId=value(data,"target_user_id");
         String targetScope=value(data,"target_app_scope");
         String targetSession=value(data,"target_session_hash");
-        if((merchantChat||reminder)&&(targetId.isEmpty()||!"driver".equalsIgnoreCase(targetScope)||targetSession.isEmpty()))return false;
+        if((merchantChat||reminder||deposit)&&(targetId.isEmpty()||!"driver".equalsIgnoreCase(targetScope)||targetSession.isEmpty()))return false;
         if(simpelRequest&&(targetId.isEmpty()||!"driver".equalsIgnoreCase(targetScope)))return false;
         if (reminder) {
             try {
