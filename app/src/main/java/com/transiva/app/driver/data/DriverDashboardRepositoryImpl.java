@@ -16,6 +16,8 @@ public final class DriverDashboardRepositoryImpl implements DriverDashboardRepos
     private final DriverApiClient orderApi;
     private final SessionManager session;
     private DriverApiClient dashboardRead;
+    private java.util.concurrent.FutureTask<Void> dashboardTask;
+    private long readGeneration;
 
     public DriverDashboardRepositoryImpl(SessionManager session) {
         this.session = session;
@@ -25,48 +27,55 @@ public final class DriverDashboardRepositoryImpl implements DriverDashboardRepos
 
     @Override
     public synchronized void cancelDashboardRead() {
-        DriverApiClient old=dashboardRead;dashboardRead=null;
+        ++readGeneration;DriverApiClient old=dashboardRead;dashboardRead=null;
         if(old!=null)old.shutdown();
+        DriverNetworkExecutor.cancelDashboardRead(dashboardTask);dashboardTask=null;
     }
 
     private synchronized boolean currentRead(DriverApiClient client){return dashboardRead==client;}
     private synchronized void finishRead(DriverApiClient client){
-        if(dashboardRead==client)dashboardRead=null;
+        if(dashboardRead==client){dashboardRead=null;dashboardTask=null;}
         client.shutdown();
     }
     @Override
     public void loadDashboard(boolean freshOrders, DashboardCallback callback) {
-        final DriverApiClient read;
+        final long ticket;
+        synchronized(this){cancelDashboardRead();ticket=readGeneration;}
+        // Acquire the session lock outside this repository lock. Callbacks on the
+        // main thread may already hold the session lock while starting a read.
+        DriverApiClient[] slot=new DriverApiClient[1];
+        if(!api.applyIfCurrent(()->slot[0]=new DriverApiClient(session))){
+            callback.onError(0,"SESSION_CHANGED","Sesi berubah.");return;
+        }
+        final DriverApiClient read=slot[0];
+        boolean accepted;
         synchronized(this){
-            cancelDashboardRead();
-            // Capture a fresh socket owner only while the repository's original
-            // authenticated owner is current. Never migrate an old screen to a new login.
-            DriverApiClient[] slot=new DriverApiClient[1];
-            if(!api.applyIfCurrent(()->slot[0]=new DriverApiClient(session))){
-                callback.onError(0,"SESSION_CHANGED","Sesi berubah.");return;
-            }
-            dashboardRead=read=slot[0];
+            if(ticket!=readGeneration){read.shutdown();return;}
+            dashboardRead=read;
+            dashboardTask=new java.util.concurrent.FutureTask<Void>(() -> {
+                try {
+                    if(!currentRead(read))return null;
+                    DriverApiClient.Result result = freshOrders
+                            ? read.getOnce("driver_dashboard_native.php?fresh_orders=1")
+                            : read.get("driver_dashboard_native.php");
+                    if(!currentRead(read))return null;
+                    JSONObject driver = result.body.optJSONObject("driver");
+                    if(driver!=null)read.applyIfCurrent(()->{
+                        synchronized(this){if(currentRead(read))session.updateDriverRuntime(driver);}
+                    });
+                    DriverDashboardState state = DriverDashboardMapper.map(result.body);
+                    if(currentRead(read))callback.onSuccess(state);
+                } catch (DriverApiClient.ApiException error) {
+                    if(currentRead(read))callback.onError(error.status,error.code,error.getMessage());
+                } catch (RuntimeException error) {
+                    if(currentRead(read))callback.onError(0,"PAYLOAD_ERROR","Data Beranda belum dapat ditampilkan.");
+                } finally {finishRead(read);}
+                return null;
+            });
+            accepted=DriverNetworkExecutor.executeDashboardRead(dashboardTask);
+            if(!accepted)finishRead(read);
         }
-        if (!DriverNetworkExecutor.execute(() -> {
-            try {
-                if(!currentRead(read))return;
-                DriverApiClient.Result result = freshOrders
-                        ? read.getOnce("driver_dashboard_native.php?fresh_orders=1")
-                        : read.get("driver_dashboard_native.php");
-                if(!currentRead(read))return;
-                JSONObject driver = result.body.optJSONObject("driver");
-                if (driver != null) read.applyIfCurrent(()->session.updateDriverRuntime(driver));
-                DriverDashboardState state = DriverDashboardMapper.map(result.body);
-                if(currentRead(read))callback.onSuccess(state);
-            } catch (DriverApiClient.ApiException error) {
-                if(currentRead(read))callback.onError(error.status, error.code, error.getMessage());
-            } catch (RuntimeException error) {
-                if(currentRead(read))callback.onError(0, "PAYLOAD_ERROR", "Data Beranda belum dapat ditampilkan.");
-            } finally {finishRead(read);}
-        })) {
-            finishRead(read);
-            callback.onError(0, "QUEUE_BUSY", "Antrean jaringan penuh. Coba lagi sebentar.");
-        }
+        if(!accepted)callback.onError(0,"QUEUE_BUSY","Antrean jaringan penuh. Coba lagi sebentar.");
     }
 
     @Override
