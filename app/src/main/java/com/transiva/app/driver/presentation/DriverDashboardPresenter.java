@@ -22,6 +22,23 @@ public final class DriverDashboardPresenter {
     private final AtomicBoolean actionRunning = new AtomicBoolean(false);
     // Membatalkan hasil refresh dashboard lama yang selesai setelah aksi mutasi status dimulai.
     private final AtomicLong stateEpoch = new AtomicLong(0L);
+    private static final long READ_TIMEOUT_MS=35000L;
+    private long readStartedAt,pausedAt=-1L;
+    private Runnable readTimeout;
+
+    public void pauseDashboard(){pausedAt=android.os.SystemClock.elapsedRealtime();}
+    public void resumeDashboard(){
+        long now=android.os.SystemClock.elapsedRealtime();
+        boolean slept=pausedAt>=0L&&now-pausedAt>=15000L;
+        pausedAt=-1L;
+        if(slept&&!actionRunning.get()&&loading.get())invalidateRead();
+    }
+    private void clearReadTimeout(){if(readTimeout!=null){main.removeCallbacks(readTimeout);readTimeout=null;}}
+    private void invalidateRead(){
+        stateEpoch.incrementAndGet();clearReadTimeout();
+        loading.set(false);repository.cancelDashboardRead();
+        if(view!=null)view.showLoading(false);
+    }
 
     public DriverDashboardPresenter(
             DriverDashboardRepository repository,
@@ -39,10 +56,19 @@ public final class DriverDashboardPresenter {
 
     public void load(boolean showLoading) {
         if(owner!=null&&!owner.current())return;
-        if (actionRunning.get() || !loading.compareAndSet(false, true)) return;
+        if(view==null||actionRunning.get())return;
+        if(loading.get()&&android.os.SystemClock.elapsedRealtime()-readStartedAt>=READ_TIMEOUT_MS)invalidateRead();
+        if (!loading.compareAndSet(false, true)) return;
         final boolean freshOrders = freshOrdersPending;
         freshOrdersPending = false;
-        final long requestEpoch = stateEpoch.get();
+        final long requestEpoch = stateEpoch.incrementAndGet();
+        readStartedAt=android.os.SystemClock.elapsedRealtime();
+        readTimeout=()->{
+            if(requestEpoch!=stateEpoch.get()||!loading.get())return;
+            invalidateRead();
+            if(showLoading&&view!=null)view.showMessage("Respons server terlalu lama. Coba lagi.");
+        };
+        main.postDelayed(readTimeout,READ_TIMEOUT_MS);
         if (showLoading && view != null) view.showLoading(true);
 
         repository.loadDashboard(freshOrders, new DriverDashboardRepository.DashboardCallback() {
@@ -51,7 +77,7 @@ public final class DriverDashboardPresenter {
                     // Refresh yang dimulai sebelum set ONLINE/OFFLINE tidak boleh
                     // mengembalikan switch ke state lama ataupun mengubah loading request baru.
                     if (requestEpoch != stateEpoch.get()) return;
-                    loading.set(false);
+                    clearReadTimeout();loading.set(false);
                     if (view == null) return;
                     view.showLoading(false);
                     view.showDashboard(state);
@@ -62,7 +88,7 @@ public final class DriverDashboardPresenter {
             @Override public void onError(int httpCode, String code, String message) {
                 postIfCurrent(() -> {
                     if (requestEpoch != stateEpoch.get()) return;
-                    loading.set(false);
+                    clearReadTimeout();loading.set(false);
                     if (view == null) return;
                     view.showLoading(false);
                     if (isSessionError(httpCode, code)) {
@@ -82,8 +108,7 @@ public final class DriverDashboardPresenter {
         // Invalidasi dashboard request yang mungkin sedang berjalan agar response lama
         // tidak menimpa hasil toggle yang baru. Reset gate load karena callback lama
         // akan diabaikan berdasarkan epoch dan tidak boleh menahan refresh terbaru.
-        stateEpoch.incrementAndGet();
-        loading.set(false);
+        invalidateRead();
         if (view != null) view.showActionLoading("status", true);
 
         repository.setOnline(online, driverType,
@@ -103,8 +128,7 @@ public final class DriverDashboardPresenter {
         String gateKey = "accept:" + source + ":" + orderId;
         if (!DriverRequestGate.enter(gateKey)) return false;
         if (!actionRunning.compareAndSet(false, true)) { DriverRequestGate.leave(gateKey); return false; }
-        stateEpoch.incrementAndGet();
-        loading.set(false);
+        invalidateRead();
         String action = gateKey;
         if (view != null) view.showActionLoading(action, true);
 
@@ -148,8 +172,7 @@ public final class DriverDashboardPresenter {
         String gateKey = "cancel:" + source + ":" + orderId;
         if (!DriverRequestGate.enter(gateKey)) return;
         if (!actionRunning.compareAndSet(false, true)) { DriverRequestGate.leave(gateKey); return; }
-        stateEpoch.incrementAndGet();
-        loading.set(false);
+        invalidateRead();
         String action = gateKey;
         if (view != null) view.showActionLoading(action, true);
 
@@ -234,6 +257,7 @@ public final class DriverDashboardPresenter {
     public void destroy() {
         if(owner!=null)owner.close();
         view = null;
+        invalidateRead();
         main.removeCallbacksAndMessages(null);
         repository.destroy();
     }
