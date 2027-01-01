@@ -14,6 +14,8 @@ public interface DriverDashboardRepository {
 
     default void loadDashboard(DashboardCallback callback) { loadDashboard(false, callback); }
     void loadDashboard(boolean freshOrders, DashboardCallback callback);
+    /** Cancel only dashboard reads, never order actions. */
+    default void cancelDashboardRead() {}
     void setOnline(boolean online, String driverType, ActionCallback callback);
     void acceptOrder(String orderId, String source, String offerToken, ActionCallback callback);
     void cancelOrder(
