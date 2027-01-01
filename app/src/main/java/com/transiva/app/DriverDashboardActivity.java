@@ -166,7 +166,7 @@ public class DriverDashboardActivity extends DriverDashboardActivityLayer2 {
         DriverAppSettings.apply(this);
         if (!validSession()) return;
         if (refreshController != null) refreshController.start();
-        if (presenter != null) presenter.load(false);
+        if (presenter != null) {presenter.resumeDashboard();presenter.load(false);}
         if (offerMonitor != null) offerMonitor.start();
 
         if (pendingOnlineAfterGps && hasLocationPermission() && hasBackgroundLocationPermission() && isLocationProviderEnabled()) {
@@ -193,6 +193,7 @@ public class DriverDashboardActivity extends DriverDashboardActivityLayer2 {
     }
 
     @Override protected void onPause() {
+        if(presenter!=null)presenter.pauseDashboard();
         if (mapPanel != null) mapPanel.pause();
         if (offerMonitor != null) offerMonitor.stop();
         if (refreshController != null) refreshController.stop();
