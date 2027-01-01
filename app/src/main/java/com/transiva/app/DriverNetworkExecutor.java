@@ -37,7 +37,17 @@ public final class DriverNetworkExecutor {
             2, 2, 20L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(8),
             FACTORY, new ThreadPoolExecutor.AbortPolicy());
 
+    private static final ThreadPoolExecutor DASHBOARD_READS = new ThreadPoolExecutor(
+            2,2,20L,TimeUnit.SECONDS,new ArrayBlockingQueue<>(8),FACTORY,new ThreadPoolExecutor.AbortPolicy());
+    public static boolean executeDashboardRead(java.util.concurrent.FutureTask<?> read){
+        DASHBOARD_READS.purge();
+        try{DASHBOARD_READS.execute(read);return true;}catch(RejectedExecutionException busy){REJECTED.incrementAndGet();return false;}
+    }
+    public static void cancelDashboardRead(java.util.concurrent.FutureTask<?> read){
+        if(read!=null){read.cancel(true);DASHBOARD_READS.remove(read);}
+    }
     static {
+        DASHBOARD_READS.allowCoreThreadTimeOut(true);
         EXECUTOR.allowCoreThreadTimeOut(true);
         ORDER_ACTIONS.allowCoreThreadTimeOut(true);
     }

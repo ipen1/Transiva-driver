@@ -21,14 +21,14 @@ final class TripRouteGlow {
         try{
             for(int i=0;i<glow.length;i++)glow[i]=map.addPolyline(new PolylineOptions().width(Math.max(1,width*.60f))
                 .color(0x00E6FBFF).zIndex(4.1f).startCap(new ButtCap()).endCap(new ButtCap()).jointType(JointType.ROUND));
-            animator=ValueAnimator.ofFloat(0,1);animator.setDuration(3000);animator.setRepeatCount(1);animator.setInterpolator(new LinearInterpolator());
+            animator=ValueAnimator.ofFloat(0,1);animator.setDuration((long)(2600+Math.min(1800,Math.log1p(total/600)*450)));animator.setRepeatCount(1);animator.setInterpolator(new LinearInterpolator());
             final long[] last={-1000};final List<LatLng> line=new ArrayList<>();
             animator.addUpdateListener(a->{
                 long t=SystemClock.elapsedRealtime();if(t-last[0]<40||animator!=a)return;last[0]=t;
                 try{
                     double screenMeters=38*156543.03392*Math.max(.01,Math.cos(Math.toRadians(path.get(0).latitude)))/Math.pow(2,map.getCameraPosition().zoom);
                     double span=Math.max(.1,Math.min(total*.075,screenMeters));
-                    double lead=(total+2*span)*(float)a.getAnimatedValue();
+                    double lead=-span+(total+2*span)*(float)a.getAnimatedValue();
                     for(int i=0;i<glow.length;i++){
                         Polyline g=glow[i];if(g==null)continue;
                         double from=Math.max(0,lead-span+span*i/glow.length),to=Math.min(total,lead-span+span*(i+1)/glow.length);

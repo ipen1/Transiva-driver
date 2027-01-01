@@ -8,7 +8,9 @@ import java.util.Set;
 
 /** Captures credentials once; no retry or callback migrates to a replacement login. */
 public final class DriverSessionOwner {
-    private static final java.util.concurrent.ExecutorService CANCELLATIONS=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final java.util.concurrent.ExecutorService CANCELLATIONS=new java.util.concurrent.ThreadPoolExecutor(2,2,20L,java.util.concurrent.TimeUnit.SECONDS,
+            new java.util.concurrent.ArrayBlockingQueue<>(32),r->{Thread t=new Thread(r,"driver-socket-cancel");t.setDaemon(true);return t;},
+            new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
     private final Context context;
     private final String token, uuid, userId;
     private final Set<HttpURLConnection> connections=Collections.synchronizedSet(new HashSet<>());
