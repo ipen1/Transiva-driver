@@ -49,6 +49,7 @@ public class ChangePinActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
 
         DriverSystemBars.setStatusBarColor(this, DriverThemeTokens.color(this, "#0B7CFF"));
         DriverSystemBars.setNavigationBarColor(this, DriverThemeTokens.color(this, "#081423"));
@@ -173,7 +174,7 @@ public class ChangePinActivity extends Activity {
         }
 
         setLoading(true);
-        uiScope.execute(() -> {
+        boolean accepted=uiScope.execute(() -> {
             ApiResult result = changePin(oldPin, newPin);
             uiScope.post(() -> {
                 setLoading(false);
@@ -186,6 +187,7 @@ public class ChangePinActivity extends Activity {
                 }
             });
         });
+        if(!accepted){setLoading(false);showMessage("Server sibuk. Coba kembali.",false);}
     }
 
     private ApiResult changePin(String oldPin, String newPin) {
@@ -270,6 +272,8 @@ public class ChangePinActivity extends Activity {
         input.setGravity(Gravity.CENTER_VERTICAL);
         input.setPadding(dp(14), 0, dp(14), 0);
         input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        input.setSaveEnabled(false);
+        if(android.os.Build.VERSION.SDK_INT>=26)input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         input.setBackground(roundStroke("#F8FAFD", "#D3DFED", dp(14), 1));
         return input;
     }

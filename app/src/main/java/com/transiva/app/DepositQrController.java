@@ -21,7 +21,7 @@ import java.io.OutputStream;
 final class DepositQrController {
     private static final int SAVE_QR = 913;
     private final Activity host;
-    private String renderedQr = "", downloadQr = "";
+    private String renderedQr = "", downloadQr = "", downloadOrder = "";
     private Bitmap qrBitmap;
     private long downloadDeadline;
     private ImageView qrImage;
@@ -40,8 +40,10 @@ final class DepositQrController {
         parent.addView(qrImage, params);
     }
 
-    void restore(Bundle state) { downloadQr = state.getString("download_qr", ""); downloadDeadline=state.getLong("download_deadline",0); }
-    void saveState(Bundle state) { state.putString("download_qr", downloadQr); state.putLong("download_deadline",downloadDeadline); }
+    interface Checked { void accept(org.json.JSONObject data); }
+    interface Verify { void check(String id, Checked success, Runnable fail); }
+    void restore(Bundle state) { downloadOrder=state.getString("download_order",""); downloadQr = state.getString("download_qr", ""); downloadDeadline=state.getLong("download_deadline",0); }
+    void saveState(Bundle state) { state.putString("download_order",downloadOrder); state.putString("download_qr", downloadQr); state.putLong("download_deadline",downloadDeadline); }
     boolean hasCode() { return qrBitmap != null; }
 
     void update(String code) {
@@ -68,7 +70,7 @@ final class DepositQrController {
     boolean requestDownload(String orderId,long secondsRemaining) {
         if (!hasCode()||secondsRemaining<=0) return false;
         downloadDeadline=android.os.SystemClock.elapsedRealtime()+secondsRemaining*1000L;
-        downloadQr = renderedQr;
+        downloadQr = renderedQr; downloadOrder=orderId;
         Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         save.setType("image/png");
         save.addCategory(Intent.CATEGORY_OPENABLE);
@@ -77,24 +79,34 @@ final class DepositQrController {
         catch (ActivityNotFoundException error) { downloadQr = ""; return false; }
     }
 
-    void onActivityResult(int requestCode, int resultCode, Intent data) {
+    void onActivityResult(int requestCode, int resultCode, Intent data, Verify verify) {
         if (requestCode != SAVE_QR) return;
-        String code = downloadQr;
-        downloadQr = "";
+        String code = downloadQr, order=downloadOrder;
+        downloadQr = ""; downloadOrder="";
         if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
         if(downloadDeadline<=android.os.SystemClock.elapsedRealtime()){Toast.makeText(host,"QRIS sudah kedaluwarsa. Buat tagihan baru.",Toast.LENGTH_LONG).show();return;}
         Uri location = data.getData();
-        // Reuse the project's bounded worker pool; no unbounded thread creation.
-        boolean accepted = DriverNetworkExecutor.execute(() -> {
-            Bitmap bitmap = createQr(code);
-            boolean saved = false;
-            try (OutputStream stream = host.getContentResolver().openOutputStream(location)) {
-                saved = bitmap != null && stream != null && bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream);
-            } catch (Exception ignored) {}
-            boolean success = saved;
-            host.runOnUiThread(() -> report(success));
-        });
-        if (!accepted) report(false);
+        if(order.isEmpty()||code.isEmpty()){report(false);return;}
+        verify.check(order, response -> {
+            if(host.isFinishing()||host.isDestroyed())return;
+            org.json.JSONObject item=response.optJSONObject("deposit");
+            if(!response.optBoolean("success")||response.optBoolean("provider_check_pending")||item==null
+                    ||!order.equals(item.optString("order_id"))||!"PENDING".equals(item.optString("status"))
+                    ||!code.equals(item.optString("qr_text"))||item.optLong("expires_unix")<=item.optLong("server_unix")){
+                Toast.makeText(host,"QRIS sudah berubah atau belum dapat diverifikasi. Periksa status dahulu.",Toast.LENGTH_LONG).show();return;
+            }
+            long deadline=android.os.SystemClock.elapsedRealtime()+Math.min(600L,item.optLong("expires_unix")-item.optLong("server_unix"))*1000L;
+            Bitmap cached=code.equals(renderedQr)?qrBitmap:null;
+            boolean accepted = DriverNetworkExecutor.execute(() -> {
+                Bitmap bitmap=cached!=null?cached:createQr(code); boolean saved=false;
+                if(android.os.SystemClock.elapsedRealtime()<deadline&&!host.isDestroyed()){
+                    try(OutputStream stream=host.getContentResolver().openOutputStream(location)){
+                        saved=bitmap!=null&&stream!=null&&bitmap.compress(Bitmap.CompressFormat.PNG,100,stream);
+                    }catch(Exception ignored){}
+                }
+                boolean success=saved;host.runOnUiThread(()->report(success));
+            }); if (!accepted) report(false);
+        }, () -> report(false));
     }
 
     private void report(boolean success) {
