@@ -40,7 +40,7 @@ abstract class DepositTopUpScreen extends Activity {
     private final Runnable ticker = this::tick;
     private static final long POLL_INTERVAL = 10000L;
     private long nextPoll;
-    private boolean formatting, autoPolling;
+    private boolean formatting, autoPolling, refreshQueued;
     private String dismissedId = "";
     private final DepositQrController qr = new DepositQrController(this);
     private final DepositHistoryController depositHistory = new DepositHistoryController(this);
@@ -104,15 +104,17 @@ abstract class DepositTopUpScreen extends Activity {
         resumed = true;
         applyAppearance();
         nextPoll = SystemClock.elapsedRealtime() + POLL_INTERVAL;
-        load(true, "");
-        tick();
+        DepositRefreshSignal.attach(this); requestDepositRefresh(); tick();
     }
 
     @Override protected void onPause() {
-        resumed = false;
+        resumed = false; DepositRefreshSignal.detach(this); refreshQueued = true;
         main.removeCallbacks(ticker);
         super.onPause();
     }
+
+    void requestDepositRefresh(){refreshQueued=true;drainRefresh();}
+    private void drainRefresh(){if(refreshQueued&&resumed&&!busy&&!isFinishing()&&!isDestroyed()){refreshQueued=false;load(true,"");}}
 
     private void build(String savedAmount) {
         presentation = new DepositPresentation(this, darkMode());
@@ -183,7 +185,7 @@ abstract class DepositTopUpScreen extends Activity {
         amount.setRawInputType(InputType.TYPE_CLASS_NUMBER);
         amount.setContentDescription("Nominal deposit dalam rupiah");
         presentation.amountField(amount);
-        form.addView(amount, new LinearLayout.LayoutParams(-1, -2));
+        form.addView(amount, new LinearLayout.LayoutParams(-1, -2)); DepositAmountPresets.add(this,form,amount);
         channels = label(form, "", 12, false);
         channels.setVisibility(View.GONE);
         quote = button(form, "Lanjutkan Top Up", true, this::getQuote);
@@ -392,7 +394,7 @@ abstract class DepositTopUpScreen extends Activity {
         autoPolling = automatic;
         nextPoll = SystemClock.elapsedRealtime() + POLL_INTERVAL;
         String id = invoice.optString("order_id");
-        run(automatic ? null : "Memeriksa tagihan…", "status", body("order_id", id, "automatic", automatic && !expired()), null, data -> {
+        run(automatic ? null : "Memeriksa tagihan…", "status", body("order_id", id, "automatic", automatic), null, data -> {
             JSONObject item = data.optJSONObject("deposit");
             if (!data.optBoolean("success") || item == null) {
                 feedback(message(data, "Status tagihan belum dapat diperiksa."), false);
@@ -458,7 +460,7 @@ abstract class DepositTopUpScreen extends Activity {
 
     private void requestDownload() {
         if (!qr.hasCode() || !isLive() || !"PENDING".equals(invoice.optString("status"))) return;
-        if (!qr.requestDownload(invoice.optString("order_id"))) feedback("Penyimpanan file tidak tersedia.", false);
+        if (!qr.requestDownload(invoice.optString("order_id"), secondsLeft(expiryDeadline))) feedback("Penyimpanan file tidak tersedia.", false);
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -474,14 +476,14 @@ abstract class DepositTopUpScreen extends Activity {
         startRequest(action, payload, key, data -> {
             busy = false;
             autoPolling = false;
-            if (resumed && !isFinishing() && !isDestroyed()) result.accept(data);
-            render();
+            if (resumed && !isFinishing() && !isDestroyed()) result.accept(data); else refreshQueued=true;
+            render(); drainRefresh();
         }, () -> {
             busy = false;
             autoPolling = false;
             nextPoll = SystemClock.elapsedRealtime() + 20000L;
             feedback("Koneksi bermasalah. Muat ulang deposit untuk memeriksa permintaan sebelumnya.", true);
-            render();
+            render(); drainRefresh();
         });
     }
 

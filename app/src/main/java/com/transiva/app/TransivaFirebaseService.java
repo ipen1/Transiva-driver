@@ -70,6 +70,7 @@ public class TransivaFirebaseService extends TransivaFirebaseServiceLayer2 {
 
         if(data!=null&&"webrtc_call".equalsIgnoreCase(data.get("type"))&&"incoming_call".equalsIgnoreCase(data.get("event")))CallDeliveryTrace.record(this,data,"PUSH_RECEIVED","");
         if(!FcmSessionTarget.accept(this,data))return;
+        DepositRefreshSignal.receive(data);
         if (data != null && "transsend_contact".equals(data.get("type"))) {
             try {
                 if (Long.parseLong(data.get("contact_expires_epoch")) <= System.currentTimeMillis() / 1000L) return;

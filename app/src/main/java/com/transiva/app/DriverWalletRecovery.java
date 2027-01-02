@@ -23,7 +23,9 @@ final class DriverWalletRecovery {
     }
     void restore(){if(!busy)run(null,true);}
     void submit(JSONObject payload){if(!busy)run(payload,false);}
-    private void run(JSONObject proposed,boolean inspectOnly){
+    void submitAuthorized(JSONObject payload,String proof){if(!busy)run(payload,false,proof);}
+    private void run(JSONObject proposed,boolean inspectOnly){run(proposed,inspectOnly,"");}
+    private void run(JSONObject proposed,boolean inspectOnly,String proof){
         if(!scope.alive()||busy)return;busy=true;host.busy(true);
         final String serialized=proposed==null?null:proposed.toString();
         IO.execute(()->{
@@ -51,7 +53,9 @@ final class DriverWalletRecovery {
                             .put("action",action).put("operation_id",entry.getString("id")).put("operation_owner_id",scope.owner.userId()));
                         receipt=response.optJSONObject("receipt");
                     } else {
-                        response=DriverWalletTransport.post(scope.owner,"transfer".equals(action)?"driver_wallet_transfer.php":"requestDriverWithdraw.php",entry.getJSONObject("payload"));
+                        JSONObject wire=new JSONObject(entry.getJSONObject("payload").toString());
+                        if("transfer".equals(action))wire.put("transfer_proof",proof);
+                        response=DriverWalletTransport.post(scope.owner,"transfer".equals(action)?"driver_wallet_transfer.php":"requestDriverWithdraw.php",wire);
                         receipt=response;
                     }
                     if(receipt==null||!receipt.optBoolean("terminal")||!entry.getString("id").equals(receipt.optString("operation_id"))){

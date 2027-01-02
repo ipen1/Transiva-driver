@@ -9,9 +9,6 @@ import android.os.*;
 import android.text.InputType;
 import android.view.*;
 import android.widget.*;
-import androidx.biometric.BiometricManager;
-import androidx.biometric.BiometricPrompt;
-import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentActivity;
 import org.json.JSONObject;
 import java.io.*;
@@ -67,14 +64,14 @@ public class DriverTransferActivity extends FragmentActivity {
         final String memo=note.getText().toString().trim();
         String to=recipient.getText().toString().trim(); long val=parse(amount.getText().toString());
         if(to.isEmpty()){info("Penerima belum diisi");return;} if(val<10000){info("Minimal transfer Rp10.000");return;}
-        loading(true); uiScope.execute(()->{ try{
+        loading(true); if(!uiScope.execute(()->{ try{
             String requestId="DRV-"+System.currentTimeMillis()+"-"+UUID.randomUUID().toString().substring(0,8);
             JSONObject req=baseRequest(); req.put("recipient",to); req.put("amount",val); req.put("request_id",requestId);
             JSONObject q=post("driver_wallet_quote.php",req);
             if(!q.optBoolean("success")) throw new Exception(q.optString("message","Gagal memeriksa transfer"));
             JSONObject d=q.optJSONObject("data"); if(d==null)d=q;
             d.put("_note",memo);JSONObject finalD=d; uiScope.post(()->confirm(finalD,to,val,requestId));
-        }catch(Exception e){uiScope.post(()->{loading(false);info(e.getMessage());});}});
+        }catch(Exception e){uiScope.post(()->{loading(false);info(e.getMessage());});}})){loading(false);info("Aplikasi sedang sibuk. Coba lagi.");}
     }
 
     private void confirm(JSONObject d,String to,long val,String requestId){
@@ -86,49 +83,7 @@ public class DriverTransferActivity extends FragmentActivity {
 
     private void authenticateTransfer(JSONObject q,String to,long val,String requestId){
         if(!uiScope.alive())return;
-        BiometricManager bm=BiometricManager.from(this);
-        boolean biometric=bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)==BiometricManager.BIOMETRIC_SUCCESS;
-
-        // Jangan tampilkan AlertDialog daftar metode: pada beberapa ROM Android
-        // setMessage + setItems dapat membuat daftar pilihan tidak dirender sehingga
-        // dialog terlihat kosong. Jika biometrik tersedia, tampilkan system biometric
-        // prompt secara langsung. Tombol "Gunakan PIN" menjadi fallback eksplisit.
-        if (biometric) {
-            showBiometricTransfer(q,to,val,requestId);
-        } else {
-            showPinDialog(q,to,val,requestId);
-        }
-    }
-
-    private void showBiometricTransfer(JSONObject q,String to,long val,String requestId){
-        BiometricPrompt prompt=new BiometricPrompt(this,ContextCompat.getMainExecutor(this),new BiometricPrompt.AuthenticationCallback(){
-            @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result){
-                super.onAuthenticationSucceeded(result);
-                execute(q,to,val,requestId);
-            }
-            @Override public void onAuthenticationFailed(){
-                super.onAuthenticationFailed();
-                info("Sidik jari tidak dikenali. Coba lagi atau gunakan PIN.");
-            }
-            @Override public void onAuthenticationError(int errorCode,CharSequence errString){
-                super.onAuthenticationError(errorCode,errString);
-                if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON) {
-                    // Pengguna memilih fallback PIN dari prompt biometrik.
-                    showPinDialog(q,to,val,requestId);
-                    return;
-                }
-                if(errorCode!=BiometricPrompt.ERROR_USER_CANCELED && errorCode!=BiometricPrompt.ERROR_CANCELED){
-                    info(errString==null?"Autentikasi biometrik gagal.":errString.toString());
-                }
-            }
-        });
-        BiometricPrompt.PromptInfo pi=new BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Kirim Saldo Transpay")
-                .setSubtitle("Verifikasi sidik jari untuk melanjutkan transfer")
-                .setNegativeButtonText("Gunakan PIN")
-                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                .build();
-        prompt.authenticate(pi);
+        showPinDialog(q,to,val,requestId);
     }
 
     private void showPinDialog(JSONObject q,String to,long val,String requestId){
@@ -136,6 +91,8 @@ public class DriverTransferActivity extends FragmentActivity {
         final EditText pin=new EditText(this);
         pin.setHint("6 digit PIN");
         pin.setSingleLine(true);
+        pin.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(6)});
+        pin.setSaveEnabled(false);
         pin.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         pin.setPadding(dp(16),0,dp(16),0);
         LinearLayout wrap=new LinearLayout(this);
@@ -149,10 +106,11 @@ public class DriverTransferActivity extends FragmentActivity {
                 .setNegativeButton("Batal",null)
                 .setPositiveButton("Verifikasi",null)
                 .create();
+        if(dlg.getWindow()!=null)dlg.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dlg.setOnShowListener(x->{ PremiumDialogs.applyPremiumStyle(dlg); dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String value=pin.getText().toString().trim();
             if(!value.matches("\\d{6}")){ pin.setError("PIN harus 6 digit"); return; }
-            dlg.dismiss();
+            pin.setText("");dlg.dismiss();
             verifyPinAndExecute(value,q,to,val,requestId);
         }); });
         dlg.show();
@@ -160,28 +118,22 @@ public class DriverTransferActivity extends FragmentActivity {
 
     private void verifyPinAndExecute(String pin,JSONObject q,String to,long val,String requestId){
         loading(true);
-        uiScope.execute(()->{
+        if(!uiScope.execute(()->{
             try{
-                JSONObject req=new JSONObject();
-                req.put("pin",pin);
+                JSONObject payload=q.has("operation_owner_id")?new JSONObject(q.toString()):baseRequest();
+                if(!q.has("operation_owner_id")){
+                    payload.put("recipient",to).put("amount",val).put("note",q.optString("_note",""))
+                        .put("request_id",requestId).put("quote_token",q.optString("quote_token"));
+                }
+                JSONObject req=new JSONObject().put("pin",pin).put("transfer_payload",payload);
                 JSONObject r=post("pin_verify.php",req);
-                if(!r.optBoolean("success")) throw new Exception(r.optString("message","PIN tidak valid"));
-                uiScope.post(()->execute(q,to,val,requestId));
+                String proof=r.optString("transfer_proof");
+                if(!r.optBoolean("success")||proof.isEmpty())throw new Exception(r.optString("message","PIN tidak valid"));
+                uiScope.post(()->{loading(false);recovery.submitAuthorized(payload,proof);});
             }catch(Exception e){
                 uiScope.post(()->{ loading(false); info(e.getMessage()); });
             }
-        });
-    }
-
-    private void execute(JSONObject q,String to,long val,String requestId){
-        if(!uiScope.alive())return;
-        if(q.has("operation_owner_id")){recovery.submit(q);return;}
-        try {
-            JSONObject req=baseRequest();req.put("recipient",to);req.put("amount",val);
-            req.put("note",q.optString("note",q.optString("_note",note.getText().toString().trim())));
-            req.put("request_id",requestId);req.put("quote_token",q.optString("quote_token"));
-            recovery.submit(req);
-        }catch(Exception error){loading(false);info("Data transfer tidak valid.");}
+        })){loading(false);info("Aplikasi sedang sibuk. Coba lagi.");}
     }
 
     private JSONObject baseRequest() throws Exception { JSONObject o=new JSONObject(); o.put("user_id",parse(session.getUserId())); o.put("username",session.getUsername()); return o; }

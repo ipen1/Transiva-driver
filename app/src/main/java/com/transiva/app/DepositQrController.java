@@ -23,6 +23,7 @@ final class DepositQrController {
     private final Activity host;
     private String renderedQr = "", downloadQr = "";
     private Bitmap qrBitmap;
+    private long downloadDeadline;
     private ImageView qrImage;
 
     DepositQrController(Activity host) { this.host = host; }
@@ -39,8 +40,8 @@ final class DepositQrController {
         parent.addView(qrImage, params);
     }
 
-    void restore(Bundle state) { downloadQr = state.getString("download_qr", ""); }
-    void saveState(Bundle state) { state.putString("download_qr", downloadQr); }
+    void restore(Bundle state) { downloadQr = state.getString("download_qr", ""); downloadDeadline=state.getLong("download_deadline",0); }
+    void saveState(Bundle state) { state.putString("download_qr", downloadQr); state.putLong("download_deadline",downloadDeadline); }
     boolean hasCode() { return qrBitmap != null; }
 
     void update(String code) {
@@ -64,8 +65,9 @@ final class DepositQrController {
         } catch (Exception error) { return null; }
     }
 
-    boolean requestDownload(String orderId) {
-        if (!hasCode()) return false;
+    boolean requestDownload(String orderId,long secondsRemaining) {
+        if (!hasCode()||secondsRemaining<=0) return false;
+        downloadDeadline=android.os.SystemClock.elapsedRealtime()+secondsRemaining*1000L;
         downloadQr = renderedQr;
         Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         save.setType("image/png");
@@ -80,6 +82,7 @@ final class DepositQrController {
         String code = downloadQr;
         downloadQr = "";
         if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
+        if(downloadDeadline<=android.os.SystemClock.elapsedRealtime()){Toast.makeText(host,"QRIS sudah kedaluwarsa. Buat tagihan baru.",Toast.LENGTH_LONG).show();return;}
         Uri location = data.getData();
         // Reuse the project's bounded worker pool; no unbounded thread creation.
         boolean accepted = DriverNetworkExecutor.execute(() -> {
