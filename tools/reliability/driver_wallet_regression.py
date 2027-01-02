@@ -23,9 +23,9 @@ with tempfile.TemporaryDirectory(prefix='transiva-wallet-final-') as directory:
             payload=dict(payload)
             expiry=int(time.time())+110
             fields=[payload['request_id'],payload['recipient'],payload['amount'],payload['note'],hashlib.sha256(payload['quote_token'].encode()).hexdigest()]
-            message=json.dumps(['wallet-transfer-v216',owner,'driver',fields,expiry,hashlib.sha256(b'fixture-session').hexdigest()],separators=(',',':'),ensure_ascii=True)
-            payload['transfer_proof']=str(expiry)+'.'+hmac.new(b'a'*60,message.encode(),hashlib.sha256).hexdigest()
-        payload_path.write_text(json.dumps(payload));env=dict(os.environ,FIXTURE_STATE=str(state_path),FIXTURE_PAYLOAD=str(payload_path),FIXTURE_FAIL=failure,FIXTURE_OWNER=str(owner),FIXTURE_ENGINE=engine)
+            message=json.dumps(['wallet-transfer-v217',owner,'driver',fields,expiry,hashlib.sha256(b'fixture-session').hexdigest()],separators=(',',':'),ensure_ascii=True)
+            payload['transfer_proof']=str(expiry)+'.'+hmac.new(hmac.new(bytes.fromhex('31'*32),b'transiva-wallet-pin-key-v217:'+b'a'*60,hashlib.sha256).digest(),message.encode(),hashlib.sha256).hexdigest()
+        payload_path.write_text(json.dumps(payload));env=dict(os.environ,TRANSIVA_WALLET_PIN_SIGNING_KEY='31'*32,FIXTURE_STATE=str(state_path),FIXTURE_PAYLOAD=str(payload_path),FIXTURE_FAIL=failure,FIXTURE_OWNER=str(owner),FIXTURE_ENGINE=engine)
         result=subprocess.run([php,'-n',str(root/('requestDriverWithdraw.php' if action=='withdraw' else 'driver_wallet_'+action+'.php'))],cwd=root,env=env,capture_output=True,text=True)
         if result.returncode:raise AssertionError(result.stdout+result.stderr)
         return json.loads(result.stdout),json.loads(state_path.read_text())
