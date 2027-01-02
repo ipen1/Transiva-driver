@@ -2,7 +2,7 @@
 """Actual endpoint source with isolated transaction/savepoint fixture; no production DB/network.
 Usage: PHP_BIN=/path/php python3 wallet_final_regression.py /path/server
 """
-import os,json,shutil,subprocess,tempfile,sys
+import os,json,shutil,subprocess,tempfile,sys,time,hmac,hashlib
 from pathlib import Path
 source=Path(sys.argv[1]).resolve();php=os.environ.get('PHP_BIN','php');checks=0
 def verify(ok,title):
@@ -11,7 +11,7 @@ def verify(ok,title):
     checks+=1;print('PASS',title)
 with tempfile.TemporaryDirectory(prefix='transiva-wallet-final-') as directory:
     root=Path(directory)
-    for name in ('requestDriverWithdraw.php','driver_wallet_transfer.php','driver_wallet_operation_status.php','customer_wallet_operation_helper.php'):
+    for name in ('requestDriverWithdraw.php','driver_wallet_transfer.php','driver_wallet_operation_status.php','customer_wallet_operation_helper.php','wallet_transfer_pin_proof.php'):
         shutil.copy2(source/name,root/name)
     shutil.copy2(Path(__file__).with_name('driver_wallet_endpoint_fixture.php'),root/'fixture.php')
     (root/'config.php').write_text("<?php require_once __DIR__.'/fixture.php';")
@@ -19,6 +19,12 @@ with tempfile.TemporaryDirectory(prefix='transiva-wallet-final-') as directory:
     state_path,payload_path=root/'state.json',root/'payload.json'
     def seed():state_path.write_text(json.dumps({'users':{'1':{'username':'sender','role':'driver','balance':100000},'2':{'username':'receiver','role':'driver','balance':20000}},'receipts':[],'withdrawals':[],'requests':[],'ledger':[],'audit':[],'fees':[],'notifications':[]}))
     def call(action,payload,failure='',owner=1,engine=''):
+        if action=='transfer' and 'transfer_proof' not in payload:
+            payload=dict(payload)
+            expiry=int(time.time())+110
+            fields=[payload['request_id'],payload['recipient'],payload['amount'],payload['note'],hashlib.sha256(payload['quote_token'].encode()).hexdigest()]
+            message=json.dumps(['wallet-transfer-v216',owner,'driver',fields,expiry,hashlib.sha256(b'fixture-session').hexdigest()],separators=(',',':'),ensure_ascii=True)
+            payload['transfer_proof']=str(expiry)+'.'+hmac.new(b'a'*60,message.encode(),hashlib.sha256).hexdigest()
         payload_path.write_text(json.dumps(payload));env=dict(os.environ,FIXTURE_STATE=str(state_path),FIXTURE_PAYLOAD=str(payload_path),FIXTURE_FAIL=failure,FIXTURE_OWNER=str(owner),FIXTURE_ENGINE=engine)
         result=subprocess.run([php,'-n',str(root/('requestDriverWithdraw.php' if action=='withdraw' else 'driver_wallet_'+action+'.php'))],cwd=root,env=env,capture_output=True,text=True)
         if result.returncode:raise AssertionError(result.stdout+result.stderr)
@@ -26,6 +32,9 @@ with tempfile.TemporaryDirectory(prefix='transiva-wallet-final-') as directory:
     withdraw=dict(amount=10000,bank_name='Bank',account_name='Sender',account_number='1234',note='test',method='bank',request_id='wd-final-1')
     transfer=dict(recipient='receiver',amount=10000,note='test',request_id='transfer-final-1',quote_token='valid')
     def query(action,payload,**kwargs):return call('operation_status',dict(action=action,operation_id=payload.get('request_id',payload.get('idempotency_key')),operation_owner_id=str(kwargs.get('owner',1))),**kwargs)
+    for proof in ['', 'tampered']:
+        seed(); denied,state=call('transfer',dict(transfer,transfer_proof=proof))
+        verify(not denied['success'] and state['users']['1']['balance']==100000 and not state['ledger'] and not state['notifications'],'transfer without valid PIN proof cannot debit')
     for action,payload in [('withdraw',withdraw),('transfer',transfer)]:
         seed();before=json.loads(state_path.read_text());r,state=query(action,payload)
         verify(r['operation_state']=='not_found' and not r.get('terminal') and state==before,action+' status absent performs no mutation')
